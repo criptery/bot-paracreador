@@ -1,0 +1,78 @@
+"""CLI entrypoint for Phase 2: publish an approved video to selected platforms."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Callable
+
+from .config import Config, load_config
+from .publishers.facebook import publish_facebook
+from .publishers.tiktok import publish_tiktok
+from .publishers.youtube import publish_youtube
+from .telegram_client import send_message
+
+PLATFORM_PUBLISHERS: dict[str, Callable[[Path, dict, Config], str]] = {
+    "youtube": publish_youtube,
+    "facebook": publish_facebook,
+    "tiktok": publish_tiktok,
+}
+
+
+def resolve_platforms(raw: str) -> list[str]:
+    """Expand 'all' or comma-separated platform names into an ordered list."""
+    cleaned = raw.strip().lower()
+    if cleaned in {"all", "todas"}:
+        return ["youtube", "facebook", "tiktok"]
+    selected = [p.strip() for p in cleaned.split(",") if p.strip() in PLATFORM_PUBLISHERS]
+    return selected
+
+
+def run_publish(platforms_arg: str, config: Config) -> dict[str, str]:
+    """Publish generated output/video.mp4 to all selected platforms."""
+    video_path = config.output_dir / "video.mp4"
+    metadata_path = config.output_dir / "metadata.json"
+
+    if not video_path.exists() or not metadata_path.exists():
+        raise FileNotFoundError(
+            f"No se encontró {video_path} o {metadata_path}. Ejecuta primero la generación."
+        )
+
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    platforms = resolve_platforms(platforms_arg)
+    if not platforms:
+        raise ValueError(f"Plataformas inválidas: '{platforms_arg}'")
+
+    results: dict[str, str] = {}
+    lines = [f"🚀 <b>Resultado de publicación</b>\n<b>Título:</b> {metadata.get('titulo', '')}\n"]
+
+    for platform in platforms:
+        fn = PLATFORM_PUBLISHERS[platform]
+        try:
+            outcome = fn(video_path, metadata, config)
+            results[platform] = f"OK: {outcome}"
+            lines.append(f"✅ <b>{platform.capitalize()}:</b> {outcome}")
+        except Exception as exc:
+            results[platform] = f"ERROR: {exc}"
+            lines.append(f"❌ <b>{platform.capitalize()}:</b> <code>{exc}</code>")
+
+    send_message("\n".join(lines), config)
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Publica el video aprobado en redes sociales.")
+    parser.add_argument(
+        "--platforms",
+        default="all",
+        help="Plataformas destino: all, youtube, facebook, tiktok o lista separada por comas",
+    )
+    args = parser.parse_args()
+
+    config = load_config()
+    run_publish(args.platforms, config)
+
+
+if __name__ == "__main__":
+    main()

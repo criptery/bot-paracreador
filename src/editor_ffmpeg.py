@@ -1,0 +1,232 @@
+"""FFmpeg video assembly with frame-exact audio/image sync, music mix, ASS subs."""
+
+from __future__ import annotations
+
+import math
+import random
+import shutil
+import subprocess
+from pathlib import Path
+
+from .config import Config
+from .tts_subs import get_audio_duration
+
+
+def _run_ffmpeg(cmd: list[str], label: str) -> None:
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg falló en {label}: {res.stderr[-600:]}")
+
+
+def escape_ffmpeg_path(path: Path) -> str:
+    """Escape a path for FFmpeg filter arguments (safe across Windows and Linux)."""
+    raw = str(path.resolve()).replace("\\", "/")
+    if len(raw) >= 2 and raw[1] == ":":
+        raw = raw[0] + "\\:" + raw[2:]
+    return raw.replace("'", "\\'")
+
+
+def render_scene_clip(
+    image_path: Path,
+    audio_path: Path,
+    duration: float,
+    out_clip: Path,
+    scene_index: int,
+    config: Config,
+) -> tuple[Path, float]:
+    """Render one scene clip whose video and PCM audio match down to the exact frame."""
+    exact_frames = max(24, math.ceil(duration * config.fps))
+    exact_dur = exact_frames / config.fps
+
+    # Gentle Ken Burns motion preserving retro pixel-art crispness
+    if scene_index % 2 == 0:
+        zoom_expr = "min(zoom+0.0007,1.10)"
+    else:
+        zoom_expr = "if(lte(zoom,1.0),1.10,max(1.001,zoom-0.0007))"
+
+    vf = (
+        f"scale={config.width}:{config.height}:flags=neighbor,"
+        f"zoompan=z='{zoom_expr}':d={exact_frames}:"
+        f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        f"s={config.width}x{config.height}:fps={config.fps},"
+        "format=yuv420p"
+    )
+    af = f"aresample=44100,apad,atrim=0:{exact_dur:.6f}"
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(image_path),
+        "-i",
+        str(audio_path),
+        "-vf",
+        vf,
+        "-af",
+        af,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "16",
+        "-c:a",
+        "pcm_s16le",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-t",
+        f"{exact_dur:.6f}",
+        str(out_clip),
+    ]
+    _run_ffmpeg(cmd, f"escena {scene_index + 1}")
+    return out_clip, exact_dur
+
+
+def pick_background_music(config: Config) -> Path | None:
+    """Select a royalty-free music file from assets/music if available."""
+    if not config.assets_music_dir.exists():
+        return None
+    tracks = [
+        p
+        for p in config.assets_music_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in {".mp3", ".wav", ".ogg", ".m4a"}
+    ]
+    return random.choice(tracks) if tracks else None
+
+
+def assemble_final_video(
+    scene_clips: list[Path],
+    ass_path: Path,
+    out_video: Path,
+    config: Config,
+    total_duration: float | None = None,
+) -> tuple[Path, Path, float]:
+    """Concatenate PCM-aligned MKV scenes, burn ASS subs, mix music, enforce Shorts cap."""
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("FFmpeg no está instalado o no está en el PATH.")
+    if not scene_clips:
+        raise ValueError("No hay clips de escena para ensamblar.")
+
+    if total_duration is None:
+        total_duration = sum(get_audio_duration(c) for c in scene_clips)
+
+    concat_file = config.temp_dir / "concat_scenes.txt"
+    concat_lines = [f"file '{clip.resolve().as_posix()}'" for clip in scene_clips]
+    concat_file.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
+
+    raw_concat = config.temp_dir / "raw_concat.mkv"
+    print("🎞️ Uniendo escenas (audio PCM sin desfase)...")
+    _run_ffmpeg(
+        [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat_file),
+            "-c",
+            "copy",
+            str(raw_concat),
+        ],
+        "concatenación",
+    )
+
+    speed_factor = 1.0
+    if total_duration > config.max_shorts_seconds:
+        speed_factor = min(1.35, total_duration / config.max_shorts_seconds)
+        print(
+            f"⏱️ Duración {total_duration:.1f}s > {config.max_shorts_seconds}s; "
+            f"ajustando ritmo x{speed_factor:.2f} para YouTube Shorts."
+        )
+
+    effective_dur = total_duration / speed_factor
+    music_track = pick_background_music(config)
+
+    cmd: list[str] = ["ffmpeg", "-y", "-i", str(raw_concat)]
+    if music_track is not None:
+        cmd.extend(["-stream_loop", "-1", "-i", str(music_track)])
+        music_filter = "[1:a]aresample=44100,volume=0.18[bg];"
+    else:
+        drone_expr = (
+            "0.04*sin(2*PI*55*t)+0.025*sin(2*PI*110*t)+"
+            "0.02*sin(2*PI*82.4*t)+0.012*sin(2*PI*164.8*t)"
+        )
+        cmd.extend(["-f", "lavfi", "-i", f"aevalsrc='{drone_expr}':d={effective_dur + 1:.2f}"])
+        music_filter = "[1:a]aresample=44100,volume=0.45[bg];"
+
+    ass_escaped = escape_ffmpeg_path(ass_path)
+    video_chain = [f"[0:v]ass='{ass_escaped}'"]
+    if speed_factor > 1.0:
+        video_chain.append(f"setpts=PTS/{speed_factor:.4f}")
+        video_chain.append(f"fps={config.fps}")
+        voice_filter = f"[0:a]atempo={speed_factor:.4f}[voice];"
+    else:
+        voice_filter = "[0:a]anull[voice];"
+
+    filter_complex = (
+        f"{','.join(video_chain)}[vout];"
+        f"{voice_filter}"
+        f"{music_filter}"
+        f"[voice][bg]amix=inputs=2:duration=first:normalize=0[aout]"
+    )
+
+    out_video.parent.mkdir(parents=True, exist_ok=True)
+    cmd.extend([
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "21",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-shortest",
+        str(out_video),
+    ])
+
+    print("🔥 Renderizando video final con subtítulos retro y música...")
+    _run_ffmpeg(cmd, "edición final")
+    final_duration = get_audio_duration(out_video)
+
+    preview_video = out_video.with_name("preview.mp4")
+    size_mb = out_video.stat().st_size / (1024 * 1024)
+    if size_mb > config.telegram_max_video_mb:
+        print("📦 Comprimiendo vista previa (<48 MB) para Telegram...")
+        _run_ffmpeg(
+            [
+                "ffmpeg",
+                "-y",
+                "-i",
+                str(out_video),
+                "-vf",
+                "scale=720:-2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "28",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "96k",
+                str(preview_video),
+            ],
+            "compresión preview Telegram",
+        )
+    else:
+        shutil.copy2(out_video, preview_video)
+
+    return out_video, preview_video, final_duration
