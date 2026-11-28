@@ -1,0 +1,76 @@
+name: Generate Retro Pixel-Art Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Tema del video"
+        required: true
+        type: string
+      chat_id:
+        description: "Telegram Chat ID destino (opcional, usa secret por defecto)"
+        required: false
+        default: ""
+        type: string
+      num_scenes:
+        description: "Número de escenas (10 recomendado para <= 3 min Shorts)"
+        required: false
+        default: "10"
+        type: string
+      max_seconds:
+        description: "Duración máxima en segundos (172 para YouTube Shorts)"
+        required: false
+        default: "172"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      VISUAL_MODE: ${{ vars.VISUAL_MODE || 'hybrid' }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+      NUM_SCENES: ${{ inputs.num_scenes }}
+      MAX_SHORTS_SECONDS: ${{ inputs.max_seconds }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system tools (FFmpeg + monospace font)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate video and metadata
+        run: python -m src.pipeline_generate --skip-approval "${{ inputs.topic }}"
+
+      - name: Upload video bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-bundle-${{ github.run_id }}
+          path: output/
+          retention-days: 7
+
+      - name: Send Telegram preview and approval buttons
+        run: python -m src.pipeline_generate --send-approval-only
