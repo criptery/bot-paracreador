@@ -188,10 +188,11 @@ def create_script(topic: str, config: Config) -> dict[str, Any]:
             "  * Primeras escenas del lote: evidencias, registros, archivos, testimonios documentados o análisis de investigadores.\n"
             "  * Últimas escenas del lote: hipótesis racionales vs. inexplicables, qué misterios siguen sin resolverse hoy o cuál fue la conclusión oficial/documentada si existe."
             if is_final_batch
-            else "- ESTRUCTURA DE ESTE PRIMER LOTE (Investigación inicial):\n"
-            "  * Escenas 1-2: Origen documentado (LUGAR geográfico exacto, FECHA o siglo/época y primer registro o detonante del caso/leyenda).\n"
-            "  * Escenas 3-4: Contexto histórico real de esa época y lugar (sociedad, crónicas, folclore o antecedentes verificables).\n"
-            "  * Escena 5: Inicio del desarrollo e investigación (primeros reportes o testimonios clave, dejando abierto el expediente para continuar)."
+            else "- ESTRUCTURA DE ESTE PRIMER LOTE (Gancho inicial e Investigación):\n"
+            "  * Escena 1 (OBLIGATORIA - Título/Gancho + Preámbulo): Debe mencionar explícitamente el nombre del caso/tema como apertura breve (ejemplo: 'El misterio de...' o 'Hoy investigamos...') seguido de un gancho intrigante de 1 frase que atrape al público y sitúe el lugar o época.\n"
+            "  * Escena 2 (Origen documentado): LUGAR geográfico exacto, FECHA o siglo/época y primer registro o detonante real.\n"
+            "  * Escenas 3-4 (Contexto histórico): trasfondo social, cultural o histórico real de esa época y lugar.\n"
+            "  * Escena 5 (Inicio del desarrollo e investigación): primeros reportes o testimonios clave, dejando abierto el expediente para continuar."
         )
         meta_fields = (
             '"titulo": "Título tipo documental corto (máx 65 caracteres)",\n'
