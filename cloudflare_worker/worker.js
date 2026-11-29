@@ -156,20 +156,18 @@ async function handleMessage(env, message) {
   await tgApi(env, "sendMessage", {
     chat_id: chatId,
     parse_mode: "HTML",
-    text: `📝 <b>Elige formato y estilo</b>\n<b>Tema:</b> ${topic}`,
+    text: `📝 <b>Paso 1/2 — Elige tono y formato</b>\n<b>Tema:</b> ${topic}`,
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "📱 Corto · Retro 16-bit", callback_data: "gen:short:retro16" },
-          { text: "📷 Corto · Fotos Reales", callback_data: "gen:short:real" },
+          { text: "🔬 Técnico · Corto 9:16", callback_data: "tone:tecnico:short" },
+          { text: "🔬 Técnico · Largo 16:9", callback_data: "tone:tecnico:long" },
         ],
-        [{ text: "🎮 Corto · Pixel Pokémon", callback_data: "gen:short:pokemon" }],
         [
-          { text: "📽️ Largo 16:9 · Retro", callback_data: "gen:long:retro16" },
-          { text: "🖼️ Largo 16:9 · Fotos Reales", callback_data: "gen:long:real" },
+          { text: "🔮 Místico · Corto 9:16", callback_data: "tone:mistico:short" },
+          { text: "🔮 Místico · Largo 16:9", callback_data: "tone:mistico:long" },
         ],
-        [{ text: "👾 Largo 16:9 · Pixel Pokémon", callback_data: "gen:long:pokemon" }],
-        [{ text: "❌ Cancelar", callback_data: "gen:cancel:0" }],
+        [{ text: "❌ Cancelar", callback_data: "tone:cancel:0" }],
       ],
     },
   });
@@ -185,9 +183,56 @@ async function handleCallback(env, callback) {
   const parts = data.split(":");
   const messageId = callback.message.message_id;
 
-  // Handle generation format/style selection
-  if (parts.length === 3 && parts[0] === "gen") {
-    const [, videoFormat, visualStyle] = parts;
+  // Step 1 -> Step 2: choose visual style
+  if (parts.length === 3 && parts[0] === "tone") {
+    const [, narrativeTone, videoFormat] = parts;
+    if (narrativeTone === "cancel") {
+      await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id, text: "Cancelado" });
+      await tgApi(env, "editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text: "🗑️ Solicitud cancelada.",
+        reply_markup: { inline_keyboard: [] },
+      });
+      return;
+    }
+
+    const msgText = callback.message.text || "";
+    const match = msgText.match(/Tema:\s*(.+)$/s);
+    const topic = (match ? match[1] : "").trim();
+    if (!topic) {
+      await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id, text: "Tema no encontrado" });
+      return;
+    }
+
+    await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id });
+    const toneLabel = narrativeTone === "mistico" ? "🔮 Místico" : "🔬 Técnico";
+    const fmtLabel = videoFormat === "long" ? "Largo 16:9" : "Corto 9:16";
+    await tgApi(env, "editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      parse_mode: "HTML",
+      text: `🎨 <b>Paso 2/2 — Elige estilo visual</b>\n<b>Config:</b> ${toneLabel} · ${fmtLabel}\n<b>Tema:</b> ${topic}`,
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "🕹️ Retro 16-bit", callback_data: `go:${narrativeTone}:${videoFormat}:retro16` },
+            { text: "📷 Fotos/Videos Reales", callback_data: `go:${narrativeTone}:${videoFormat}:real` },
+          ],
+          [{ text: "🎮 Pixel Art Pokémon", callback_data: `go:${narrativeTone}:${videoFormat}:pokemon` }],
+          [{ text: "❌ Cancelar", callback_data: "tone:cancel:0" }],
+        ],
+      },
+    });
+    return;
+  }
+
+  // Step 2: dispatch workflow (supports both new 'go:tone:fmt:style' and legacy 'gen:fmt:style')
+  if ((parts.length === 4 && parts[0] === "go") || (parts.length === 3 && parts[0] === "gen")) {
+    const narrativeTone = parts[0] === "go" ? parts[1] : "tecnico";
+    const videoFormat = parts[0] === "go" ? parts[2] : parts[1];
+    const visualStyle = parts[0] === "go" ? parts[3] : parts[2];
+
     if (videoFormat === "cancel") {
       await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id, text: "Cancelado" });
       await tgApi(env, "editMessageText", {
@@ -209,14 +254,14 @@ async function handleCallback(env, callback) {
 
     await tgApi(env, "answerCallbackQuery", {
       callback_query_id: callback.id,
-      text: `Iniciando ${videoFormat} (${visualStyle})...`,
+      text: `Iniciando ${narrativeTone} / ${videoFormat} (${visualStyle})...`,
     });
 
     await tgApi(env, "editMessageText", {
       chat_id: chatId,
       message_id: messageId,
       parse_mode: "HTML",
-      text: `🚀 <b>Enviado a GitHub Actions</b>\n<b>Tema:</b> <i>${topic}</i>\n<b>Formato:</b> ${videoFormat} · <b>Estilo:</b> ${visualStyle}\nTe avisaré con la vista previa.`,
+      text: `🚀 <b>Enviado a GitHub Actions</b>\n<b>Tema:</b> <i>${topic}</i>\n<b>Tono:</b> ${narrativeTone} · <b>Formato:</b> ${videoFormat} · <b>Estilo:</b> ${visualStyle}\nTe avisaré con la vista previa.`,
       reply_markup: { inline_keyboard: [] },
     });
 
@@ -225,6 +270,7 @@ async function handleCallback(env, callback) {
       chat_id: chatId,
       video_format: videoFormat,
       visual_style: visualStyle,
+      narrative_tone: narrativeTone,
     });
     return;
   }
