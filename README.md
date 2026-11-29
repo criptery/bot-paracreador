@@ -1,6 +1,6 @@
-# Bot Generador Retro Pixel Art (YouTube Shorts / TikTok / Facebook)
+# Bot Generador `document_ai` (Cortos 9:16 y Largos 16:9)
 
-Pipeline 100 % gratuito y automatizado para generar videos verticales en estética **16-bit Retro Pixel Art** ($\le$ 3 minutos, compatibles con **YouTube Shorts**, **TikTok** y **Facebook**), gestionado desde **Telegram** con **aprobación previa** y ejecutado en **GitHub Actions**.
+Pipeline 100 % gratuito y automatizado para generar videos documentales en **3 estilos** (`retro16`, `real` con fotos verificadas y `pokemon` estilo Game Boy / GBA) y **2 formatos** (**Cortos 9:16** $\le 3\text{ min}$ y **Largos 16:9**), con marca de agua `document_ai`, miniatura automática, animación final (outro + CTA) y descripciones optimizadas por red social.
 
 ## Arquitectura del flujo
 
