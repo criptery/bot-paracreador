@@ -1,5 +1,7 @@
 """Centralized configuration loaded from environment variables."""
 
+from __future__ import annotations
+
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +13,7 @@ def _env(key: str, default: str = "") -> str:
 
 @dataclass(frozen=True)
 class Config:
-    """Runtime settings for video generation and publishing."""
+    """Runtime settings for short (9:16) and long (16:9) video pipelines."""
 
     # Paths
     base_dir: Path = Path(__file__).resolve().parent.parent
@@ -19,12 +21,17 @@ class Config:
     output_dir: Path = Path(_env("OUTPUT_DIR", "output"))
     assets_music_dir: Path = Path(_env("ASSETS_MUSIC_DIR", "assets/music"))
 
-    # Video / Shorts limits (YouTube Shorts allows up to 180s)
-    width: int = 1080
-    height: int = 1920
+    # Format & Style
+    video_format: str = _env("VIDEO_FORMAT", "short").lower()  # 'short' (9:16) or 'long' (16:9)
+    visual_style: str = _env("VISUAL_STYLE", "retro16").lower()  # 'retro16', 'real', 'pokemon'
+    watermark_text: str = _env("WATERMARK_TEXT", "document_ai")
+
+    # Video / Shorts limits (overridden automatically when video_format == 'long')
+    width: int = int(_env("VIDEO_WIDTH", "0"))
+    height: int = int(_env("VIDEO_HEIGHT", "0"))
     fps: int = int(_env("VIDEO_FPS", "24"))
-    max_shorts_seconds: int = int(_env("MAX_SHORTS_SECONDS", "172"))
-    num_scenes: int = int(_env("NUM_SCENES", "10"))
+    max_seconds: int = int(_env("MAX_SHORTS_SECONDS", "0"))
+    num_scenes: int = int(_env("NUM_SCENES", "0"))
     words_per_scene_min: int = int(_env("WORDS_MIN", "28"))
     words_per_scene_max: int = int(_env("WORDS_MAX", "36"))
 
@@ -36,9 +43,10 @@ class Config:
     # LLM Providers (Free tiers)
     groq_api_key: str = _env("GROQ_API_KEY")
     gemini_api_key: str = _env("GEMINI_API_KEY")
+    gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     # Visual Providers (Free tiers)
-    visual_mode: str = _env("VISUAL_MODE", "hybrid")  # 'hybrid', 'ai', or 'real'
+    visual_mode: str = _env("VISUAL_MODE", "hybrid").lower()
     cf_account_id: str = _env("CF_ACCOUNT_ID")
     cf_api_token: str = _env("CF_API_TOKEN")
     pexels_api_key: str = _env("PEXELS_API_KEY")
@@ -47,7 +55,7 @@ class Config:
     # Telegram
     telegram_bot_token: str = _env("TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str = _env("TELEGRAM_CHAT_ID")
-    telegram_max_video_mb: float = 48.0
+    telegram_max_video_mb: float = 47.0
 
     # GitHub Actions runtime info
     github_run_id: str = _env("GITHUB_RUN_ID", "local")
@@ -65,7 +73,30 @@ class Config:
     tiktok_client_key: str = _env("TIKTOK_CLIENT_KEY")
     tiktok_client_secret: str = _env("TIKTOK_CLIENT_SECRET")
     tiktok_refresh_token: str = _env("TIKTOK_REFRESH_TOKEN")
-    tiktok_mode: str = _env("TIKTOK_MODE", "inbox")  # 'inbox' (draft) or 'direct'
+    tiktok_mode: str = _env("TIKTOK_MODE", "inbox")
+
+    def __post_init__(self) -> None:
+        is_long = self.video_format == "long"
+        if self.width <= 0:
+            object.__setattr__(self, "width", 1920 if is_long else 1080)
+        if self.height <= 0:
+            object.__setattr__(self, "height", 1080 if is_long else 1920)
+        if self.max_seconds <= 0:
+            object.__setattr__(self, "max_seconds", 900 if is_long else 172)
+        if self.num_scenes <= 0:
+            object.__setattr__(self, "num_scenes", 24 if is_long else 10)
+        if is_long and self.words_per_scene_max <= 36:
+            object.__setattr__(self, "words_per_scene_min", 38)
+            object.__setattr__(self, "words_per_scene_max", 52)
+
+    @property
+    def is_long(self) -> bool:
+        return self.video_format == "long"
+
+    @property
+    def max_shorts_seconds(self) -> int:
+        """Backward-compatible alias for max_seconds."""
+        return self.max_seconds
 
 
 def load_config() -> Config:

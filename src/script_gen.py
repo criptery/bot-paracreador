@@ -1,4 +1,4 @@
-"""Script and metadata generation using free-tier LLMs (Groq + Gemini fallback)."""
+"""Script, chapter outline, and per-platform social metadata generation."""
 
 from __future__ import annotations
 
@@ -80,30 +80,35 @@ def _call_groq(prompt: str, api_key: str, model: str) -> str:
     return resp.choices[0].message.content or ""
 
 
-def _call_gemini(prompt: str, api_key: str) -> str:
+def _call_gemini(prompt: str, api_key: str, model: str) -> str:
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.5-flash:generateContent?key={api_key}"
+        f"{model}:generateContent?key={api_key}"
     )
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.35, "responseMimeType": "application/json"},
     }
-    resp = requests.post(url, json=payload, timeout=45)
+    resp = requests.post(url, json=payload, timeout=50)
     resp.raise_for_status()
     data = resp.json()
     return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
-def _generate_json_with_retries(prompt: str, config: Config) -> dict[str, Any]:
-    """Call Groq (primary, multi-model fallback) or Gemini and return parsed JSON."""
-    providers: list[tuple[str, str]] = []
+def call_llm_json(prompt: str, config: Config, prefer_gemini: bool = False) -> dict[str, Any]:
+    """Call Groq or Gemini with retries and return a parsed JSON dictionary."""
+    groq_providers: list[tuple[str, str]] = []
+    gemini_providers: list[tuple[str, str]] = []
+
     if config.groq_api_key:
         for groq_model in detect_groq_models(Groq(api_key=config.groq_api_key))[:3]:
-            providers.append(("groq", groq_model))
+            groq_providers.append(("groq", groq_model))
     if config.gemini_api_key:
-        providers.append(("gemini", "gemini-2.5-flash"))
+        for gm in (config.gemini_model, "gemini-3.8-flash"):
+            if ("gemini", gm) not in gemini_providers:
+                gemini_providers.append(("gemini", gm))
 
+    providers = (gemini_providers + groq_providers) if prefer_gemini else (groq_providers + gemini_providers)
     if not providers:
         raise RuntimeError(
             "Configura GROQ_API_KEY o GEMINI_API_KEY antes de generar el guion."
@@ -122,7 +127,7 @@ def _generate_json_with_retries(prompt: str, config: Config) -> dict[str, Any]:
                 raw = (
                     _call_groq(current_prompt, config.groq_api_key, model)
                     if provider == "groq"
-                    else _call_gemini(current_prompt, config.gemini_api_key)
+                    else _call_gemini(current_prompt, config.gemini_api_key, model)
                 )
                 parsed = json.loads(strip_json_fences(raw))
                 if isinstance(parsed, dict):
@@ -130,7 +135,7 @@ def _generate_json_with_retries(prompt: str, config: Config) -> dict[str, Any]:
             except Exception as exc:
                 last_error = f"{provider} ({model}) intento {attempt + 1}: {exc}"
                 time.sleep(2)
-    raise RuntimeError(f"Error generando lote de guion: {last_error}")
+    raise RuntimeError(f"Error generando respuesta JSON: {last_error}")
 
 
 def validate_batch(
@@ -159,67 +164,196 @@ def validate_batch(
     return normalized
 
 
+def _style_visual_guidance(visual_style: str) -> str:
+    if visual_style == "pokemon":
+        return (
+            "Estilo visual GAME BOY / GBA PIXEL ART (inspirado en Pokémon clásico RPG): "
+            "escenarios top-down o vista isométrica retro con paleta vibrante GBA, edificios/senderos/interiores en cuadrícula pixelada y ambiente misterioso."
+        )
+    if visual_style == "real":
+        return (
+            "Estilo visual DOCUMENTAL CON FOTOS REALES: "
+            "describe fotografías documentales reales, históricas o periodísticas del lugar/sujeto exacto (ej. representación folclórica real, edificio real, archivo histórico), sin mencionar pixel art."
+        )
+    return (
+        "Estilo visual ILUSTRACIÓN AMBIENTAL RETRO 16-BIT: "
+        "arquitectura detallada, iluminación dramática con velas/lámparas/rayos de luz y objetos clave claros."
+    )
+
+
+def _generate_long_outline(topic: str, total_scenes: int, config: Config) -> list[str]:
+    """Generate a chapter outline so long-form videos stay structured without repeating."""
+    prompt = f"""
+Eres director editorial de un canal documental llamado "document_ai".
+Diseña una escaleta de investigación profunda para un video largo de {total_scenes} escenas sobre: "{topic}".
+Devuelve ÚNICAMENTE un objeto JSON válido:
+{{
+  "capitulos": [
+    "Capítulo 1 (Escenas 1-4): Gancho inicial, título y origen exacto (lugar y fecha)",
+    "Capítulo 2 (Escenas 5-9): Contexto histórico y antecedentes verificables",
+    "Capítulo 3 (Escenas 10-15): Primeras investigaciones, crónicas y testimonios",
+    "Capítulo 4 (Escenas 16-20): Análisis de evidencias, hipótesis científicas vs misterio",
+    "Capítulo 5 (Escenas 21-{total_scenes}): Misterios sin resolver o conclusión documentada, agradecimiento y CTA"
+  ]
+}}
+Ajusta los títulos de cada capítulo específicamente al tema "{topic}" sin inventar datos falsos.
+""".strip()
+    try:
+        data = call_llm_json(prompt, config, prefer_gemini=bool(config.gemini_api_key))
+        caps = data.get("capitulos", [])
+        if isinstance(caps, list) and caps:
+            return [str(c).strip() for c in caps]
+    except Exception as exc:
+        print(f"⚠️ No se pudo generar escaleta previa ({exc}); continuando sin escaleta.")
+    return []
+
+
+def _generate_platform_metadata(
+    topic: str, title: str, scenes: list[dict[str, str]], config: Config
+) -> dict[str, Any]:
+    """Generate tailored titles, descriptions, and hashtags for YouTube, TikTok, and Facebook."""
+    summary = " ".join(s["narracion"] for s in scenes[:3])[:500]
+    shorts_note = (
+        "El video dura menos de 3 minutos (YouTube Shorts)."
+        if not config.is_long
+        else "El video es un documental largo horizontal 16:9."
+    )
+    prompt = f"""
+Genera metadatos optimizados por red social para el canal "document_ai" sobre el tema: "{topic}".
+Título base: "{title}". {shorts_note}
+Resumen inicial: "{summary}"
+
+Devuelve ÚNICAMENTE un objeto JSON válido:
+{{
+  "youtube": {{
+    "titulo": "Título SEO atractivo (máx 85 caracteres)",
+    "descripcion": "Descripción informativa SEO de 3-4 líneas mencionando origen, investigación e invitando a suscribirse.",
+    "hashtags": ["#document_ai", "#Investigacion", "#Historia", "#Misterio"]
+  }},
+  "tiktok": {{
+    "titulo": "Gancho corto + pregunta para generar comentarios (máx 120 caracteres)",
+    "descripcion": "Texto breve directo para TikTok",
+    "hashtags": ["#document_ai", "#misterio", "#datoscuriosos", "#historia", "#paranormal"]
+  }},
+  "facebook": {{
+    "titulo": "Título atractivo para Facebook Watch (máx 90 caracteres)",
+    "descripcion": "Texto conversacional de 2-3 líneas invitando a comentar y compartir.",
+    "hashtags": ["#document_ai", "#Documental", "#Misterios", "#HistoriaReal"]
+  }}
+}}
+""".strip()
+    try:
+        data = call_llm_json(prompt, config, prefer_gemini=bool(config.gemini_api_key))
+        result: dict[str, Any] = {}
+        for net in ("youtube", "tiktok", "facebook"):
+            block = data.get(net, {})
+            if isinstance(block, dict):
+                tags = [
+                    t if str(t).startswith("#") else f"#{t}"
+                    for t in (block.get("hashtags") or ["#document_ai"])[:7]
+                ]
+                if net == "youtube" and not config.is_long and "#shorts" not in [t.lower() for t in tags]:
+                    tags.insert(0, "#Shorts")
+                result[net] = {
+                    "titulo": str(block.get("titulo") or title).strip()[:95],
+                    "descripcion": str(block.get("descripcion") or title).strip(),
+                    "hashtags": tags,
+                }
+        if len(result) == 3:
+            return result
+    except Exception as exc:
+        print(f"⚠️ Error generando metadatos por plataforma ({exc}); usando respaldo.")
+
+    base_tags = ["#Shorts", "#document_ai", "#Investigacion", "#Misterio"] if not config.is_long else ["#document_ai", "#Documental", "#Investigacion", "#Misterio"]
+    return {
+        "youtube": {"titulo": title, "descripcion": f"Investigación documental sobre {topic}.", "hashtags": base_tags},
+        "tiktok": {"titulo": f"{title} ¿Tú qué opinas?", "descripcion": f"Caso investigado: {topic}", "hashtags": ["#document_ai", "#misterio", "#historia", "#investigacion"]},
+        "facebook": {"titulo": title, "descripcion": f"Conoce los detalles documentados sobre {topic}. Comparte tu opinión.", "hashtags": ["#document_ai", "#Documental", "#Historia"]},
+    }
+
+
 def create_script(topic: str, config: Config) -> dict[str, Any]:
-    """Generate a cohesive Shorts script (<= 172s) with literal platformer pixel-art prompts."""
+    """Generate a documentary script (short or long) with tailored visuals and social metadata."""
     total_scenes = max(4, config.num_scenes)
     batch_size = 5
     all_scenes: list[dict[str, str]] = []
     title = f"Caso: {topic}"
-    description = f"Documental corto sobre {topic}. #Shorts"
-    hashtags = ["#Shorts", "#Misterio", "#Terror", "#PixelArt"]
+    description = f"Documental de investigación sobre {topic}."
+    hashtags = ["#Shorts", "#document_ai", "#Investigacion"] if not config.is_long else ["#document_ai", "#Documental", "#Investigacion"]
+
+    outline = _generate_long_outline(topic, total_scenes, config) if config.is_long else []
+    outline_text = (
+        "Escaleta oficial del documental (respétala estrictamente):\n" + "\n".join(f"- {c}" for c in outline)
+        if outline
+        else ""
+    )
+    visual_guidance = _style_visual_guidance(config.visual_style)
+    prefer_gemini = bool(config.gemini_api_key and config.is_long)
 
     for start in range(0, total_scenes, batch_size):
         count = min(batch_size, total_scenes - start)
         include_meta = start == 0
         is_final_batch = (start + count) >= total_scenes
+
         previous_summary = ""
         if all_scenes:
             history = "\n".join(
                 f"  - Escena {i + 1}: {s['narracion']}"
-                for i, s in enumerate(all_scenes)
+                for i, s in enumerate(all_scenes[-6:])
             )
             previous_summary = (
-                "Escenas ya narradas (continúa exactamente donde terminó la última escena; "
-                "NO repitas el inicio ni cierres la historia hasta el final):\n"
+                f"Últimas escenas ya narradas (llevas {len(all_scenes)} de {total_scenes}; "
+                "continúa exactamente desde aquí SIN repetir ni reiniciar):\n"
                 f"{history}"
             )
-        ending_rule = (
-            "- ESTRUCTURA DE ESTE LOTE FINAL (Desarrollo avanzado y Cierre):\n"
-            "  * Primeras escenas del lote: evidencias, registros, archivos, testimonios documentados o análisis de investigadores.\n"
-            "  * Últimas escenas del lote: hipótesis racionales vs. inexplicables, qué misterios siguen sin resolverse hoy o cuál fue la conclusión oficial/documentada si existe."
-            if is_final_batch
-            else "- ESTRUCTURA DE ESTE PRIMER LOTE (Gancho inicial e Investigación):\n"
-            "  * Escena 1 (OBLIGATORIA - Título/Gancho + Preámbulo): Debe mencionar explícitamente el nombre del caso/tema como apertura breve (ejemplo: 'El misterio de...' o 'Hoy investigamos...') seguido de un gancho intrigante de 1 frase que atrape al público y sitúe el lugar o época.\n"
-            "  * Escena 2 (Origen documentado): LUGAR geográfico exacto, FECHA o siglo/época y primer registro o detonante real.\n"
-            "  * Escenas 3-4 (Contexto histórico): trasfondo social, cultural o histórico real de esa época y lugar.\n"
-            "  * Escena 5 (Inicio del desarrollo e investigación): primeros reportes o testimonios clave, dejando abierto el expediente para continuar."
-        )
+
+        if include_meta:
+            batch_structure = (
+                "- ESTRUCTURA DE ESTE PRIMER LOTE (Gancho inicial e Investigación):\n"
+                "  * Escena 1 (OBLIGATORIA - Título/Gancho + Preámbulo): Menciona explícitamente el nombre del caso/tema (ej. 'El misterio de...' o 'Hoy en document_ai investigamos...') seguido de un gancho de 1 frase situando lugar o época.\n"
+                "  * Escena 2 (Origen documentado): LUGAR geográfico exacto, FECHA o siglo/época y primer registro real.\n"
+                "  * Escenas 3-4 (Contexto histórico): trasfondo social, cultural o histórico verificable.\n"
+                "  * Escena 5 (Inicio del desarrollo): primeros reportes o evidencias clave, dejando el expediente abierto."
+            )
+        elif is_final_batch:
+            batch_structure = (
+                "- ESTRUCTURA DE ESTE LOTE FINAL (Cierre y Llamado a la acción):\n"
+                "  * Primeras escenas del lote: hipótesis racionales frente a misterios aún sin resolver o conclusión oficial si existe.\n"
+                "  * ÚLTIMA escena (OBLIGATORIA - Agradecimiento y CTA): Agradece brevemente por ver esta investigación e invita al público a suscribirse, dar like, comentar su teoría y compartir el video si les gustó."
+            )
+        else:
+            batch_structure = (
+                "- ESTRUCTURA DE ESTE LOTE INTERMEDIO (Desarrollo de la investigación):\n"
+                "  * Profundiza en evidencias físicas, crónicas históricas, testimonios documentados o reportes oficiales sin cerrar aún el caso."
+            )
+
         meta_fields = (
-            '"titulo": "Título tipo documental corto (máx 65 caracteres)",\n'
-            '  "descripcion": "Descripción informativa para YouTube Shorts/TikTok/Facebook (2 líneas)",\n'
-            '  "hashtags": ["#Shorts", "#Investigacion", "#Historia", "#Misterio"],\n'
+            '"titulo": "Título tipo documental (máx 65 caracteres)",\n'
+            '  "descripcion": "Descripción informativa breve (2 líneas)",\n'
+            '  "hashtags": ["#document_ai", "#Investigacion", "#Historia", "#Misterio"],\n'
             if include_meta
             else ""
         )
+
+        duration_target = "8 a 12 minutos" if config.is_long else "2m20s a 2m50s (Shorts < 3 min)"
         prompt = f"""
-Eres un periodista documentalista e investigador histórico para videos verticales (YouTube Shorts, TikTok, Facebook) ilustrados con estética retro pixel art 16-bit.
+Eres un periodista documentalista e investigador histórico del canal "document_ai".
 Tema a investigar: "{topic}".
+{outline_text}
 {previous_summary}
 
 Devuelve ÚNICAMENTE un objeto JSON válido (sin Markdown ni comentarios).
-Genera exactamente {count} escenas secuenciales (escenas {start + 1} a {start + count} de {total_scenes}) con tono de **investigación documental periodística** (NO inventes cuentos de ficción con viajeros o diarios mágicos).
+Genera exactamente {count} escenas secuenciales (escenas {start + 1} a {start + count} de {total_scenes}).
 
 Reglas estrictas:
-- Estilo narrativo: documental de investigación serio, objetivo e intrigante. Menciona lugares, fechas o épocas reales, crónicas, archivos, estudios o hipótesis concretas.
-- RIGOR HISTÓRICO (NO INVENTAR DATOS): Usa únicamente fechas, lugares, personajes o instituciones reales que conozcas con certeza (por ejemplo, para La Llorona: crónicas novohispanas, Cihuacóatl o Fray Bernardino de Sahagún). Si no estás seguro de una fecha o nombre específico de investigador/archivo, NO inventes nombres propios ni años falsos; usa formulaciones precisas como "crónicas del siglo XVI" o "testimonios recopilados en la región".
-- Duración objetivo total del video completo: 2m20s a 2m50s (apto para YouTube Shorts < 3 min).
-- SEGURIDAD PARA REDES SOCIALES (PG-13): Todo el guion y las descripciones visuales deben ser aptos para YouTube, TikTok y Facebook. PROHIBIDO incluir sangre, cadáveres, violencia gráfica, heridas, desnudos, contenido sexual, suicidio, demonios explícitos o palabras sensibles (blood, gore, corpse, naked, kill, murder, wound). Enfócate en datos históricos, investigación, archivos, arquitectura y misterio.
-{ending_rule}
-- Cada "narracion" debe tener entre {config.words_per_scene_min} y {config.words_per_scene_max} palabras en español, tono claro, documental y envolvente.
-- Cada "prompt_imagen" debe estar en INGLÉS (22 a 32 palabras) y describir con GRAN DETALLE VISUAL lo que ocurre en esa "narracion" con enfoque en arquitectura, iluminación dramática y objetos clave (estilo ilustración ambiental 16-bit detallada, sin muñecos caricaturescos ni texto/HUD):
-  * Usa sustantivos visuales concretos y sin ambigüedad (ejemplo: si dice "caían cuadros", escribe "framed oil paintings tilting and falling off a vintage wallpapered living room wall", NUNCA uses "frames" solo ni "squares/blocks").
-  * Describe la habitación/entorno, muebles u objetos clave, iluminación (rayos de luz, velas, lámparas, amanecer) y composición cinematográfica.
-- Incluye también "search_query": de 3 a 5 palabras clave en inglés concretas para buscar una foto real libre de derechos que represente esa escena (ejemplo: "vintage dining room chandelier", "old wooden attic window sunlight").
+- Estilo narrativo: documental de investigación serio, objetivo e intrigante. NO inventes cuentos de ficción ni nombres falsos; si no conoces un dato exacto, usa formulaciones precisas como "crónicas de la época".
+- Duración objetivo total del video: {duration_target}.
+- SEGURIDAD PG-13: Prohibido sangre, cadáveres, heridas, desnudos o violencia gráfica.
+{batch_structure}
+- Cada "narracion" debe tener entre {config.words_per_scene_min} y {config.words_per_scene_max} palabras en español.
+- {visual_guidance}
+- Cada "prompt_imagen" debe estar en INGLÉS (22 a 32 palabras) describiendo con exactitud visual la escena de esa narración (sustantivos concretos, sin texto ni HUD).
+- Incluye "search_query": de 2 a 4 palabras clave en inglés MUY específicas del tema/objeto/lugar exacto de esa escena (ejemplo para Krampus: "Krampus traditional illustration", "Krampus Alpine folklore costume").
 - No uses comillas dobles sin escapar dentro de los valores.
 
 Formato JSON exacto:
@@ -227,15 +361,15 @@ Formato JSON exacto:
   {meta_fields}"escenas": [
     {{
       "narracion": "Texto narrado para esta escena.",
-      "prompt_imagen": "16-bit atmospheric pixel art interior, detailed room, dramatic lighting and key objects matching the narration",
-      "search_query": "vintage haunted hallway lamp"
+      "prompt_imagen": "Detailed concrete English visual description matching the narration",
+      "search_query": "exact English topic keywords"
     }}
   ]
 }}
 """.strip()
 
         for attempt in range(3):
-            data = _generate_json_with_retries(prompt, config)
+            data = call_llm_json(prompt, config, prefer_gemini=prefer_gemini)
             try:
                 scenes = validate_batch(data, count, include_meta)
                 if include_meta:
@@ -247,18 +381,21 @@ Formato JSON exacto:
                             t if str(t).startswith("#") else f"#{t}"
                             for t in raw_tags[:8]
                         ]
-                    if "#Shorts" not in hashtags and "#shorts" not in [h.lower() for h in hashtags]:
-                        hashtags.insert(0, "#Shorts")
                 all_scenes.extend(scenes)
                 break
             except ValueError as exc:
                 if attempt == 2:
                     raise RuntimeError(f"Guion inválido tras reintentos: {exc}") from exc
 
+    platforms = _generate_platform_metadata(topic, title, all_scenes, config)
+
     return {
         "topic": topic,
+        "video_format": config.video_format,
+        "visual_style": config.visual_style,
         "titulo": title,
         "descripcion": description,
         "hashtags": hashtags,
+        "plataformas": platforms,
         "escenas": all_scenes,
     }

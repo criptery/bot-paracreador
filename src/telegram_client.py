@@ -1,4 +1,4 @@
-"""Telegram Bot API helper for progress notifications and approval workflows."""
+"""Telegram Bot API helper for progress notifications, thumbnails, and approval."""
 
 from __future__ import annotations
 
@@ -54,27 +54,59 @@ def send_message(
     return resp.json()
 
 
+def _send_thumbnail_if_present(thumb_path: Path, title: str, config: Config) -> None:
+    if not thumb_path.exists():
+        return
+    with open(thumb_path, "rb") as img_file:
+        resp = requests.post(
+            _bot_url(config.telegram_bot_token, "sendPhoto"),
+            data={
+                "chat_id": config.telegram_chat_id,
+                "caption": f"🖼️ <b>Miniatura generada:</b> {title[:200]}",
+                "parse_mode": "HTML",
+            },
+            files={"photo": (thumb_path.name, img_file, "image/jpeg")},
+            timeout=60,
+        )
+    if not resp.ok:
+        print(f"⚠️ No se pudo enviar miniatura a Telegram: {resp.text}")
+
+
 def send_approval_video(
     video_path: Path,
     metadata: dict[str, Any],
     duration_sec: float,
     config: Config,
 ) -> dict[str, Any] | None:
-    """Send generated video preview with inline approval buttons to Telegram."""
+    """Send generated thumbnail + video preview with inline approval buttons to Telegram."""
     if not (config.telegram_bot_token and config.telegram_chat_id):
         print("ℹ️ [Telegram omitido] Video listo para aprobación local.")
         return None
 
+    thumb_path = video_path.with_name("thumbnail.jpg")
+    _send_thumbnail_if_present(thumb_path, str(metadata.get("titulo", "")), config)
+
     mins = int(duration_sec // 60)
     secs = int(duration_sec % 60)
-    shorts_tag = "✅ Apto YouTube Shorts" if duration_sec <= 180 else "⚠️ Video estándar (>3m)"
-    tags = " ".join(metadata.get("hashtags", []))
+    fmt = metadata.get("video_format", config.video_format)
+    style = metadata.get("visual_style", config.visual_style)
+    if fmt == "long":
+        fmt_tag = "📽️ Largo 16:9 (YouTube/FB)"
+    elif duration_sec <= 180:
+        fmt_tag = "✅ Corto 9:16 (Apto YouTube Shorts)"
+    else:
+        fmt_tag = "⚠️ Vertical >3m"
+
+    plats = metadata.get("plataformas") or {}
+    yt_title = (plats.get("youtube") or {}).get("titulo", metadata.get("titulo", ""))
+    tt_title = (plats.get("tiktok") or {}).get("titulo", "")
     caption = (
         f"🎬 <b>Video listo para revisión</b>\n"
-        f"<b>Título:</b> {metadata.get('titulo', 'Sin título')}\n"
-        f"<b>Duración:</b> {mins}m {secs:02d}s ({shorts_tag})\n"
+        f"<b>Formato:</b> {fmt_tag} · <b>Estilo:</b> {style}\n"
+        f"<b>Duración total:</b> {mins}m {secs:02d}s\n"
         f"<b>Run ID:</b> <code>{config.github_run_id}</code>\n\n"
-        f"{metadata.get('descripcion', '')}\n{tags}"
+        f"<b>YT:</b> {yt_title}\n"
+        + (f"<b>TT:</b> {tt_title}" if tt_title else "")
     )[:1020]
 
     keyboard = json.dumps(build_approval_keyboard(config.github_run_id))
@@ -89,7 +121,7 @@ def send_approval_video(
                 "reply_markup": keyboard,
             },
             files={"video": (video_path.name, video_file, "video/mp4")},
-            timeout=120,
+            timeout=150,
         )
     resp.raise_for_status()
     return resp.json()

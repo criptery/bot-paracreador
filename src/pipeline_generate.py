@@ -1,4 +1,4 @@
-"""CLI entrypoint for Phase 1: generate retro pixel-art Short and request Telegram approval."""
+"""CLI entrypoint for Phase 1: generate video, thumbnail, outro, and Telegram approval."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import shutil
 import time
 from pathlib import Path
 
+from .branding import generate_outro_clip, generate_thumbnail
 from .config import Config, load_config
 from .editor_ffmpeg import assemble_final_video, render_scene_clip
 from .script_gen import create_script
@@ -16,7 +17,6 @@ from .telegram_client import send_approval_video, send_message
 from .tts_subs import (
     WordTiming,
     build_ass_subtitles,
-    get_audio_duration,
     group_words_into_cues,
     synthesize_scene_audio,
 )
@@ -39,7 +39,11 @@ async def run_generation(
     _reset_dir(config.temp_dir)
     config.output_dir.mkdir(parents=True, exist_ok=True)
 
-    send_message(f"⏳ Generando video pixel art sobre:\n<b>{topic}</b>", config)
+    fmt_label = "Largo 16:9" if config.is_long else "Corto 9:16"
+    send_message(
+        f"⏳ Generando video ({fmt_label} · estilo <b>{config.visual_style}</b>) sobre:\n<b>{topic}</b>",
+        config,
+    )
 
     script_data = create_script(topic, config)
     metadata_path = config.output_dir / "metadata.json"
@@ -51,6 +55,8 @@ async def run_generation(
     scene_clips: list[Path] = []
     all_word_timings: list[WordTiming] = []
     used_photo_urls: set[str] = set()
+    attributions: list[str] = []
+    first_image_path: Path | None = None
     cumulative_offset = 0.0
 
     for idx, scene in enumerate(script_data["escenas"]):
@@ -67,10 +73,15 @@ async def run_generation(
             image_path,
             config,
             search_query=scene.get("search_query", ""),
+            topic=topic,
             scene_index=idx,
             used_urls=used_photo_urls,
+            attributions=attributions,
         )
-        print(f"   🎥 Animando clip de escena {idx + 1}/{len(script_data['escenas'])}...")
+        if first_image_path is None:
+            first_image_path = image_path
+
+        print(f"   🎥 Animando escena {idx + 1}/{len(script_data['escenas'])}...")
         _, clip_dur = render_scene_clip(
             image_path, audio_path, audio_dur, clip_path, idx, config
         )
@@ -87,7 +98,26 @@ async def run_generation(
         cumulative_offset += clip_dur
         scene_clips.append(clip_path)
 
-    cues = group_words_into_cues(all_word_timings, words_per_cue=4)
+    # Append animated CTA outro
+    print("\n✨ Generando animación final (Outro + CTA)...")
+    outro_clip, outro_dur = generate_outro_clip(config.temp_dir / "outro.mkv", config, duration=5.0)
+    scene_clips.append(outro_clip)
+    cumulative_offset += outro_dur
+
+    # Generate custom cover thumbnail
+    if first_image_path is not None:
+        print("🖼️ Generando miniatura de portada...")
+        generate_thumbnail(
+            first_image_path,
+            script_data["titulo"],
+            config.output_dir / "thumbnail.jpg",
+            config,
+        )
+
+    max_chars = 36 if config.is_long else 18
+    cues = group_words_into_cues(
+        all_word_timings, words_per_cue=4, max_chars_per_line=max_chars
+    )
     ass_path = build_ass_subtitles(
         cues, config.temp_dir / "subtitles.ass", config.width, config.height
     )
@@ -98,6 +128,8 @@ async def run_generation(
     )
 
     script_data["duration_seconds"] = round(final_dur, 2)
+    if attributions:
+        script_data["attributions"] = attributions
     metadata_path.write_text(
         json.dumps(script_data, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -120,18 +152,10 @@ def send_existing_approval(config: Config) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Genera video retro pixel art para Shorts/Reels/TikTok.")
+    parser = argparse.ArgumentParser(description="Genera documental retro o realista (Shorts/Largo 16:9).")
     parser.add_argument("topic", nargs="*", help="Tema del video")
-    parser.add_argument(
-        "--skip-approval",
-        action="store_true",
-        help="Genera el video sin enviar aún los botones de aprobación (útil antes de subir artifact).",
-    )
-    parser.add_argument(
-        "--send-approval-only",
-        action="store_true",
-        help="Envía a Telegram la vista previa y botones de un output/ ya generado.",
-    )
+    parser.add_argument("--skip-approval", action="store_true")
+    parser.add_argument("--send-approval-only", action="store_true")
     args = parser.parse_args()
 
     config = load_config()

@@ -74,15 +74,19 @@ def _wrap_subtitle_text(text: str, max_chars_per_line: int = 18) -> str:
 
 
 def group_words_into_cues(
-    timings: list[WordTiming], words_per_cue: int = 4
+    timings: list[WordTiming],
+    words_per_cue: int = 4,
+    max_chars_per_line: int = 18,
 ) -> list[tuple[float, float, str]]:
-    """Group word timings into concise wrapped subtitle lines safe for 9:16 vertical."""
+    """Group word timings into concise wrapped subtitle lines safe for 9:16 or 16:9."""
     cues: list[tuple[float, float, str]] = []
     for i in range(0, len(timings), words_per_cue):
         chunk = timings[i : i + words_per_cue]
         start = chunk[0].start
         end = max(start + 0.35, chunk[-1].end)
-        text = _wrap_subtitle_text(" ".join(w.text for w in chunk))
+        text = _wrap_subtitle_text(
+            " ".join(w.text for w in chunk), max_chars_per_line=max_chars_per_line
+        )
         cues.append((start, end, text))
     return cues
 
@@ -148,7 +152,11 @@ def build_ass_subtitles(
     width: int = 1080,
     height: int = 1920,
 ) -> Path:
-    """Write a retro arcade/pixel-style ASS subtitle file for FFmpeg."""
+    """Write a retro arcade/pixel-style ASS subtitle file adapted to 9:16 or 16:9."""
+    is_landscape = width > height
+    fontsize = 48 if is_landscape else 44
+    margin_lr = 140 if is_landscape else 110
+    margin_v = 85 if is_landscape else 420
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -158,7 +166,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: RetroPixel,DejaVu Sans Mono,44,&H0000E6FF,&H00FFFFFF,&H00000000,&HAA000000,-1,0,0,0,100,100,1,0,3,4,0,2,110,110,420,1
+Style: RetroPixel,DejaVu Sans Mono,{fontsize},&H0000E6FF,&H00FFFFFF,&H00000000,&HAA000000,-1,0,0,0,100,100,1,0,3,4,0,2,{margin_lr},{margin_lr},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

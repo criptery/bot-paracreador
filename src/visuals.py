@@ -1,4 +1,4 @@
-"""16-bit atmospheric pixel art visuals: AI generation + royalty-free real photos."""
+"""Visual pipeline supporting Retro 16-bit, Pokemon GBA RPG, and Verified Real Photos."""
 
 from __future__ import annotations
 
@@ -17,7 +17,13 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
 from .config import Config
 
-USER_AGENT = "RetroShortsBot/1.0 (royalty-free pixel art pipeline)"
+USER_AGENT = "DocumentAIBot/2.0 (royalty-free documentary pipeline)"
+
+STOPWORDS = {
+    "the", "and", "for", "with", "from", "into", "over", "near", "that", "this",
+    "una", "uno", "unos", "para", "con", "del", "las", "los", "sobre", "caso",
+    "historia", "leyenda", "misterio", "archivo", "video", "foto", "image",
+}
 
 UNSAFE_WORD_REPLACEMENTS = {
     "blood": "red mist",
@@ -33,7 +39,7 @@ UNSAFE_WORD_REPLACEMENTS = {
     "nudity": "shadows",
     "wound": "mark",
     "torture": "tension",
-    "demon": "shadowy spirit",
+    "demon": "folklore creature",
     "demonic": "mysterious",
     "screaming": "startled",
 }
@@ -49,98 +55,155 @@ def sanitize_visual_prompt(prompt_en: str) -> str:
 
 PLATFORMER_THEMES = {
     "castlevania": {
-        "sky_top": (14, 10, 32),
-        "sky_bot": (48, 18, 48),
-        "tile_main": (64, 44, 68),
-        "tile_hi": (110, 76, 102),
-        "tile_dark": (30, 20, 38),
-        "accent": (235, 95, 45),
-        "sprite": (220, 210, 235),
-        "moon": (245, 225, 175),
+        "sky_top": (14, 10, 32), "sky_bot": (48, 18, 48),
+        "tile_main": (64, 44, 68), "tile_hi": (110, 76, 102),
+        "tile_dark": (30, 20, 38), "accent": (235, 95, 45),
+        "sprite": (220, 210, 235), "moon": (245, 225, 175),
     },
     "metroid": {
-        "sky_top": (6, 20, 30),
-        "sky_bot": (14, 58, 68),
-        "tile_main": (28, 72, 82),
-        "tile_hi": (65, 145, 140),
-        "tile_dark": (12, 32, 42),
-        "accent": (115, 245, 140),
-        "sprite": (240, 140, 45),
-        "moon": (150, 240, 210),
+        "sky_top": (6, 20, 30), "sky_bot": (14, 58, 68),
+        "tile_main": (28, 72, 82), "tile_hi": (65, 145, 140),
+        "tile_dark": (12, 32, 42), "accent": (115, 245, 140),
+        "sprite": (240, 140, 45), "moon": (150, 240, 210),
     },
     "megaman": {
-        "sky_top": (10, 22, 65),
-        "sky_bot": (24, 72, 145),
-        "tile_main": (48, 76, 120),
-        "tile_hi": (95, 165, 230),
-        "tile_dark": (20, 34, 62),
-        "accent": (60, 235, 255),
-        "sprite": (245, 220, 80),
-        "moon": (210, 240, 255),
+        "sky_top": (10, 22, 65), "sky_bot": (24, 72, 145),
+        "tile_main": (48, 76, 120), "tile_hi": (95, 165, 230),
+        "tile_dark": (20, 34, 62), "accent": (60, 235, 255),
+        "sprite": (245, 220, 80), "moon": (210, 240, 255),
     },
 }
 
 THEME_KEYWORDS = {
-    "metroid": ("lab", "science", "device", "meter", "camera", "tunnel", "cave", "fog", "mist", "signal"),
+    "metroid": ("lab", "science", "device", "meter", "camera", "tunnel", "cave", "fog", "mist", "signal", "ufo", "alien"),
     "megaman": ("city", "street", "police", "reporter", "car", "neon", "building", "machine", "light"),
     "castlevania": ("house", "mansion", "castle", "room", "bed", "hall", "corridor", "ghost", "shadow", "candle", "night", "attic"),
 }
 
 
 def pick_platformer_theme(prompt_en: str) -> str:
-    """Select atmospheric retro color theme from scene keywords."""
     lower = prompt_en.lower()
-    scores = {
-        name: sum(1 for kw in kws if kw in lower)
-        for name, kws in THEME_KEYWORDS.items()
-    }
+    scores = {name: sum(1 for kw in kws if kw in lower) for name, kws in THEME_KEYWORDS.items()}
     best = max(scores, key=scores.get)
     return best if scores[best] > 0 else "castlevania"
 
 
 def prompt_seed(prompt: str) -> int:
-    """Deterministic integer seed derived from prompt text."""
     return int(hashlib.md5(prompt.encode("utf-8")).hexdigest()[:8], 16)
+
+
+def _extract_keywords(text: str) -> set[str]:
+    tokens = re.findall(r"[a-zA-Z0-9áéíóúñü]{3,}", text.lower())
+    return {t for t in tokens if t not in STOPWORDS}
+
+
+def is_candidate_relevant(title: str, query: str, topic: str = "") -> bool:
+    """Verify candidate photo metadata shares meaningful keywords with query or topic."""
+    title_low = title.lower()
+    if any(skip in title_low for skip in ("icon", "logo", "flag of", "map of", "diagram", "svg")):
+        return False
+    target_tokens = _extract_keywords(query) | _extract_keywords(topic)
+    if not target_tokens:
+        return True
+    candidate_tokens = _extract_keywords(title)
+    if target_tokens & candidate_tokens:
+        return True
+    # Also check substring match for multi-language proper nouns (e.g., "krampus")
+    return any(tok in title_low for tok in target_tokens if len(tok) >= 4)
+
+
+def apply_visual_style(
+    img: Image.Image, prompt_en: str, config: Config
+) -> Image.Image:
+    """Apply selected visual style ('real', 'pokemon', or 'retro16') at target resolution."""
+    w, h = config.width, config.height
+    fitted = ImageOps.fit(img.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
+
+    if config.visual_style == "real":
+        # Clean documentary look: gentle contrast/clarity, NO pixelation
+        styled = ImageEnhance.Contrast(fitted).enhance(1.08)
+        return ImageEnhance.Color(styled).enhance(1.05)
+
+    if config.visual_style == "pokemon":
+        # Crisp GBA Pokemon RPG grid & vibrant 32-color palette
+        grid = (270, 152) if w > h else (180, 320)
+        styled = ImageEnhance.Color(fitted).enhance(1.30)
+        styled = ImageEnhance.Contrast(styled).enhance(1.15)
+        small = styled.resize(grid, Image.Resampling.BILINEAR)
+        quantized = small.quantize(colors=32, method=Image.Quantize.MEDIANCUT).convert("RGB")
+        return quantized.resize((w, h), Image.Resampling.NEAREST)
+
+    # Default 'retro16': crisp 4x nearest-neighbor 16-bit SNES aesthetic
+    grid = (480, 270) if w > h else (270, 480)
+    styled = ImageEnhance.Color(fitted).enhance(1.22)
+    styled = ImageEnhance.Contrast(styled).enhance(1.16)
+    styled = ImageEnhance.Brightness(styled).enhance(1.04)
+    small = styled.resize(grid, Image.Resampling.BILINEAR)
+    quantized = small.quantize(colors=48, method=Image.Quantize.MEDIANCUT).convert("RGB")
+    return quantized.resize((w, h), Image.Resampling.NEAREST)
 
 
 def apply_retro_pixel_art_filter(
     img: Image.Image, prompt_en: str = "", width: int = 1080, height: int = 1920
 ) -> Image.Image:
-    """Convert any photo or AI image to crisp 16-bit retro pixel art (270x480 -> 4x nearest)."""
-    fitted = ImageOps.fit(img.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
-    fitted = ImageEnhance.Color(fitted).enhance(1.22)
-    fitted = ImageEnhance.Contrast(fitted).enhance(1.16)
-    fitted = ImageEnhance.Brightness(fitted).enhance(1.04)
-
-    small = fitted.resize((270, 480), Image.Resampling.BILINEAR)
-    quantized = small.quantize(colors=48, method=Image.Quantize.MEDIANCUT).convert("RGB")
-    return quantized.resize((width, height), Image.Resampling.NEAREST)
+    """Backward-compatible wrapper for 16-bit pixel art filter."""
+    cfg = Config(width=width, height=height, visual_style="retro16")
+    return apply_visual_style(img, prompt_en, cfg)
 
 
 def create_procedural_pixel_art(
-    prompt_en: str, out_path: Path, width: int = 1080, height: int = 1920
+    prompt_en: str,
+    out_path: Path,
+    width: int = 1080,
+    height: int = 1920,
+    visual_style: str = "retro16",
 ) -> Path:
-    """Render an offline 16-bit atmospheric pixel-art fallback matching scene context."""
-    pw, ph = 180, 320
+    """Render an offline procedural fallback adapted to retro16, pokemon, or real."""
+    is_landscape = width > height
+    pw, ph = (320, 180) if is_landscape else (180, 320)
     rng = random.Random(prompt_seed(prompt_en))
     lower = prompt_en.lower()
-    theme = PLATFORMER_THEMES[pick_platformer_theme(prompt_en)]
 
+    if visual_style == "pokemon":
+        # Top-down GBA Pokemon RPG map fallback (grass/path/trees/mysterious light)
+        img = Image.new("RGB", (pw, ph), (40, 112, 64))
+        draw = ImageDraw.Draw(img)
+        # Nighttime / dusk tint for paranormal stories
+        for y in range(ph):
+            tint = int(18 + 18 * (y / ph))
+            draw.line([(0, y), (pw, y)], fill=(24, 68 + tint // 2, 52 + tint))
+        # Dirt path
+        path_x = pw // 2 - 22
+        draw.rectangle([path_x, 0, path_x + 44, ph], fill=(168, 138, 92))
+        draw.rectangle([path_x + 4, 0, path_x + 40, ph], fill=(192, 162, 112))
+        # RPG bushes / trees along borders
+        for ty in range(8, ph - 16, 24):
+            for tx in (12, pw - 36):
+                draw.ellipse([tx, ty, tx + 22, ty + 20], fill=(20, 74, 38))
+                draw.ellipse([tx + 3, ty + 2, tx + 19, ty + 14], fill=(48, 136, 72))
+        # Glowing UFO / apparition beam in center
+        cx, cy = pw // 2, ph // 3
+        draw.ellipse([cx - 24, cy - 10, cx + 24, cy + 10], fill=(120, 235, 255))
+        draw.ellipse([cx - 12, cy - 6, cx + 12, cy + 4], fill=(240, 255, 190))
+        upscaled = img.resize((width, height), Image.Resampling.NEAREST)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        upscaled.save(out_path, quality=95)
+        return out_path
+
+    theme = PLATFORMER_THEMES[pick_platformer_theme(prompt_en)]
     img = Image.new("RGB", (pw, ph), theme["sky_top"])
     draw = ImageDraw.Draw(img)
 
     horizon = int(ph * 0.54)
     for y in range(horizon):
         f = y / max(1, horizon)
-        color = tuple(
-            int(theme["sky_top"][c] * (1 - f) + theme["sky_bot"][c] * f) for c in range(3)
-        )
+        color = tuple(int(theme["sky_top"][c] * (1 - f) + theme["sky_bot"][c] * f) for c in range(3))
         draw.line([(0, y), (pw, y)], fill=color)
 
     for _ in range(30):
-        sx, sy = rng.randint(2, pw - 3), rng.randint(4, horizon - 20)
+        sx, sy = rng.randint(2, pw - 3), rng.randint(4, horizon - 14)
         draw.point((sx, sy), fill=theme["moon"])
-    mx, my, mr = rng.randint(35, pw - 35), rng.randint(28, 72), rng.randint(12, 18)
+    mx, my, mr = rng.randint(35, pw - 35), rng.randint(22, max(28, horizon - 20)), 14
     draw.ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=theme["moon"])
 
     is_nature_water = any(
@@ -151,16 +214,13 @@ def create_procedural_pixel_art(
     )
 
     if is_nature_water and not is_urban:
-        # Distant rolling hills / tree silhouettes
-        for tx in range(0, pw, 10):
-            th = rng.randint(16, 42)
+        for tx in range(0, pw, 12):
+            th = rng.randint(14, 38)
             draw.polygon([(tx - 7, horizon), (tx, horizon - th), (tx + 7, horizon)], fill=theme["tile_dark"])
-        # Dark earth / bank gradient
         for y in range(horizon, ph):
             depth = (y - horizon) / max(1, ph - horizon)
             c = tuple(int(theme["tile_dark"][i] * (1 - depth * 0.4)) for i in range(3))
             draw.line([(0, y), (pw, y)], fill=c)
-        # Winding glowing river / pathway toward the horizon
         for y in range(horizon, ph):
             progress = (y - horizon) / max(1, ph - horizon)
             center_x = int(pw * 0.5 + math.sin(progress * 4.5) * (14 * progress))
@@ -168,23 +228,18 @@ def create_procedural_pixel_art(
             draw.line([(center_x - half_w, y), (center_x + half_w, y)], fill=theme["tile_main"])
             glow_w = max(1, half_w // 3)
             draw.line([(center_x - glow_w, y), (center_x + glow_w, y)], fill=theme["tile_hi"])
-            if y % 5 == 0:
-                rx = center_x + rng.randint(-half_w + 2, max(-half_w + 3, half_w - 2))
-                draw.line([(rx, y), (rx + rng.randint(3, 8), y)], fill=theme["moon"])
     else:
-        # Architectural / village silhouettes + tiled ground
         x = 0
         while x < pw:
             bw = rng.randint(20, 36)
-            bh = rng.randint(36, 92)
+            bh = rng.randint(30, max(35, horizon - 12))
             by = horizon - bh
             draw.rectangle([x, by, x + bw, horizon], fill=theme["tile_dark"])
-            for wy in range(by + 8, horizon - 10, 12):
+            for wy in range(by + 8, horizon - 8, 12):
                 for wx in range(x + 5, x + bw - 5, 9):
                     if rng.random() < 0.45:
                         draw.rectangle([wx, wy, wx + 3, wy + 5], fill=theme["accent"])
             x += bw + rng.randint(3, 8)
-
         tile = 12
         for row_y in range(horizon, ph, tile):
             for col_x in range(0, pw, tile):
@@ -198,9 +253,19 @@ def create_procedural_pixel_art(
     return out_path
 
 
-def _styled_platformer_prompt(prompt_en: str) -> str:
-    """Style prompt matching the clean 16-bit atmospheric illustration look of scenes 8-10."""
+def _styled_ai_prompt(prompt_en: str, visual_style: str) -> str:
     safe_prompt = sanitize_visual_prompt(prompt_en)
+    if visual_style == "pokemon":
+        return (
+            f"{safe_prompt}, Game Boy Advance Pokemon FireRed Emerald pixel art style, "
+            "retro top-down RPG environment and crisp GBA sprite aesthetic, vibrant 16-bit colors, "
+            "no HUD, no dialog box, no text"
+        )
+    if visual_style == "real":
+        return (
+            f"{safe_prompt}, authentic historical documentary photograph, natural lighting, "
+            "archival realism, high detail, no text, no watermark"
+        )
     return (
         f"{safe_prompt}, 16-bit SNES atmospheric pixel art background illustration, "
         "detailed architectural lighting, dramatic shadows and warm highlights, "
@@ -216,60 +281,10 @@ def _download_image_from_url(url: str) -> Image.Image | None:
     return Image.open(io.BytesIO(resp.content))
 
 
-# ==========================================
-# REAL ROYALTY-FREE / PUBLIC DOMAIN PHOTOS
-# ==========================================
-def _fetch_pexels(query: str, config: Config, used_urls: set[str]) -> Image.Image | None:
-    if not (config.pexels_api_key and query):
-        return None
-    resp = requests.get(
-        "https://api.pexels.com/v1/search",
-        headers={"Authorization": config.pexels_api_key, "User-Agent": USER_AGENT},
-        params={"query": query, "orientation": "portrait", "per_page": 6},
-        timeout=15,
-    )
-    resp.raise_for_status()
-    for photo in resp.json().get("photos", []):
-        url = photo.get("src", {}).get("large") or photo.get("src", {}).get("medium")
-        if url and url not in used_urls:
-            img = _download_image_from_url(url)
-            if img is not None:
-                used_urls.add(url)
-                return img
-    return None
-
-
-def _fetch_pixabay(query: str, config: Config, used_urls: set[str]) -> Image.Image | None:
-    if not (config.pixabay_api_key and query):
-        return None
-    resp = requests.get(
-        "https://pixabay.com/api/",
-        params={
-            "key": config.pixabay_api_key,
-            "q": query,
-            "image_type": "photo",
-            "orientation": "vertical",
-            "safesearch": "true",
-            "per_page": 6,
-        },
-        timeout=15,
-    )
-    resp.raise_for_status()
-    for hit in resp.json().get("hits", []):
-        url = hit.get("largeImageURL") or hit.get("webformatURL")
-        if url and url not in used_urls:
-            img = _download_image_from_url(url)
-            if img is not None:
-                used_urls.add(url)
-                return img
-    return None
-
-
 def _broaden_query(query: str) -> list[str]:
-    """Return original query plus a simpler 2-word fallback for stock searches."""
     words = [w for w in query.split() if len(w) > 2]
     queries = [query]
-    skip = {"glowing", "spectral", "ancient", "mysterious", "eerie", "haunted", "ethereal"}
+    skip = {"glowing", "spectral", "ancient", "mysterious", "eerie", "haunted", "ethereal", "vintage"}
     core = [w for w in words if w.lower() not in skip]
     if len(core) >= 2:
         simpler = " ".join(core[-2:])
@@ -280,33 +295,156 @@ def _broaden_query(query: str) -> list[str]:
     return queries
 
 
-def _fetch_openverse_cc0(query: str, used_urls: set[str]) -> Image.Image | None:
-    """Search CC0 / Public Domain Mark real photos via Openverse (free, no key)."""
+# ==========================================
+# VERIFIED REAL PHOTOS (Wikipedia / Wikimedia / Pexels / Pixabay / Openverse)
+# ==========================================
+def _fetch_wikipedia_topic_image(
+    topic: str, query: str, used_urls: set[str], attributions: list[str]
+) -> Image.Image | None:
+    """Fetch verified encyclopedic images directly from Wikipedia articles matching topic/query."""
+    for term in (topic, query):
+        if not term:
+            continue
+        for lang in ("en", "es"):
+            search_resp = requests.get(
+                f"https://{lang}.wikipedia.org/w/api.php",
+                headers={"User-Agent": USER_AGENT},
+                params={"action": "query", "list": "search", "srsearch": term, "srlimit": 2, "format": "json"},
+                timeout=12,
+            )
+            if not search_resp.ok:
+                continue
+            hits = search_resp.json().get("query", {}).get("search", [])
+            for hit in hits:
+                title = hit.get("title", "")
+                if not title:
+                    continue
+                media_resp = requests.get(
+                    f"https://{lang}.wikipedia.org/api/rest_v1/page/media-list/{quote(title)}",
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=12,
+                )
+                if not media_resp.ok:
+                    continue
+                for item in media_resp.json().get("items", []):
+                    if item.get("type") != "image":
+                        continue
+                    srcset = item.get("srcset") or []
+                    src = srcset[-1].get("src") if srcset else (item.get("original") or {}).get("source")
+                    if not src:
+                        continue
+                    if src.startswith("//"):
+                        src = "https:" + src
+                    if src in used_urls or src.lower().endswith(".svg"):
+                        continue
+                    caption = (item.get("caption") or {}).get("text", "") or item.get("title", "")
+                    if not is_candidate_relevant(f"{title} {caption}", query, topic):
+                        continue
+                    try:
+                        img = _download_image_from_url(src)
+                        if img is not None and img.width >= 320 and img.height >= 240:
+                            used_urls.add(src)
+                            attributions.append(f"Wikipedia/Wikimedia: {title}")
+                            return img
+                    except Exception:
+                        continue
+    return None
+
+
+def _fetch_pexels(
+    query: str, topic: str, config: Config, used_urls: set[str]
+) -> Image.Image | None:
+    if not (config.pexels_api_key and query):
+        return None
+    orientation = "landscape" if config.is_long else "portrait"
+    resp = requests.get(
+        "https://api.pexels.com/v1/search",
+        headers={"Authorization": config.pexels_api_key, "User-Agent": USER_AGENT},
+        params={"query": query, "orientation": orientation, "per_page": 8},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    for photo in resp.json().get("photos", []):
+        alt = str(photo.get("alt", ""))
+        if alt and not is_candidate_relevant(alt, query, topic):
+            continue
+        url = photo.get("src", {}).get("large2x") or photo.get("src", {}).get("large")
+        if url and url not in used_urls:
+            img = _download_image_from_url(url)
+            if img is not None:
+                used_urls.add(url)
+                return img
+    return None
+
+
+def _fetch_pixabay(
+    query: str, topic: str, config: Config, used_urls: set[str]
+) -> Image.Image | None:
+    if not (config.pixabay_api_key and query):
+        return None
+    orientation = "horizontal" if config.is_long else "vertical"
+    resp = requests.get(
+        "https://pixabay.com/api/",
+        params={
+            "key": config.pixabay_api_key,
+            "q": query,
+            "image_type": "photo",
+            "orientation": orientation,
+            "safesearch": "true",
+            "per_page": 8,
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    for hit in resp.json().get("hits", []):
+        tags = str(hit.get("tags", ""))
+        if tags and not is_candidate_relevant(tags, query, topic):
+            continue
+        url = hit.get("largeImageURL") or hit.get("webformatURL")
+        if url and url not in used_urls:
+            img = _download_image_from_url(url)
+            if img is not None:
+                used_urls.add(url)
+                return img
+    return None
+
+
+def _fetch_openverse(
+    query: str, topic: str, used_urls: set[str], attributions: list[str]
+) -> Image.Image | None:
     if not query:
         return None
     for q in _broaden_query(query):
         resp = requests.get(
             "https://api.openverse.org/v1/images/",
             headers={"User-Agent": USER_AGENT},
-            params={"q": q, "license": "cc0,pdm", "page_size": 8},
+            params={"q": q, "license": "cc0,pdm,by,by-sa", "page_size": 10},
             timeout=15,
         )
         resp.raise_for_status()
         for item in resp.json().get("results", []):
+            title = str(item.get("title", ""))
+            if not is_candidate_relevant(title, q, topic):
+                continue
             url = item.get("url")
             if url and url not in used_urls:
                 try:
                     img = _download_image_from_url(url)
-                    if img is not None and img.width >= 300 and img.height >= 300:
+                    if img is not None and img.width >= 350 and img.height >= 250:
                         used_urls.add(url)
+                        creator = item.get("creator") or "Openverse"
+                        lic = item.get("license", "").upper()
+                        if "BY" in lic:
+                            attributions.append(f"{title[:40]} ({creator}, CC {lic})")
                         return img
                 except Exception:
                     continue
     return None
 
 
-def _fetch_wikimedia_pd(query: str, used_urls: set[str]) -> Image.Image | None:
-    """Search strictly Public Domain / CC0 photos on Wikimedia Commons (free, no key)."""
+def _fetch_wikimedia_commons(
+    query: str, topic: str, used_urls: set[str], attributions: list[str]
+) -> Image.Image | None:
     if not query:
         return None
     for q in _broaden_query(query):
@@ -318,10 +456,10 @@ def _fetch_wikimedia_pd(query: str, used_urls: set[str]) -> Image.Image | None:
                 "generator": "search",
                 "gsrsearch": f"filetype:bitmap {q}",
                 "gsrnamespace": 6,
-                "gsrlimit": 8,
+                "gsrlimit": 10,
                 "prop": "imageinfo",
                 "iiprop": "url|mime|extmetadata",
-                "iiurlwidth": 720,
+                "iiurlwidth": 1080,
                 "format": "json",
             },
             timeout=15,
@@ -329,9 +467,13 @@ def _fetch_wikimedia_pd(query: str, used_urls: set[str]) -> Image.Image | None:
         resp.raise_for_status()
         pages = resp.json().get("query", {}).get("pages", {})
         for page in pages.values():
+            title = str(page.get("title", ""))
+            if not is_candidate_relevant(title, q, topic):
+                continue
             info = (page.get("imageinfo") or [{}])[0]
-            lic = str(info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", "")).lower()
-            if "public domain" not in lic and "cc0" not in lic:
+            lic = str(info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", ""))
+            lic_low = lic.lower()
+            if not any(ok in lic_low for ok in ("public domain", "cc0", "cc by")):
                 continue
             url = info.get("thumburl") or info.get("url")
             if url and url not in used_urls and info.get("mime", "").startswith("image/"):
@@ -339,6 +481,8 @@ def _fetch_wikimedia_pd(query: str, used_urls: set[str]) -> Image.Image | None:
                     img = _download_image_from_url(url)
                     if img is not None:
                         used_urls.add(url)
+                        if "cc by" in lic_low:
+                            attributions.append(f"Wikimedia: {title.replace('File:', '')[:45]} ({lic})")
                         return img
                 except Exception:
                     continue
@@ -346,7 +490,7 @@ def _fetch_wikimedia_pd(query: str, used_urls: set[str]) -> Image.Image | None:
 
 
 # ==========================================
-# AI PIXEL ART GENERATORS
+# AI IMAGE GENERATORS
 # ==========================================
 def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
     if not (config.cf_account_id and config.cf_api_token):
@@ -357,7 +501,10 @@ def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
     )
     headers = {"Authorization": f"Bearer {config.cf_api_token}"}
     resp = requests.post(
-        url, headers=headers, json={"prompt": _styled_platformer_prompt(prompt_en)}, timeout=40
+        url,
+        headers=headers,
+        json={"prompt": _styled_ai_prompt(prompt_en, config.visual_style)},
+        timeout=40,
     )
     resp.raise_for_status()
     ctype = resp.headers.get("Content-Type", "")
@@ -368,26 +515,26 @@ def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
 
 
 def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
-    """Generate a prompt-faithful PG-13 image via AI Horde (rejects censored images)."""
     api_key = "0000000000"
-    headers = {"apikey": api_key, "Client-Agent": "retro-shorts-bot:1.0"}
+    headers = {"apikey": api_key, "Client-Agent": "document-ai-bot:2.0"}
     negative = (
         "nsfw, nude, gore, blood, violence, censored, warning sign, banner, "
-        "HUD, health bar, UI, menu, border, frame, letterboxing, cartoon stick figure, "
-        "blurry, watermark, text, signature, 3d render, photograph"
+        "HUD, health bar, UI, menu, border, frame, letterboxing, blurry, watermark, text, signature"
+    )
+    if config.visual_style != "real":
+        negative += ", 3d render, photograph"
+    w_ai, h_ai = (640, 384) if config.is_long else (384, 640)
+    models = (
+        ["ICBINP - I Can't Believe It's Not Photography", "AbsoluteReality", "Deliberate"]
+        if config.visual_style == "real"
+        else ["Dreamshaper", "Deliberate", "Anything v5", "AlbedoBase XL 3.1"]
     )
     payload = {
-        "prompt": f"{_styled_platformer_prompt(prompt_en)} ### {negative}",
-        "models": [
-            "Dreamshaper",
-            "Deliberate",
-            "Anything v5",
-            "AlbedoBase XL 3.1",
-            "AlbedoBase XL (SDXL)",
-        ],
+        "prompt": f"{_styled_ai_prompt(prompt_en, config.visual_style)} ### {negative}",
+        "models": models,
         "params": {
-            "width": 384,
-            "height": 640,
+            "width": w_ai,
+            "height": h_ai,
             "steps": 20,
             "n": 1,
             "cfg_scale": 7.5,
@@ -430,23 +577,22 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
                 return None
             gen = gens[0]
             if gen.get("censored"):
-                raise ValueError("AI Horde marcó la imagen como censurada; cambiando de proveedor")
+                raise ValueError("AI Horde marcó la imagen como censurada")
             img_ref = str(gen["img"])
-            if img_ref.startswith("http"):
-                img_bytes = requests.get(img_ref, timeout=25).content
-            else:
-                img_bytes = base64.b64decode(img_ref)
+            img_bytes = (
+                requests.get(img_ref, timeout=25).content
+                if img_ref.startswith("http")
+                else base64.b64decode(img_ref)
+            )
             return Image.open(io.BytesIO(img_bytes))
-    raise TimeoutError("AI Horde excedió 75s de espera")
+    raise TimeoutError("AI Horde excedió 90s de espera")
 
 
-def _fetch_pollinations(prompt_en: str) -> Image.Image | None:
-    styled = quote(_styled_platformer_prompt(prompt_en))
+def _fetch_pollinations(prompt_en: str, config: Config) -> Image.Image | None:
+    styled = quote(_styled_ai_prompt(prompt_en, config.visual_style))
     seed = prompt_seed(prompt_en)
-    url = (
-        f"https://image.pollinations.ai/prompt/{styled}"
-        f"?width=360&height=640&seed={seed}&nologo=true"
-    )
+    w_p, h_p = (640, 360) if config.is_long else (360, 640)
+    url = f"https://image.pollinations.ai/prompt/{styled}?width={w_p}&height={h_p}&seed={seed}&nologo=true"
     for _ in range(2):
         resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
         if resp.status_code == 402:
@@ -463,33 +609,35 @@ def generate_scene_image(
     out_path: Path,
     config: Config,
     search_query: str = "",
+    topic: str = "",
     scene_index: int = 0,
     used_urls: set[str] | None = None,
+    attributions: list[str] | None = None,
 ) -> Path:
-    """Generate a 16-bit pixel-art scene combining AI art and royalty-free real photos."""
+    """Generate scene visual matching visual_style ('retro16', 'real', 'pokemon')."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     seen_urls = used_urls if used_urls is not None else set()
+    attr_list = attributions if attributions is not None else []
     query = sanitize_visual_prompt(search_query or " ".join(prompt_en.split()[:5]))
 
     real_fetchers = [
-        ("Pexels (foto real sin copyright)", lambda: _fetch_pexels(query, config, seen_urls)),
-        ("Pixabay (foto real sin copyright)", lambda: _fetch_pixabay(query, config, seen_urls)),
-        ("Openverse CC0 (foto real libre)", lambda: _fetch_openverse_cc0(query, seen_urls)),
-        ("Wikimedia Dominio Público", lambda: _fetch_wikimedia_pd(query, seen_urls)),
+        ("Wikipedia (foto verificada)", lambda: _fetch_wikipedia_topic_image(topic, query, seen_urls, attr_list)),
+        ("Wikimedia Commons", lambda: _fetch_wikimedia_commons(query, topic, seen_urls, attr_list)),
+        ("Pexels (foto sin copyright)", lambda: _fetch_pexels(query, topic, config, seen_urls)),
+        ("Pixabay (foto sin copyright)", lambda: _fetch_pixabay(query, topic, config, seen_urls)),
+        ("Openverse", lambda: _fetch_openverse(query, topic, seen_urls, attr_list)),
     ]
     ai_fetchers = [
         ("Cloudflare Workers AI", lambda: _fetch_cloudflare_ai(prompt_en, config)),
         ("AI Horde", lambda: _fetch_ai_horde(prompt_en, config)),
-        ("Pollinations.ai", lambda: _fetch_pollinations(prompt_en)),
+        ("Pollinations.ai", lambda: _fetch_pollinations(prompt_en, config)),
     ]
 
-    mode = config.visual_mode.lower()
-    if mode == "real":
+    if config.visual_style == "real" or config.visual_mode == "real":
         ordered = real_fetchers + ai_fetchers
-    elif mode == "ai":
+    elif config.visual_style == "pokemon" or config.visual_mode == "ai":
         ordered = ai_fetchers + real_fetchers
     else:
-        # Hybrid: alternate real royalty-free photos (pixelated) and AI 16-bit art
         ordered = (
             real_fetchers + ai_fetchers
             if (scene_index % 2 == 1 and query)
@@ -500,14 +648,14 @@ def generate_scene_image(
         try:
             img = fn()
             if img is not None:
-                pixel_art = apply_retro_pixel_art_filter(
-                    img, prompt_en, config.width, config.height
-                )
-                pixel_art.save(out_path, quality=95)
-                print(f"   🕹️ Visual 16-bit generado vía {name}")
+                final_img = apply_visual_style(img, prompt_en, config)
+                final_img.save(out_path, quality=95)
+                print(f"   🎨 Visual ({config.visual_style}) vía {name}")
                 return out_path
         except Exception as exc:
             print(f"   ⚠️ {name} no disponible ({exc})")
 
-    print("   🕹️ Usando generador pixel art offline (respaldo)")
-    return create_procedural_pixel_art(prompt_en, out_path, config.width, config.height)
+    print(f"   🕹️ Usando respaldo procedural ({config.visual_style})")
+    return create_procedural_pixel_art(
+        prompt_en, out_path, config.width, config.height, config.visual_style
+    )
