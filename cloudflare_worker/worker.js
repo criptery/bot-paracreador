@@ -1,15 +1,97 @@
 /**
- * Cloudflare Worker (Free Tier) bridging Telegram Bot <-> GitHub Actions.
- *
- * Required Worker Secrets / Env Vars:
- * - TELEGRAM_BOT_TOKEN: Bot token from @BotFather
- * - TELEGRAM_SECRET_TOKEN: Random secret set in setWebhook(secret_token)
- * - ALLOWED_CHAT_ID: Your numeric Telegram chat/user ID
- * - GITHUB_TOKEN: GitHub PAT with `actions:write` / `repo` scope
- * - GITHUB_OWNER: Your GitHub username or org
- * - GITHUB_REPO: Repository name
- * - GITHUB_BRANCH: Target branch (default: main)
+ * Cloudflare Worker (Free Tier) bridging Telegram Bot <-> GitHub Actions,
+ * interactive style/format selector, plus TikTok verification & privacy pages.
  */
+
+const APP_NAME = "document_ai - Retro Shorts Studio";
+
+function htmlPage(title, bodyHtml) {
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${title} - ${APP_NAME}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #1f2937; background: #f9fafb; }
+    h1, h2 { color: #111827; }
+    code { background: #e5e7eb; padding: 2px 6px; border-radius: 4px; word-break: break-all; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 24px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${title}</h1>
+    ${bodyHtml}
+    <hr />
+    <p><a href="/">Inicio</a> · <a href="/privacy">Política de Privacidad</a> · <a href="/terms">Términos de Servicio</a></p>
+  </div>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+}
+
+function handleGet(url) {
+  if (url.pathname === "/tiktokLpceCBS2MK0oYY72U9DTtui5wwvprXZ3.txt") {
+    return new Response("tiktok-developers-site-verification=LpceCBS2MK0oYY72U9DTtui5wwvprXZ3", {
+      status: 200,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  if (url.pathname === "/privacy") {
+    return htmlPage(
+      "Política de Privacidad",
+      `<p><strong>Última actualización:</strong> 2026</p>
+      <p>${APP_NAME} es una herramienta de automatización personal operada por su creador para generar y publicar videos documentales con su marca en cuentas propias autorizadas.</p>
+      <h2>1. Datos recopilados</h2>
+      <p>La aplicación únicamente utiliza los tokens OAuth autorizados de forma explícita por el propietario para subir contenido en formato MP4 y sus metadatos.</p>
+      <h2>2. Uso y almacenamiento</h2>
+      <p>No recopilamos, vendemos ni compartimos datos de terceros ni de visitantes externos. Las credenciales se almacenan exclusivamente como secretos cifrados en el entorno privado del propietario.</p>
+      <h2>3. Revocación</h2>
+      <p>El propietario puede revocar el acceso en cualquier momento desde la configuración de seguridad de su cuenta.</p>`
+    );
+  }
+
+  if (url.pathname === "/terms") {
+    return htmlPage(
+      "Términos de Servicio",
+      `<p><strong>Última actualización:</strong> 2026</p>
+      <p>${APP_NAME} es un asistente privado de creación y publicación audiovisual.</p>
+      <h2>1. Uso autorizado</h2>
+      <p>El propietario utiliza la herramienta para automatizar la edición y distribución de sus propios videos originales y material libre de derechos en plataformas compatibles.</p>
+      <h2>2. Responsabilidad del contenido</h2>
+      <p>Todo contenido pasa por aprobación previa del propietario antes de enviarse a cualquier plataforma externa.</p>`
+    );
+  }
+
+  if (url.pathname === "/tiktok/callback") {
+    const code = url.searchParams.get("code") || "";
+    const error = url.searchParams.get("error_description") || url.searchParams.get("error") || "";
+    if (error) {
+      return htmlPage("Error de autorización TikTok", `<p>TikTok devolvió un error:</p><p><code>${error}</code></p>`);
+    }
+    return htmlPage(
+      "Autorización de TikTok completada",
+      code
+        ? `<p>Copia este <strong>code</strong> para intercambiarlo por tu token en PowerShell:</p><p><code>${code}</code></p>`
+        : `<p>No se recibió el parámetro <code>code</code> en la URL.</p>`
+    );
+  }
+
+  return htmlPage(
+    APP_NAME,
+    `<p>Herramienta automatizada de creación y publicación de videos documentales cortos (9:16) y largos (16:9).</p>
+    <ul>
+      <li>Estilos: Fotos reales verificadas, Pixel Art Retro 16-bit y Pixel Art RPG estilo Pokémon.</li>
+      <li>Aprobación manual previa mediante bot privado.</li>
+      <li>Distribución automatizada en cuentas autorizadas del propietario.</li>
+    </ul>`
+  );
+}
 
 async function tgApi(env, method, body) {
   const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
@@ -54,10 +136,10 @@ async function handleMessage(env, message) {
       chat_id: chatId,
       parse_mode: "HTML",
       text:
-        "👻 <b>Bot Generador Retro Pixel Art (Shorts/TikTok/FB)</b>\n\n" +
+        "🎬 <b>document_ai Bot</b>\n\n" +
         "Envía el tema directamente o usa:\n" +
-        "<code>/crear El misterio del faro de Flannan</code>\n\n" +
-        "Cuando el video esté listo te lo enviaré aquí con botones para aprobar antes de publicar.",
+        "<code>/crear El misterio de Krampus</code>\n\n" +
+        "Te mostraré botones para elegir <b>Corto (9:16)</b> o <b>Largo (16:9)</b> y el estilo visual (Fotos reales, Retro 16-bit o Pixel Art Pokémon).",
     });
     return;
   }
@@ -66,20 +148,30 @@ async function handleMessage(env, message) {
   if (!topic) {
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
-      text: "Escribe un tema después de /crear. Ejemplo: /crear La casa de Amityville",
+      text: "Escribe un tema después de /crear. Ejemplo: /crear El misterio de Krampus",
     });
     return;
   }
 
-  await dispatchWorkflow(env, "generate_video.yml", {
-    topic,
-    chat_id: chatId,
-  });
-
   await tgApi(env, "sendMessage", {
     chat_id: chatId,
     parse_mode: "HTML",
-    text: `🚀 <b>Solicitud enviada a GitHub Actions</b>\nTema: <i>${topic}</i>\nTe avisaré con la vista previa en unos minutos.`,
+    text: `📝 <b>Elige formato y estilo</b>\n<b>Tema:</b> ${topic}`,
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: "📱 Corto · Retro 16-bit", callback_data: "gen:short:retro16" },
+          { text: "📷 Corto · Fotos Reales", callback_data: "gen:short:real" },
+        ],
+        [{ text: "🎮 Corto · Pixel Pokémon", callback_data: "gen:short:pokemon" }],
+        [
+          { text: "📽️ Largo 16:9 · Retro", callback_data: "gen:long:retro16" },
+          { text: "🖼️ Largo 16:9 · Fotos Reales", callback_data: "gen:long:real" },
+        ],
+        [{ text: "👾 Largo 16:9 · Pixel Pokémon", callback_data: "gen:long:pokemon" }],
+        [{ text: "❌ Cancelar", callback_data: "gen:cancel:0" }],
+      ],
+    },
   });
 }
 
@@ -91,6 +183,53 @@ async function handleCallback(env, callback) {
 
   const data = callback.data || "";
   const parts = data.split(":");
+  const messageId = callback.message.message_id;
+
+  // Handle generation format/style selection
+  if (parts.length === 3 && parts[0] === "gen") {
+    const [, videoFormat, visualStyle] = parts;
+    if (videoFormat === "cancel") {
+      await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id, text: "Cancelado" });
+      await tgApi(env, "editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text: "🗑️ Solicitud cancelada.",
+        reply_markup: { inline_keyboard: [] },
+      });
+      return;
+    }
+
+    const msgText = callback.message.text || "";
+    const match = msgText.match(/Tema:\s*(.+)$/s);
+    const topic = (match ? match[1] : "").trim();
+    if (!topic) {
+      await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id, text: "Tema no encontrado" });
+      return;
+    }
+
+    await tgApi(env, "answerCallbackQuery", {
+      callback_query_id: callback.id,
+      text: `Iniciando ${videoFormat} (${visualStyle})...`,
+    });
+
+    await tgApi(env, "editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      parse_mode: "HTML",
+      text: `🚀 <b>Enviado a GitHub Actions</b>\n<b>Tema:</b> <i>${topic}</i>\n<b>Formato:</b> ${videoFormat} · <b>Estilo:</b> ${visualStyle}\nTe avisaré con la vista previa.`,
+      reply_markup: { inline_keyboard: [] },
+    });
+
+    await dispatchWorkflow(env, "generate_video.yml", {
+      topic,
+      chat_id: chatId,
+      video_format: videoFormat,
+      visual_style: visualStyle,
+    });
+    return;
+  }
+
+  // Handle publish approval buttons
   if (parts.length !== 3 || parts[0] !== "pub") {
     await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id });
     return;
@@ -102,7 +241,6 @@ async function handleCallback(env, callback) {
     text: platforms === "cancel" ? "Video descartado" : `Publicando en ${platforms}...`,
   });
 
-  const messageId = callback.message.message_id;
   if (platforms === "cancel") {
     await tgApi(env, "editMessageCaption", {
       chat_id: chatId,
@@ -129,6 +267,11 @@ async function handleCallback(env, callback) {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "GET") {
+      return handleGet(url);
+    }
+
     if (request.method !== "POST") {
       return new Response("OK", { status: 200 });
     }
