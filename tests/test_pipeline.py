@@ -14,10 +14,16 @@ from PIL import Image
 
 from src.branding import generate_outro_clip, generate_thumbnail, generate_watermark_png
 from src.config import Config
-from src.editor_ffmpeg import assemble_final_video, escape_ffmpeg_path, render_scene_clip
+from src.editor_ffmpeg import (
+    _procedural_soundscape_expr,
+    assemble_final_video,
+    escape_ffmpeg_path,
+    render_scene_clip,
+)
 from src.pipeline_publish import format_tiktok_copy_block, resolve_platforms
 from src.publishers import get_platform_meta
 from src.publishers.facebook import publish_facebook
+from src.publishers.tiktok import _format_tiktok_error, compute_tiktok_chunks
 from src.script_gen import strip_json_fences, validate_batch
 from src.telegram_client import build_approval_keyboard
 from src.tts_subs import (
@@ -44,11 +50,16 @@ class ConfigAndMetadataTests(unittest.TestCase):
         self.assertEqual(short_cfg.max_seconds, 172)
         self.assertEqual(short_cfg.num_scenes, 10)
 
-        long_cfg = Config(video_format="long")
+        long_cfg = Config(video_format="long", narrative_tone="mistico")
         self.assertEqual((long_cfg.width, long_cfg.height), (1920, 1080))
         self.assertEqual(long_cfg.max_seconds, 900)
         self.assertEqual(long_cfg.num_scenes, 24)
+        self.assertEqual(long_cfg.tts_voice, "es-MX-DaliaNeural")
         self.assertTrue(long_cfg.is_long)
+        self.assertNotEqual(
+            _procedural_soundscape_expr("tecnico")[:20],
+            _procedural_soundscape_expr("mistico")[:20],
+        )
 
     def test_get_platform_meta_uses_tailored_fields_and_credits(self) -> None:
         meta = {
@@ -71,11 +82,12 @@ class ConfigAndMetadataTests(unittest.TestCase):
 
 class ScriptGenTests(unittest.TestCase):
     def test_strip_json_fences_and_validate(self) -> None:
-        raw = '```json\n{"titulo":"Test","escenas":[{"narracion":"Hola mundo","prompt_imagen":"dark forest","search_query":"krampus illustration"}]}\n```'
+        raw = '```json\n{"titulo":"Test","escenas":[{"narracion":"Hola mundo","prompt_imagen":"dark forest","prompt_imagen_2":"glowing lantern","search_query":"krampus illustration","search_query_2":"alpine winter forest"}]}\n```'
         parsed = json.loads(strip_json_fences(raw))
         scenes = validate_batch(parsed, expected_count=1, require_metadata=True)
         self.assertEqual(len(scenes), 1)
         self.assertEqual(scenes[0]["search_query"], "krampus illustration")
+        self.assertEqual(scenes[0]["prompt_imagen_2"], "glowing lantern")
 
 
 class SubtitlesTests(unittest.TestCase):
@@ -185,6 +197,22 @@ class TelegramAndPublishTests(unittest.TestCase):
             self.assertEqual(url, "https://www.facebook.com/12345/videos/999")
             self.assertEqual(mock_post.call_count, 3)
 
+    def test_tiktok_chunks_and_pending_share_error(self) -> None:
+        self.assertEqual(compute_tiktok_chunks(20 * 1024 * 1024), (20 * 1024 * 1024, 1))
+        chunk_sz, count = compute_tiktok_chunks(75 * 1024 * 1024)
+        self.assertEqual(chunk_sz, 10 * 1024 * 1024)
+        self.assertEqual(count, 7)
+
+        class FakeErrResp:
+            status_code = 400
+            text = '{"error":{"code":"spam_risk_too_many_pending_share","message":"too many"}}'
+
+            def json(self) -> dict:
+                return {"error": {"code": "spam_risk_too_many_pending_share", "message": "too many"}}
+
+        msg = _format_tiktok_error(FakeErrResp())
+        self.assertIn("máximo 5 en 24h", msg)
+
 
 class FFmpegSmokeTest(unittest.TestCase):
     @unittest.skipIf(shutil.which("ffmpeg") is None, "FFmpeg no instalado")
@@ -204,19 +232,21 @@ class FFmpegSmokeTest(unittest.TestCase):
             )
             cfg.temp_dir.mkdir(parents=True, exist_ok=True)
 
-            img_path = cfg.temp_dir / "scene.jpg"
-            create_procedural_pixel_art("dark castle night", img_path, width=cfg.width, height=cfg.height)
+            img_a = cfg.temp_dir / "scene_a.jpg"
+            img_b = cfg.temp_dir / "scene_b.jpg"
+            create_procedural_pixel_art("dark castle night", img_a, width=cfg.width, height=cfg.height)
+            create_procedural_pixel_art("glowing river mist", img_b, width=cfg.width, height=cfg.height)
 
             audio_path = cfg.temp_dir / "tone.mp3"
             subprocess.run(
-                ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "libmp3lame", str(audio_path)],
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2.5", "-c:a", "libmp3lame", str(audio_path)],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
 
             clip_a = cfg.temp_dir / "clip_0.mkv"
-            _, dur_a = render_scene_clip(img_path, audio_path, 2.0, clip_a, 0, cfg)
+            _, dur_a = render_scene_clip([img_a, img_b], audio_path, 2.5, clip_a, 0, cfg)
             outro_clip, dur_outro = generate_outro_clip(cfg.temp_dir / "outro.mkv", cfg, duration=2.0)
 
             ass_path = build_ass_subtitles(
