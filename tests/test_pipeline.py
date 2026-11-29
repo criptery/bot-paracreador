@@ -15,8 +15,9 @@ from PIL import Image
 from src.branding import generate_outro_clip, generate_thumbnail, generate_watermark_png
 from src.config import Config
 from src.editor_ffmpeg import assemble_final_video, escape_ffmpeg_path, render_scene_clip
-from src.pipeline_publish import resolve_platforms
+from src.pipeline_publish import format_tiktok_copy_block, resolve_platforms
 from src.publishers import get_platform_meta
+from src.publishers.facebook import publish_facebook
 from src.script_gen import strip_json_fences, validate_batch
 from src.telegram_client import build_approval_keyboard
 from src.tts_subs import (
@@ -144,6 +145,45 @@ class TelegramAndPublishTests(unittest.TestCase):
                 self.assertLessEqual(len(btn["callback_data"].encode("utf-8")), 64)
         self.assertEqual(resolve_platforms("all"), ["youtube", "facebook", "tiktok"])
         self.assertEqual(resolve_platforms("youtube, tiktok"), ["youtube", "tiktok"])
+
+        msg = format_tiktok_copy_block({
+            "plataformas": {
+                "tiktok": {
+                    "titulo": "¿Real o mito?",
+                    "descripcion": "Resumen <breve>",
+                    "hashtags": ["#document_ai", "#misterio"],
+                }
+            }
+        })
+        self.assertIn("<pre>", msg)
+        self.assertIn("&lt;breve&gt;", msg)
+        self.assertIn("#document_ai #misterio", msg)
+
+    def test_facebook_resumable_upload_flow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vid = Path(tmp) / "video.mp4"
+            vid.write_bytes(b"0123456789")
+            cfg = Config(fb_page_id="12345", fb_page_access_token="tok")
+
+            class FakeResp:
+                def __init__(self, payload: dict) -> None:
+                    self.ok = True
+                    self.status_code = 200
+                    self._payload = payload
+                    self.text = json.dumps(payload)
+
+                def json(self) -> dict:
+                    return self._payload
+
+            responses = [
+                FakeResp({"upload_session_id": "sess1", "video_id": "999", "start_offset": "0", "end_offset": "10"}),
+                FakeResp({"start_offset": "10", "end_offset": "10"}),
+                FakeResp({"success": True}),
+            ]
+            with patch("src.publishers.facebook.requests.post", side_effect=responses) as mock_post:
+                url = publish_facebook(vid, {"titulo": "Test FB"}, cfg)
+            self.assertEqual(url, "https://www.facebook.com/12345/videos/999")
+            self.assertEqual(mock_post.call_count, 3)
 
 
 class FFmpegSmokeTest(unittest.TestCase):
