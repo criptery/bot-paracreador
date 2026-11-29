@@ -11,7 +11,11 @@ from pathlib import Path
 
 from .branding import generate_outro_clip, generate_thumbnail
 from .config import Config, load_config
-from .editor_ffmpeg import assemble_final_video, render_scene_clip
+from .editor_ffmpeg import (
+    assemble_final_video,
+    extract_frame_for_thumbnail,
+    render_scene_clip,
+)
 from .script_gen import create_script
 from .telegram_client import send_approval_video, send_message
 from .tts_subs import (
@@ -20,7 +24,7 @@ from .tts_subs import (
     group_words_into_cues,
     synthesize_scene_audio,
 )
-from .visuals import generate_scene_image
+from .visuals import generate_scene_visual
 
 
 def _reset_dir(path: Path) -> None:
@@ -40,8 +44,9 @@ async def run_generation(
     config.output_dir.mkdir(parents=True, exist_ok=True)
 
     fmt_label = "Largo 16:9" if config.is_long else "Corto 9:16"
+    tone_label = "🔮 Místico" if config.narrative_tone == "mistico" else "🔬 Técnico"
     send_message(
-        f"⏳ Generando video ({fmt_label} · estilo <b>{config.visual_style}</b>) sobre:\n<b>{topic}</b>",
+        f"⏳ Generando video ({fmt_label} · {tone_label} · estilo <b>{config.visual_style}</b>) sobre:\n<b>{topic}</b>",
         config,
     )
 
@@ -56,34 +61,54 @@ async def run_generation(
     all_word_timings: list[WordTiming] = []
     used_photo_urls: set[str] = set()
     attributions: list[str] = []
-    first_image_path: Path | None = None
+    thumb_source_image: Path | None = None
     cumulative_offset = 0.0
 
     for idx, scene in enumerate(script_data["escenas"]):
         print(f"\n🎬 Procesando escena {idx + 1}/{len(script_data['escenas'])}...")
         audio_path = config.temp_dir / f"audio_{idx:02d}.mp3"
-        image_path = config.temp_dir / f"img_{idx:02d}.jpg"
         clip_path = config.temp_dir / f"scene_{idx:02d}.mkv"
 
         audio_dur, word_timings = await synthesize_scene_audio(
             scene["narracion"], audio_path, config
         )
-        generate_scene_image(
+
+        visual_1 = generate_scene_visual(
             scene["prompt_imagen"],
-            image_path,
+            config.temp_dir / f"vis_{idx:02d}_a.jpg",
             config,
             search_query=scene.get("search_query", ""),
             topic=topic,
-            scene_index=idx,
+            scene_index=idx * 2,
             used_urls=used_photo_urls,
             attributions=attributions,
         )
-        if first_image_path is None:
-            first_image_path = image_path
+        scene_visuals = [visual_1]
 
-        print(f"   🎥 Animando escena {idx + 1}/{len(script_data['escenas'])}...")
+        if scene.get("prompt_imagen_2"):
+            visual_2 = generate_scene_visual(
+                scene["prompt_imagen_2"],
+                config.temp_dir / f"vis_{idx:02d}_b.jpg",
+                config,
+                search_query=scene.get("search_query_2", scene.get("search_query", "")),
+                topic=topic,
+                scene_index=idx * 2 + 1,
+                used_urls=used_photo_urls,
+                attributions=attributions,
+            )
+            scene_visuals.append(visual_2)
+
+        if thumb_source_image is None:
+            if visual_1.suffix.lower() in {".mp4", ".mov", ".webm"}:
+                thumb_source_image = extract_frame_for_thumbnail(
+                    visual_1, config.temp_dir / "thumb_frame.jpg"
+                )
+            else:
+                thumb_source_image = visual_1
+
+        print(f"   🎥 Renderizando escena {idx + 1}/{len(script_data['escenas'])} ({len(scene_visuals)} visuales)...")
         _, clip_dur = render_scene_clip(
-            image_path, audio_path, audio_dur, clip_path, idx, config
+            scene_visuals, audio_path, audio_dur, clip_path, idx, config
         )
         print(f"   ✅ Escena {idx + 1} lista ({clip_dur:.1f}s)")
 
@@ -98,17 +123,15 @@ async def run_generation(
         cumulative_offset += clip_dur
         scene_clips.append(clip_path)
 
-    # Append animated CTA outro
     print("\n✨ Generando animación final (Outro + CTA)...")
     outro_clip, outro_dur = generate_outro_clip(config.temp_dir / "outro.mkv", config, duration=5.0)
     scene_clips.append(outro_clip)
     cumulative_offset += outro_dur
 
-    # Generate custom cover thumbnail
-    if first_image_path is not None:
+    if thumb_source_image is not None:
         print("🖼️ Generando miniatura de portada...")
         generate_thumbnail(
-            first_image_path,
+            thumb_source_image,
             script_data["titulo"],
             config.output_dir / "thumbnail.jpg",
             config,
@@ -152,7 +175,7 @@ def send_existing_approval(config: Config) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Genera documental retro o realista (Shorts/Largo 16:9).")
+    parser = argparse.ArgumentParser(description="Genera documental (Shorts/Largo 16:9) técnico o místico.")
     parser.add_argument("topic", nargs="*", help="Tema del video")
     parser.add_argument("--skip-approval", action="store_true")
     parser.add_argument("--send-approval-only", action="store_true")

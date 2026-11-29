@@ -154,12 +154,18 @@ def validate_batch(
             raise ValueError("Cada escena debe ser un objeto JSON.")
         narracion = str(scene.get("narracion", "")).strip()
         prompt_imagen = str(scene.get("prompt_imagen", "")).strip()
+        prompt_imagen_2 = str(scene.get("prompt_imagen_2", "")).strip()
         search_query = str(scene.get("search_query", "")).strip()
+        search_query_2 = str(scene.get("search_query_2", "")).strip()
         if not narracion or not prompt_imagen:
             raise ValueError("Cada escena requiere 'narracion' y 'prompt_imagen'.")
         item = {"narracion": narracion, "prompt_imagen": prompt_imagen}
+        if prompt_imagen_2:
+            item["prompt_imagen_2"] = prompt_imagen_2
         if search_query:
             item["search_query"] = search_query
+        if search_query_2:
+            item["search_query_2"] = search_query_2
         normalized.append(item)
     return normalized
 
@@ -182,21 +188,27 @@ def _style_visual_guidance(visual_style: str) -> str:
 
 
 def _generate_long_outline(topic: str, total_scenes: int, config: Config) -> list[str]:
-    """Generate a chapter outline so long-form videos stay structured without repeating."""
+    """Generate a chapter outline tailored to technical or mystical narrative tone."""
+    is_mistico = config.narrative_tone == "mistico"
+    tone_desc = (
+        "narrativa mística, espiritual y creyente (fe, energías, testimonios vivenciales y simbolismo sagrado/ancestral)"
+        if is_mistico
+        else "investigación documental técnica, periodística e histórica (fechas, archivos, evidencia e hipótesis racionales)"
+    )
     prompt = f"""
-Eres director editorial de un canal documental llamado "document_ai".
-Diseña una escaleta de investigación profunda para un video largo de {total_scenes} escenas sobre: "{topic}".
+Eres director editorial del canal "document_ai".
+Diseña una escaleta de {total_scenes} escenas con enfoque de {tone_desc} sobre: "{topic}".
 Devuelve ÚNICAMENTE un objeto JSON válido:
 {{
   "capitulos": [
-    "Capítulo 1 (Escenas 1-4): Gancho inicial, título y origen exacto (lugar y fecha)",
-    "Capítulo 2 (Escenas 5-9): Contexto histórico y antecedentes verificables",
-    "Capítulo 3 (Escenas 10-15): Primeras investigaciones, crónicas y testimonios",
-    "Capítulo 4 (Escenas 16-20): Análisis de evidencias, hipótesis científicas vs misterio",
-    "Capítulo 5 (Escenas 21-{total_scenes}): Misterios sin resolver o conclusión documentada, agradecimiento y CTA"
+    "Capítulo 1 (Escenas 1-4): Apertura envolvente, lugar y origen",
+    "Capítulo 2 (Escenas 5-9): Tradición, antecedentes y contexto",
+    "Capítulo 3 (Escenas 10-15): Relatos centrales, señales o registros clave",
+    "Capítulo 4 (Escenas 16-20): Significado profundo o análisis de las manifestaciones",
+    "Capítulo 5 (Escenas 21-{total_scenes}): Reflexión final, mensaje para el espectador y CTA"
   ]
 }}
-Ajusta los títulos de cada capítulo específicamente al tema "{topic}" sin inventar datos falsos.
+Ajusta los títulos específicamente al tema "{topic}" sin inventar datos falsos.
 """.strip()
     try:
         data = call_llm_json(prompt, config, prefer_gemini=bool(config.gemini_api_key))
@@ -218,27 +230,33 @@ def _generate_platform_metadata(
         if not config.is_long
         else "El video es un documental largo horizontal 16:9."
     )
+    is_mistico = config.narrative_tone == "mistico"
+    tone_hint = (
+        "Enfoque místico y espiritual (usa hashtags como #Espiritualidad #MisteriosAncestrales #Energias #Paranormal)."
+        if is_mistico
+        else "Enfoque de investigación técnica y documental (usa hashtags como #Investigacion #HistoriaReal #Archivos #Misterio)."
+    )
     prompt = f"""
 Genera metadatos optimizados por red social para el canal "document_ai" sobre el tema: "{topic}".
-Título base: "{title}". {shorts_note}
+Título base: "{title}". {shorts_note} {tone_hint}
 Resumen inicial: "{summary}"
 
 Devuelve ÚNICAMENTE un objeto JSON válido:
 {{
   "youtube": {{
     "titulo": "Título SEO atractivo (máx 85 caracteres)",
-    "descripcion": "Descripción informativa SEO de 3-4 líneas mencionando origen, investigación e invitando a suscribirse.",
-    "hashtags": ["#document_ai", "#Investigacion", "#Historia", "#Misterio"]
+    "descripcion": "Descripción informativa SEO de 3-4 líneas invitando a suscribirse.",
+    "hashtags": ["#document_ai", "#Misterio", "#Historia"]
   }},
   "tiktok": {{
     "titulo": "Gancho corto + pregunta para generar comentarios (máx 120 caracteres)",
     "descripcion": "Texto breve directo para TikTok",
-    "hashtags": ["#document_ai", "#misterio", "#datoscuriosos", "#historia", "#paranormal"]
+    "hashtags": ["#document_ai", "#misterio", "#datoscuriosos", "#paranormal"]
   }},
   "facebook": {{
     "titulo": "Título atractivo para Facebook Watch (máx 90 caracteres)",
     "descripcion": "Texto conversacional de 2-3 líneas invitando a comentar y compartir.",
-    "hashtags": ["#document_ai", "#Documental", "#Misterios", "#HistoriaReal"]
+    "hashtags": ["#document_ai", "#Documental", "#Misterios"]
   }}
 }}
 """.strip()
@@ -264,22 +282,32 @@ Devuelve ÚNICAMENTE un objeto JSON válido:
     except Exception as exc:
         print(f"⚠️ Error generando metadatos por plataforma ({exc}); usando respaldo.")
 
-    base_tags = ["#Shorts", "#document_ai", "#Investigacion", "#Misterio"] if not config.is_long else ["#document_ai", "#Documental", "#Investigacion", "#Misterio"]
+    default_tag = "#Espiritualidad" if is_mistico else "#Investigacion"
+    base_tags = (
+        ["#Shorts", "#document_ai", default_tag, "#Misterio"]
+        if not config.is_long
+        else ["#document_ai", "#Documental", default_tag, "#Misterio"]
+    )
     return {
-        "youtube": {"titulo": title, "descripcion": f"Investigación documental sobre {topic}.", "hashtags": base_tags},
-        "tiktok": {"titulo": f"{title} ¿Tú qué opinas?", "descripcion": f"Caso investigado: {topic}", "hashtags": ["#document_ai", "#misterio", "#historia", "#investigacion"]},
-        "facebook": {"titulo": title, "descripcion": f"Conoce los detalles documentados sobre {topic}. Comparte tu opinión.", "hashtags": ["#document_ai", "#Documental", "#Historia"]},
+        "youtube": {"titulo": title, "descripcion": f"Contenido de document_ai sobre {topic}.", "hashtags": base_tags},
+        "tiktok": {"titulo": f"{title} ¿Tú qué opinas?", "descripcion": f"Tema: {topic}", "hashtags": ["#document_ai", default_tag.lower(), "#misterio", "#historia"]},
+        "facebook": {"titulo": title, "descripcion": f"Descubre más sobre {topic}. Comparte tu experiencia en comentarios.", "hashtags": ["#document_ai", default_tag, "#Misterio"]},
     }
 
 
 def create_script(topic: str, config: Config) -> dict[str, Any]:
-    """Generate a documentary script (short or long) with tailored visuals and social metadata."""
+    """Generate a technical or mystical script with dual visuals per scene."""
     total_scenes = max(4, config.num_scenes)
     batch_size = 5
     all_scenes: list[dict[str, str]] = []
     title = f"Caso: {topic}"
-    description = f"Documental de investigación sobre {topic}."
-    hashtags = ["#Shorts", "#document_ai", "#Investigacion"] if not config.is_long else ["#document_ai", "#Documental", "#Investigacion"]
+    description = f"Documental sobre {topic}."
+    is_mistico = config.narrative_tone == "mistico"
+    hashtags = (
+        ["#Shorts", "#document_ai", "#Espiritualidad" if is_mistico else "#Investigacion"]
+        if not config.is_long
+        else ["#document_ai", "#Documental", "#Espiritualidad" if is_mistico else "#Investigacion"]
+    )
 
     outline = _generate_long_outline(topic, total_scenes, config) if config.is_long else []
     outline_text = (
@@ -289,6 +317,17 @@ def create_script(topic: str, config: Config) -> dict[str, Any]:
     )
     visual_guidance = _style_visual_guidance(config.visual_style)
     prefer_gemini = bool(config.gemini_api_key and config.is_long)
+
+    persona = (
+        "Eres un narrador espiritual, místico y respetuoso de las creencias ancestrales y experiencias paranormales del canal \"document_ai\"."
+        if is_mistico
+        else "Eres un periodista documentalista e investigador técnico/histórico del canal \"document_ai\"."
+    )
+    tone_rules = (
+        "- Estilo narrativo MÍSTICO Y CREYENTE: narra desde la vivencia espiritual, energías, señales, fe, tradiciones sagradas y testimonios de quienes lo experimentaron como algo real y trascendente. Evita el escepticismo frío; usa un lenguaje poético, solemne e inmersivo."
+        if is_mistico
+        else "- Estilo narrativo INVESTIGACIÓN TÉCNICA: tono periodístico, objetivo e intrigante. Menciona lugares, fechas o épocas reales, archivos, estudios e hipótesis racionales frente a lo inexplicable. NO inventes datos ni nombres falsos."
+    )
 
     for start in range(0, total_scenes, batch_size):
         count = min(batch_size, total_scenes - start)
@@ -309,36 +348,36 @@ def create_script(topic: str, config: Config) -> dict[str, Any]:
 
         if include_meta:
             batch_structure = (
-                "- ESTRUCTURA DE ESTE PRIMER LOTE (Gancho inicial e Investigación):\n"
-                "  * Escena 1 (OBLIGATORIA - Título/Gancho + Preámbulo): Menciona explícitamente el nombre del caso/tema (ej. 'El misterio de...' o 'Hoy en document_ai investigamos...') seguido de un gancho de 1 frase situando lugar o época.\n"
-                "  * Escena 2 (Origen documentado): LUGAR geográfico exacto, FECHA o siglo/época y primer registro real.\n"
-                "  * Escenas 3-4 (Contexto histórico): trasfondo social, cultural o histórico verificable.\n"
-                "  * Escena 5 (Inicio del desarrollo): primeros reportes o evidencias clave, dejando el expediente abierto."
+                "- ESTRUCTURA DE ESTE PRIMER LOTE:\n"
+                "  * Escena 1 (OBLIGATORIA - Título/Gancho + Preámbulo): Menciona el tema explícitamente al inicio (ej. 'Hoy en document_ai...' o 'El misterio de...') con un gancho envolvente de 1 frase.\n"
+                "  * Escena 2: Origen (lugar geográfico, época/tradición y suceso detonante).\n"
+                "  * Escenas 3-4: Contexto histórico o espiritual de ese lugar/época.\n"
+                "  * Escena 5: Primeras señales, testimonios o hallazgos clave."
             )
         elif is_final_batch:
             batch_structure = (
-                "- ESTRUCTURA DE ESTE LOTE FINAL (Cierre y Llamado a la acción):\n"
-                "  * Primeras escenas del lote: hipótesis racionales frente a misterios aún sin resolver o conclusión oficial si existe.\n"
-                "  * ÚLTIMA escena (OBLIGATORIA - Agradecimiento y CTA): Agradece brevemente por ver esta investigación e invita al público a suscribirse, dar like, comentar su teoría y compartir el video si les gustó."
+                "- ESTRUCTURA DE ESTE LOTE FINAL:\n"
+                "  * Primeras escenas del lote: clímax espiritual/místico o balance entre hipótesis y misterio abierto.\n"
+                "  * ÚLTIMA escena (OBLIGATORIA - Agradecimiento y CTA): Agradece brevemente por ver el video e invita al público a suscribirse, dar like, comentar su experiencia o teoría y compartir."
             )
         else:
             batch_structure = (
-                "- ESTRUCTURA DE ESTE LOTE INTERMEDIO (Desarrollo de la investigación):\n"
-                "  * Profundiza en evidencias físicas, crónicas históricas, testimonios documentados o reportes oficiales sin cerrar aún el caso."
+                "- ESTRUCTURA DE ESTE LOTE INTERMEDIO:\n"
+                "  * Profundiza en testimonios, manifestaciones, evidencias o simbolismo sin cerrar aún el relato."
             )
 
         meta_fields = (
-            '"titulo": "Título tipo documental (máx 65 caracteres)",\n'
-            '  "descripcion": "Descripción informativa breve (2 líneas)",\n'
-            '  "hashtags": ["#document_ai", "#Investigacion", "#Historia", "#Misterio"],\n'
+            '"titulo": "Título atractivo (máx 65 caracteres)",\n'
+            '  "descripcion": "Descripción breve (2 líneas)",\n'
+            '  "hashtags": ["#document_ai", "#Misterio", "#Historia"],\n'
             if include_meta
             else ""
         )
 
         duration_target = "8 a 12 minutos" if config.is_long else "2m20s a 2m50s (Shorts < 3 min)"
         prompt = f"""
-Eres un periodista documentalista e investigador histórico del canal "document_ai".
-Tema a investigar: "{topic}".
+{persona}
+Tema: "{topic}".
 {outline_text}
 {previous_summary}
 
@@ -346,14 +385,16 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin Markdown ni comentarios).
 Genera exactamente {count} escenas secuenciales (escenas {start + 1} a {start + count} de {total_scenes}).
 
 Reglas estrictas:
-- Estilo narrativo: documental de investigación serio, objetivo e intrigante. NO inventes cuentos de ficción ni nombres falsos; si no conoces un dato exacto, usa formulaciones precisas como "crónicas de la época".
+{tone_rules}
 - Duración objetivo total del video: {duration_target}.
 - SEGURIDAD PG-13: Prohibido sangre, cadáveres, heridas, desnudos o violencia gráfica.
 {batch_structure}
 - Cada "narracion" debe tener entre {config.words_per_scene_min} y {config.words_per_scene_max} palabras en español.
 - {visual_guidance}
-- Cada "prompt_imagen" debe estar en INGLÉS (22 a 32 palabras) describiendo con exactitud visual la escena de esa narración (sustantivos concretos, sin texto ni HUD).
-- Incluye "search_query": de 2 a 4 palabras clave en inglés MUY específicas del tema/objeto/lugar exacto de esa escena (ejemplo para Krampus: "Krampus traditional illustration", "Krampus Alpine folklore costume").
+- Para dar ritmo dinámico, CADA escena lleva DOS visuales distintos (primera mitad y segunda mitad de esa narración):
+  * "prompt_imagen" (20-28 palabras en inglés): plano general/ambiente de la primera mitad.
+  * "prompt_imagen_2" (20-28 palabras en inglés): plano detalle o acción de la segunda mitad.
+  * "search_query" y "search_query_2" (2-4 palabras clave en inglés concretas y distintas entre sí para fotos/videos reales del tema).
 - No uses comillas dobles sin escapar dentro de los valores.
 
 Formato JSON exacto:
@@ -361,8 +402,10 @@ Formato JSON exacto:
   {meta_fields}"escenas": [
     {{
       "narracion": "Texto narrado para esta escena.",
-      "prompt_imagen": "Detailed concrete English visual description matching the narration",
-      "search_query": "exact English topic keywords"
+      "prompt_imagen": "Wide atmospheric English visual description for first half",
+      "prompt_imagen_2": "Close-up or action English visual description for second half",
+      "search_query": "exact topic keywords part 1",
+      "search_query_2": "exact topic keywords part 2"
     }}
   ]
 }}
@@ -393,6 +436,7 @@ Formato JSON exacto:
         "topic": topic,
         "video_format": config.video_format,
         "visual_style": config.visual_style,
+        "narrative_tone": config.narrative_tone,
         "titulo": title,
         "descripcion": description,
         "hashtags": hashtags,

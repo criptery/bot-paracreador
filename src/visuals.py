@@ -253,23 +253,27 @@ def create_procedural_pixel_art(
     return out_path
 
 
-def _styled_ai_prompt(prompt_en: str, visual_style: str) -> str:
+def _styled_ai_prompt(prompt_en: str, visual_style: str, narrative_tone: str = "tecnico") -> str:
     safe_prompt = sanitize_visual_prompt(prompt_en)
+    tone_mood = (
+        "ethereal golden and indigo spiritual atmosphere, sacred light, mystical aura"
+        if narrative_tone == "mistico"
+        else "cool archival documentary lighting, investigative realism, high clarity"
+    )
     if visual_style == "pokemon":
         return (
             f"{safe_prompt}, Game Boy Advance Pokemon FireRed Emerald pixel art style, "
-            "retro top-down RPG environment and crisp GBA sprite aesthetic, vibrant 16-bit colors, "
+            f"retro top-down RPG environment and crisp GBA sprite aesthetic, {tone_mood}, "
             "no HUD, no dialog box, no text"
         )
     if visual_style == "real":
         return (
-            f"{safe_prompt}, authentic historical documentary photograph, natural lighting, "
-            "archival realism, high detail, no text, no watermark"
+            f"{safe_prompt}, authentic historical documentary photograph, {tone_mood}, "
+            "high detail, no text, no watermark"
         )
     return (
         f"{safe_prompt}, 16-bit SNES atmospheric pixel art background illustration, "
-        "detailed architectural lighting, dramatic shadows and warm highlights, "
-        "crisp retro pixel art, full-bleed artwork, family friendly"
+        f"{tone_mood}, crisp retro pixel art, full-bleed artwork, family friendly"
     )
 
 
@@ -374,6 +378,42 @@ def _fetch_pexels(
             if img is not None:
                 used_urls.add(url)
                 return img
+    return None
+
+
+def _fetch_pixabay_video(
+    query: str, topic: str, config: Config, out_video_path: Path, used_urls: set[str]
+) -> Path | None:
+    """Download a royalty-free HD stock MP4 clip from Pixabay Videos API."""
+    if not (config.pixabay_api_key and query):
+        return None
+    resp = requests.get(
+        "https://pixabay.com/api/videos/",
+        params={
+            "key": config.pixabay_api_key,
+            "q": query,
+            "video_type": "film",
+            "safesearch": "true",
+            "per_page": 8,
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    for hit in resp.json().get("hits", []):
+        tags = str(hit.get("tags", ""))
+        if tags and not is_candidate_relevant(tags, query, topic):
+            continue
+        videos = hit.get("videos") or {}
+        vid_info = videos.get("medium") or videos.get("small") or {}
+        url = vid_info.get("url")
+        if url and url not in used_urls:
+            dl = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=45)
+            dl.raise_for_status()
+            if len(dl.content) > 50_000:
+                out_video_path.parent.mkdir(parents=True, exist_ok=True)
+                out_video_path.write_bytes(dl.content)
+                used_urls.add(url)
+                return out_video_path
     return None
 
 
@@ -492,6 +532,20 @@ def _fetch_wikimedia_commons(
 # ==========================================
 # AI IMAGE GENERATORS
 # ==========================================
+def _fetch_huggingface_flux(prompt_en: str, config: Config) -> Image.Image | None:
+    """Generate high-detail FLUX.1-schnell image via Hugging Face Inference API (free tier)."""
+    if not config.hf_token:
+        return None
+    url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
+    headers = {"Authorization": f"Bearer {config.hf_token}"}
+    styled = _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)
+    resp = requests.post(url, headers=headers, json={"inputs": styled}, timeout=55)
+    resp.raise_for_status()
+    if len(resp.content) < 4000 or "image/" not in resp.headers.get("Content-Type", ""):
+        return None
+    return Image.open(io.BytesIO(resp.content))
+
+
 def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
     if not (config.cf_account_id and config.cf_api_token):
         return None
@@ -503,7 +557,7 @@ def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
     resp = requests.post(
         url,
         headers=headers,
-        json={"prompt": _styled_ai_prompt(prompt_en, config.visual_style)},
+        json={"prompt": _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)},
         timeout=40,
     )
     resp.raise_for_status()
@@ -530,7 +584,7 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
         else ["Dreamshaper", "Deliberate", "Anything v5", "AlbedoBase XL 3.1"]
     )
     payload = {
-        "prompt": f"{_styled_ai_prompt(prompt_en, config.visual_style)} ### {negative}",
+        "prompt": f"{_styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)} ### {negative}",
         "models": models,
         "params": {
             "width": w_ai,
@@ -589,7 +643,7 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
 
 
 def _fetch_pollinations(prompt_en: str, config: Config) -> Image.Image | None:
-    styled = quote(_styled_ai_prompt(prompt_en, config.visual_style))
+    styled = quote(_styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone))
     seed = prompt_seed(prompt_en)
     w_p, h_p = (640, 360) if config.is_long else (360, 640)
     url = f"https://image.pollinations.ai/prompt/{styled}?width={w_p}&height={h_p}&seed={seed}&nologo=true"
@@ -604,7 +658,7 @@ def _fetch_pollinations(prompt_en: str, config: Config) -> Image.Image | None:
     return None
 
 
-def generate_scene_image(
+def generate_scene_visual(
     prompt_en: str,
     out_path: Path,
     config: Config,
@@ -613,12 +667,24 @@ def generate_scene_image(
     scene_index: int = 0,
     used_urls: set[str] | None = None,
     attributions: list[str] | None = None,
+    allow_video: bool = True,
 ) -> Path:
-    """Generate scene visual matching visual_style ('retro16', 'real', 'pokemon')."""
+    """Generate a scene visual (image or real stock MP4 video) matching visual_style."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     seen_urls = used_urls if used_urls is not None else set()
     attr_list = attributions if attributions is not None else []
     query = sanitize_visual_prompt(search_query or " ".join(prompt_en.split()[:5]))
+
+    # Prefer real HD stock video clips on alternating real-style segments when available
+    if allow_video and config.visual_style == "real" and config.pixabay_api_key and query:
+        try:
+            mp4_out = out_path.with_suffix(".mp4")
+            vid = _fetch_pixabay_video(query, topic, config, mp4_out, seen_urls)
+            if vid is not None:
+                print("   🎬 Clip de video real HD vía Pixabay Videos")
+                return vid
+        except Exception as exc:
+            print(f"   ⚠️ Pixabay Videos no disponible ({exc})")
 
     real_fetchers = [
         ("Wikipedia (foto verificada)", lambda: _fetch_wikipedia_topic_image(topic, query, seen_urls, attr_list)),
@@ -628,7 +694,8 @@ def generate_scene_image(
         ("Openverse", lambda: _fetch_openverse(query, topic, seen_urls, attr_list)),
     ]
     ai_fetchers = [
-        ("Cloudflare Workers AI", lambda: _fetch_cloudflare_ai(prompt_en, config)),
+        ("Cloudflare Workers AI (FLUX)", lambda: _fetch_cloudflare_ai(prompt_en, config)),
+        ("Hugging Face (FLUX)", lambda: _fetch_huggingface_flux(prompt_en, config)),
         ("AI Horde", lambda: _fetch_ai_horde(prompt_en, config)),
         ("Pollinations.ai", lambda: _fetch_pollinations(prompt_en, config)),
     ]
@@ -650,7 +717,7 @@ def generate_scene_image(
             if img is not None:
                 final_img = apply_visual_style(img, prompt_en, config)
                 final_img.save(out_path, quality=95)
-                print(f"   🎨 Visual ({config.visual_style}) vía {name}")
+                print(f"   🎨 Visual ({config.visual_style}/{config.narrative_tone}) vía {name}")
                 return out_path
         except Exception as exc:
             print(f"   ⚠️ {name} no disponible ({exc})")
@@ -658,4 +725,28 @@ def generate_scene_image(
     print(f"   🕹️ Usando respaldo procedural ({config.visual_style})")
     return create_procedural_pixel_art(
         prompt_en, out_path, config.width, config.height, config.visual_style
+    )
+
+
+def generate_scene_image(
+    prompt_en: str,
+    out_path: Path,
+    config: Config,
+    search_query: str = "",
+    topic: str = "",
+    scene_index: int = 0,
+    used_urls: set[str] | None = None,
+    attributions: list[str] | None = None,
+) -> Path:
+    """Backward-compatible wrapper returning a still JPG image."""
+    return generate_scene_visual(
+        prompt_en,
+        out_path,
+        config,
+        search_query=search_query,
+        topic=topic,
+        scene_index=scene_index,
+        used_urls=used_urls,
+        attributions=attributions,
+        allow_video=False,
     )

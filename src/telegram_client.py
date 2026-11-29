@@ -96,6 +96,8 @@ def send_approval_video(
     secs = int(duration_sec % 60)
     fmt = metadata.get("video_format", config.video_format)
     style = html.escape(str(metadata.get("visual_style", config.visual_style)))
+    tone = metadata.get("narrative_tone", config.narrative_tone)
+    tone_tag = "🔮 Místico" if tone == "mistico" else "🔬 Técnico"
     if fmt == "long":
         fmt_tag = "📽️ Largo 16:9 (YouTube/FB · preview 60s)"
     elif duration_sec <= 180:
@@ -108,7 +110,8 @@ def send_approval_video(
     tt_title = html.escape(str((plats.get("tiktok") or {}).get("titulo", "")))
     caption = (
         f"🎬 <b>Video listo para revisión</b>\n"
-        f"<b>Formato:</b> {fmt_tag} · <b>Estilo:</b> {style}\n"
+        f"<b>Formato:</b> {fmt_tag}\n"
+        f"<b>Tono:</b> {tone_tag} · <b>Estilo:</b> {style}\n"
         f"<b>Duración total:</b> {mins}m {secs:02d}s\n"
         f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n\n"
         f"<b>YT:</b> {yt_title}\n"

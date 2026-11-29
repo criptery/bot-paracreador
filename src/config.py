@@ -21,9 +21,10 @@ class Config:
     output_dir: Path = Path(_env("OUTPUT_DIR", "output"))
     assets_music_dir: Path = Path(_env("ASSETS_MUSIC_DIR", "assets/music"))
 
-    # Format & Style
+    # Format, Tone & Style
     video_format: str = _env("VIDEO_FORMAT", "short").lower()  # 'short' (9:16) or 'long' (16:9)
     visual_style: str = _env("VISUAL_STYLE", "retro16").lower()  # 'retro16', 'real', 'pokemon'
+    narrative_tone: str = _env("NARRATIVE_TONE", "tecnico").lower()  # 'tecnico' or 'mistico'
     watermark_text: str = _env("WATERMARK_TEXT", "document_ai")
 
     # Video / Shorts limits (overridden automatically when video_format == 'long')
@@ -36,9 +37,9 @@ class Config:
     words_per_scene_max: int = int(_env("WORDS_MAX", "36"))
 
     # TTS
-    tts_voice: str = _env("TTS_VOICE", "es-MX-JorgeNeural")
-    tts_rate: str = _env("TTS_RATE", "-8%")
-    tts_pitch: str = _env("TTS_PITCH", "-8Hz")
+    tts_voice: str = _env("TTS_VOICE")
+    tts_rate: str = _env("TTS_RATE")
+    tts_pitch: str = _env("TTS_PITCH")
 
     # LLM Providers (Free tiers)
     groq_api_key: str = _env("GROQ_API_KEY")
@@ -49,6 +50,7 @@ class Config:
     visual_mode: str = _env("VISUAL_MODE", "hybrid").lower()
     cf_account_id: str = _env("CF_ACCOUNT_ID")
     cf_api_token: str = _env("CF_API_TOKEN")
+    hf_token: str = _env("HF_TOKEN")
     pexels_api_key: str = _env("PEXELS_API_KEY")
     pixabay_api_key: str = _env("PIXABAY_API_KEY")
 
@@ -88,6 +90,15 @@ class Config:
         if is_long and self.words_per_scene_max <= 36:
             object.__setattr__(self, "words_per_scene_min", 38)
             object.__setattr__(self, "words_per_scene_max", 52)
+        is_mistico = self.narrative_tone == "mistico"
+        if not self.tts_voice:
+            object.__setattr__(
+                self, "tts_voice", "es-MX-DaliaNeural" if is_mistico else "es-MX-JorgeNeural"
+            )
+        if not self.tts_rate:
+            object.__setattr__(self, "tts_rate", "-9%" if is_mistico else "-6%")
+        if not self.tts_pitch:
+            object.__setattr__(self, "tts_pitch", "-4Hz" if is_mistico else "-8Hz")
 
     @property
     def is_long(self) -> bool:
