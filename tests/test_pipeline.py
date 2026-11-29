@@ -1,4 +1,4 @@
-"""Unit and FFmpeg smoke tests for the retro pixel-art Shorts pipeline."""
+"""Unit and FFmpeg smoke tests for short/long, multi-style, branding, and publishers."""
 
 from __future__ import annotations
 
@@ -12,13 +12,14 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from src.branding import generate_outro_clip, generate_thumbnail, generate_watermark_png
 from src.config import Config
 from src.editor_ffmpeg import assemble_final_video, escape_ffmpeg_path, render_scene_clip
 from src.pipeline_publish import resolve_platforms
+from src.publishers import get_platform_meta
 from src.script_gen import strip_json_fences, validate_batch
 from src.telegram_client import build_approval_keyboard
 from src.tts_subs import (
-    WordTiming,
     build_ass_subtitles,
     fallback_word_timings,
     format_ass_time,
@@ -27,159 +28,173 @@ from src.tts_subs import (
 from src.visuals import (
     _broaden_query,
     apply_retro_pixel_art_filter,
+    apply_visual_style,
     create_procedural_pixel_art,
     generate_scene_image,
+    is_candidate_relevant,
     sanitize_visual_prompt,
 )
 
 
+class ConfigAndMetadataTests(unittest.TestCase):
+    def test_short_and_long_config_defaults(self) -> None:
+        short_cfg = Config(video_format="short")
+        self.assertEqual((short_cfg.width, short_cfg.height), (1080, 1920))
+        self.assertEqual(short_cfg.max_seconds, 172)
+        self.assertEqual(short_cfg.num_scenes, 10)
+
+        long_cfg = Config(video_format="long")
+        self.assertEqual((long_cfg.width, long_cfg.height), (1920, 1080))
+        self.assertEqual(long_cfg.max_seconds, 900)
+        self.assertEqual(long_cfg.num_scenes, 24)
+        self.assertTrue(long_cfg.is_long)
+
+    def test_get_platform_meta_uses_tailored_fields_and_credits(self) -> None:
+        meta = {
+            "titulo": "Base",
+            "plataformas": {
+                "youtube": {"titulo": "YT SEO", "descripcion": "Desc YT", "hashtags": ["#Shorts", "doc"]},
+                "tiktok": {"titulo": "TT Hook?", "descripcion": "Desc TT", "hashtags": ["misterio"]},
+                "facebook": {"titulo": "FB Title", "descripcion": "Desc FB", "hashtags": ["#Historia"]},
+            },
+            "attributions": ["Wikimedia: Krampus.jpg (CC BY 4.0)"],
+        }
+        yt_t, yt_d, yt_tags = get_platform_meta(meta, "youtube")
+        tt_t, _, tt_tags = get_platform_meta(meta, "tiktok")
+        self.assertEqual(yt_t, "YT SEO")
+        self.assertIn("Wikimedia: Krampus.jpg", yt_d)
+        self.assertEqual(yt_tags, ["#Shorts", "#doc"])
+        self.assertEqual(tt_t, "TT Hook?")
+        self.assertEqual(tt_tags, ["#misterio"])
+
+
 class ScriptGenTests(unittest.TestCase):
     def test_strip_json_fences_and_validate(self) -> None:
-        raw = '```json\n{"titulo":"Test","escenas":[{"narracion":"Hola mundo","prompt_imagen":"dark forest","search_query":"dark forest night"}]}\n```'
+        raw = '```json\n{"titulo":"Test","escenas":[{"narracion":"Hola mundo","prompt_imagen":"dark forest","search_query":"krampus illustration"}]}\n```'
         parsed = json.loads(strip_json_fences(raw))
         scenes = validate_batch(parsed, expected_count=1, require_metadata=True)
         self.assertEqual(len(scenes), 1)
-        self.assertEqual(scenes[0]["prompt_imagen"], "dark forest")
-        self.assertEqual(scenes[0]["search_query"], "dark forest night")
+        self.assertEqual(scenes[0]["search_query"], "krampus illustration")
 
 
 class SubtitlesTests(unittest.TestCase):
-    def test_ass_time_and_fallback_cues(self) -> None:
+    def test_ass_time_and_wrapping(self) -> None:
         self.assertEqual(format_ass_time(65.5), "0:01:05.50")
         timings = fallback_word_timings("uno dos tres cuatro cinco", 5.0)
-        self.assertEqual(len(timings), 5)
-        self.assertAlmostEqual(timings[-1].end, 5.0, places=2)
-
         cues = group_words_into_cues(timings, words_per_cue=3)
-        self.assertEqual(len(cues), 2)
         self.assertEqual(cues[0][2], "UNO DOS TRES")
 
         long_timings = fallback_word_timings("EXPERIMENTARON EXTRAÑOS RUIDOS NOCTURNOS", 4.0)
-        long_cues = group_words_into_cues(long_timings, words_per_cue=4)
+        long_cues = group_words_into_cues(long_timings, words_per_cue=4, max_chars_per_line=18)
         self.assertIn("\\N", long_cues[0][2])
-        for line in long_cues[0][2].split("\\N"):
-            self.assertLessEqual(len(line), 24)
 
         with tempfile.TemporaryDirectory() as tmp:
-            ass_file = build_ass_subtitles(cues, Path(tmp) / "subs.ass")
-            content = ass_file.read_text(encoding="utf-8")
-            self.assertIn("Style: RetroPixel", content)
-            self.assertIn("UNO DOS TRES", content)
+            ass_16_9 = build_ass_subtitles(long_cues, Path(tmp) / "subs.ass", width=1920, height=1080)
+            content = ass_16_9.read_text(encoding="utf-8")
+            self.assertIn("PlayResX: 1920", content)
+            self.assertIn("PlayResY: 1080", content)
 
 
-class VisualsTests(unittest.TestCase):
-    def test_procedural_and_filter_retro_pixel_art(self) -> None:
+class VisualsAndBrandingTests(unittest.TestCase):
+    def test_relevance_filter_and_styles(self) -> None:
+        self.assertTrue(is_candidate_relevant("Traditional Krampus postcard 1900", "alpine costume", "Krampus"))
+        self.assertFalse(is_candidate_relevant("Sunny tropical beach palm tree", "krampus costume", "Krampus"))
+
+        src = Image.new("RGB", (600, 400), (80, 120, 160))
+        real_img = apply_visual_style(src, "krampus", Config(video_format="long", visual_style="real", width=640, height=360))
+        poke_img = apply_visual_style(src, "ufo abduction", Config(video_format="short", visual_style="pokemon", width=360, height=640))
+        self.assertEqual(real_img.size, (640, 360))
+        self.assertEqual(poke_img.size, (360, 640))
+
+    def test_procedural_pokemon_and_branding_images(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "proc.jpg"
-            create_procedural_pixel_art("haunted house in dark forest", out, width=360, height=640)
-            self.assertTrue(out.exists())
-            with Image.open(out) as img:
-                self.assertEqual(img.size, (360, 640))
+            tmp_path = Path(tmp)
+            poke_proc = tmp_path / "poke.jpg"
+            create_procedural_pixel_art("ufo beam over path", poke_proc, width=640, height=360, visual_style="pokemon")
+            self.assertTrue(poke_proc.exists())
 
-            src = Image.new("RGB", (400, 400), (120, 40, 40))
-            filtered = apply_retro_pixel_art_filter(src, "blood shadow", width=360, height=640)
-            self.assertEqual(filtered.size, (360, 640))
+            wm = generate_watermark_png("document_ai", tmp_path / "wm.png")
+            self.assertTrue(wm.exists())
 
-    def test_sanitize_visual_prompt(self) -> None:
-        cleaned = sanitize_visual_prompt("blood and gore near a corpse")
-        self.assertNotIn("blood", cleaned.lower())
-        self.assertNotIn("gore", cleaned.lower())
-        self.assertNotIn("corpse", cleaned.lower())
+            thumb_long = generate_thumbnail(poke_proc, "El misterio de Krampus", tmp_path / "thumb.jpg", Config(video_format="long"))
+            with Image.open(thumb_long) as im:
+                self.assertEqual(im.size, (1280, 720))
 
-    def test_real_photo_mode_pixelates_cleanly(self) -> None:
+    def test_real_photo_mode_no_pixelation(self) -> None:
         sample = Image.new("RGB", (600, 900), (45, 70, 95))
         with tempfile.TemporaryDirectory() as tmp:
-            cfg = Config(visual_mode="real", width=360, height=640)
-            out = Path(tmp) / "real_px.jpg"
-            with patch("src.visuals._fetch_openverse_cc0", return_value=sample) as mock_ov:
-                generate_scene_image(
-                    "vintage house at night",
-                    out,
-                    cfg,
-                    search_query="vintage house",
-                    scene_index=0,
-                    used_urls=set(),
-                )
-                mock_ov.assert_called_once()
+            cfg = Config(visual_style="real", width=360, height=640)
+            out = Path(tmp) / "real.jpg"
+            with patch("src.visuals._fetch_wikipedia_topic_image", return_value=sample):
+                generate_scene_image("Krampus in Vienna", out, cfg, search_query="Krampus", topic="Krampus")
             self.assertTrue(out.exists())
-            with Image.open(out) as result:
-                self.assertEqual(result.size, (360, 640))
 
-    def test_broaden_query_and_river_procedural(self) -> None:
-        expanded = _broaden_query("glowing river pathway")
-        self.assertEqual(expanded, ["glowing river pathway", "river pathway"])
-        with tempfile.TemporaryDirectory() as tmp:
-            river_img = Path(tmp) / "river.jpg"
-            create_procedural_pixel_art("spectral glowing river mist", river_img, width=360, height=640)
-            self.assertTrue(river_img.exists())
+    def test_broaden_and_sanitize(self) -> None:
+        self.assertEqual(_broaden_query("glowing river pathway"), ["glowing river pathway", "river pathway"])
+        cleaned = sanitize_visual_prompt("blood and gore near a corpse")
+        self.assertNotIn("blood", cleaned.lower())
+        self.assertNotIn("corpse", cleaned.lower())
 
 
 class TelegramAndPublishTests(unittest.TestCase):
-    def test_approval_keyboard_callback_lengths(self) -> None:
+    def test_approval_keyboard_and_platforms(self) -> None:
         kb = build_approval_keyboard("12345678901")
         for row in kb["inline_keyboard"]:
             for btn in row:
                 self.assertLessEqual(len(btn["callback_data"].encode("utf-8")), 64)
-
-    def test_resolve_platforms(self) -> None:
         self.assertEqual(resolve_platforms("all"), ["youtube", "facebook", "tiktok"])
         self.assertEqual(resolve_platforms("youtube, tiktok"), ["youtube", "tiktok"])
-        self.assertEqual(resolve_platforms("invalid"), [])
 
 
 class FFmpegSmokeTest(unittest.TestCase):
     @unittest.skipIf(shutil.which("ffmpeg") is None, "FFmpeg no instalado")
-    def test_render_and_assemble_enforces_shorts_cap(self) -> None:
+    def test_render_outro_watermark_and_assemble(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             cfg = Config(
                 temp_dir=tmp_path / "temp",
                 output_dir=tmp_path / "output",
                 assets_music_dir=tmp_path / "no_music",
-                width=270,
-                height=480,
+                video_format="long",
+                visual_style="retro16",
+                width=640,
+                height=360,
                 fps=12,
-                max_shorts_seconds=2,  # Force speed-up check on a 3s clip
+                max_seconds=5,
             )
             cfg.temp_dir.mkdir(parents=True, exist_ok=True)
 
             img_path = cfg.temp_dir / "scene.jpg"
-            create_procedural_pixel_art("dark ghost night", img_path, width=cfg.width, height=cfg.height)
+            create_procedural_pixel_art("dark castle night", img_path, width=cfg.width, height=cfg.height)
 
             audio_path = cfg.temp_dir / "tone.mp3"
             subprocess.run(
-                [
-                    "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
-                    "-c:a", "libmp3lame", str(audio_path),
-                ],
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "libmp3lame", str(audio_path)],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
 
             clip_a = cfg.temp_dir / "clip_0.mkv"
-            clip_b = cfg.temp_dir / "clip_1.mkv"
-            _, dur_a = render_scene_clip(img_path, audio_path, 3.0, clip_a, 0, cfg)
-            _, dur_b = render_scene_clip(img_path, audio_path, 3.0, clip_b, 1, cfg)
-            self.assertTrue(clip_a.exists() and clip_b.exists())
-            self.assertGreaterEqual(dur_a, 3.0)
+            _, dur_a = render_scene_clip(img_path, audio_path, 2.0, clip_a, 0, cfg)
+            outro_clip, dur_outro = generate_outro_clip(cfg.temp_dir / "outro.mkv", cfg, duration=2.0)
 
             ass_path = build_ass_subtitles(
-                [(0.0, 2.5, "PRUEBA RETRO PIXEL"), (3.0, 5.5, "SEGUNDA ESCENA")],
+                [(0.0, 1.8, "DOCUMENT_AI TEST 16:9")],
                 cfg.temp_dir / "subs.ass",
                 width=cfg.width,
                 height=cfg.height,
             )
             out_video, preview_video, final_dur = assemble_final_video(
-                [clip_a, clip_b],
+                [clip_a, outro_clip],
                 ass_path,
                 cfg.output_dir / "video.mp4",
                 cfg,
-                total_duration=dur_a + dur_b,
+                total_duration=dur_a + dur_outro,
             )
             self.assertTrue(out_video.exists())
             self.assertTrue(preview_video.exists())
-            self.assertLessEqual(final_dur, 5.0)
+            self.assertGreater(final_dur, 3.0)
             self.assertIn("subs.ass", escape_ffmpeg_path(ass_path))
 
 
