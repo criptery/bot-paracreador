@@ -8,19 +8,36 @@ on:
         required: true
         type: string
       chat_id:
-        description: "Telegram Chat ID destino (opcional, usa secret por defecto)"
+        description: "Telegram Chat ID destino (opcional)"
         required: false
         default: ""
         type: string
-      num_scenes:
-        description: "Número de escenas (10 recomendado para <= 3 min Shorts)"
+      video_format:
+        description: "Formato: short (9:16 <=3m) o long (16:9 ~8-12m)"
         required: false
-        default: "10"
+        default: "short"
+        type: choice
+        options:
+          - short
+          - long
+      visual_style:
+        description: "Estilo visual: retro16, real o pokemon"
+        required: false
+        default: "retro16"
+        type: choice
+        options:
+          - retro16
+          - real
+          - pokemon
+      num_scenes:
+        description: "Escenas (0 = automático según formato)"
+        required: false
+        default: "0"
         type: string
       max_seconds:
-        description: "Duración máxima en segundos (172 para YouTube Shorts)"
+        description: "Duración máxima (0 = automático: 172s corto / 900s largo)"
         required: false
-        default: "172"
+        default: "0"
         type: string
 
 permissions:
@@ -30,15 +47,19 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      VIDEO_FORMAT: ${{ inputs.video_format }}
+      VISUAL_STYLE: ${{ inputs.visual_style }}
       VISUAL_MODE: ${{ vars.VISUAL_MODE || 'hybrid' }}
+      WATERMARK_TEXT: ${{ vars.WATERMARK_TEXT || 'document_ai' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
       NUM_SCENES: ${{ inputs.num_scenes }}
@@ -54,7 +75,7 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Install system tools (FFmpeg + monospace font)
+      - name: Install system tools (FFmpeg + fonts)
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core
@@ -62,7 +83,7 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Generate video and metadata
+      - name: Generate video, thumbnail and metadata
         run: python -m src.pipeline_generate --skip-approval "${{ inputs.topic }}"
 
       - name: Upload video bundle artifact
@@ -72,5 +93,5 @@ jobs:
           path: output/
           retention-days: 7
 
-      - name: Send Telegram preview and approval buttons
+      - name: Send Telegram thumbnail, preview and approval buttons
         run: python -m src.pipeline_generate --send-approval-only
