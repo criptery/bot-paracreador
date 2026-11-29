@@ -8,6 +8,7 @@ from typing import Any
 import requests
 
 from ..config import Config
+from . import get_platform_meta
 
 
 def _refresh_tiktok_token(config: Config) -> str:
@@ -49,8 +50,9 @@ def publish_tiktok(
         else "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/"
     )
 
-    hashtags = " ".join(metadata.get("hashtags", []))
-    caption = f"{metadata.get('titulo', '')} {hashtags}".strip()[:2200]
+    title, desc, tags_list = get_platform_meta(metadata, "tiktok")
+    hashtags = " ".join(tags_list)
+    caption = f"{title} {desc} {hashtags}".strip()[:2200]
 
     payload: dict[str, Any] = {
         "source_info": {
@@ -93,7 +95,7 @@ def publish_tiktok(
                 "Content-Type": "video/mp4",
             },
             data=video_file,
-            timeout=180,
+            timeout=240,
         )
     put_resp.raise_for_status()
     mode_label = "publicación directa" if is_direct else "borrador en bandeja TikTok"

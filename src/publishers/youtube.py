@@ -1,4 +1,4 @@
-"""YouTube Data API v3 publisher (Shorts-compatible)."""
+"""YouTube Data API v3 publisher (Shorts + Long 16:9 + Thumbnail)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Config
+from . import get_platform_meta
 
 
 def publish_youtube(
     video_path: Path, metadata: dict[str, Any], config: Config
 ) -> str:
-    """Upload a vertical video to YouTube using OAuth2 refresh token."""
+    """Upload video (and optional custom thumbnail) to YouTube via OAuth2."""
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
@@ -35,23 +36,23 @@ def publish_youtube(
         scopes=["https://www.googleapis.com/auth/youtube.upload"],
     )
     creds.refresh(Request())
-
     youtube = build("youtube", "v3", credentials=creds)
 
-    title = str(metadata.get("titulo", "Historia Paranormal")).strip()
-    if "#shorts" not in title.lower():
+    is_long = metadata.get("video_format") == "long" or float(metadata.get("duration_seconds", 0)) > 180
+    title, desc, tags_list = get_platform_meta(metadata, "youtube")
+    if not is_long and "#shorts" not in title.lower():
         title = f"{title[:88]} #Shorts"
 
-    hashtags = " ".join(metadata.get("hashtags", ["#Shorts"]))
-    description = f"{metadata.get('descripcion', '')}\n\n{hashtags}".strip()
-    tags = [t.lstrip("#") for t in metadata.get("hashtags", ["Shorts"])][:15]
+    hashtags_str = " ".join(tags_list)
+    description = f"{desc}\n\n{hashtags_str}".strip()
+    tags = [t.lstrip("#") for t in tags_list][:15]
 
     body = {
         "snippet": {
             "title": title[:100],
             "description": description[:5000],
             "tags": tags,
-            "categoryId": "24",  # Entertainment
+            "categoryId": "27" if is_long else "24",
             "defaultLanguage": "es",
         },
         "status": {
@@ -70,4 +71,20 @@ def publish_youtube(
         _, response = request.next_chunk()
 
     video_id = response["id"]
-    return f"https://youtube.com/shorts/{video_id}"
+
+    # Attempt custom thumbnail upload (requires phone-verified YouTube channel)
+    thumb_path = video_path.with_name("thumbnail.jpg")
+    if thumb_path.exists():
+        try:
+            youtube.thumbnails().set(
+                videoId=video_id,
+                media_body=MediaFileUpload(str(thumb_path), mimetype="image/jpeg"),
+            ).execute()
+        except Exception as exc:
+            print(f"⚠️ No se pudo subir miniatura a YouTube (verifica tu canal por teléfono): {exc}")
+
+    return (
+        f"https://www.youtube.com/watch?v={video_id}"
+        if is_long
+        else f"https://youtube.com/shorts/{video_id}"
+    )
