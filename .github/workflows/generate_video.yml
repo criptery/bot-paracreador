@@ -29,6 +29,14 @@ on:
           - retro16
           - real
           - pokemon
+      narrative_tone:
+        description: "Tono narrativo: tecnico o mistico"
+        required: false
+        default: "tecnico"
+        type: choice
+        options:
+          - tecnico
+          - mistico
       num_scenes:
         description: "Escenas (0 = automático según formato)"
         required: false
@@ -54,10 +62,12 @@ jobs:
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       VIDEO_FORMAT: ${{ inputs.video_format }}
       VISUAL_STYLE: ${{ inputs.visual_style }}
+      NARRATIVE_TONE: ${{ inputs.narrative_tone }}
       VISUAL_MODE: ${{ vars.VISUAL_MODE || 'hybrid' }}
       WATERMARK_TEXT: ${{ vars.WATERMARK_TEXT || 'document_ai' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
