@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 from typing import Any
@@ -48,8 +49,10 @@ def send_message(
         payload["reply_markup"] = reply_markup
 
     resp = requests.post(
-        _bot_url(config.telegram_bot_token, "sendMessage"), json=payload, timeout=20
+        _bot_url(config.telegram_bot_token, "sendMessage"), json=payload, timeout=30
     )
+    if not resp.ok:
+        print(f"⚠️ Telegram sendMessage error ({resp.status_code}): {resp.text}")
     resp.raise_for_status()
     return resp.json()
 
@@ -57,19 +60,22 @@ def send_message(
 def _send_thumbnail_if_present(thumb_path: Path, title: str, config: Config) -> None:
     if not thumb_path.exists():
         return
-    with open(thumb_path, "rb") as img_file:
-        resp = requests.post(
-            _bot_url(config.telegram_bot_token, "sendPhoto"),
-            data={
-                "chat_id": config.telegram_chat_id,
-                "caption": f"🖼️ <b>Miniatura generada:</b> {title[:200]}",
-                "parse_mode": "HTML",
-            },
-            files={"photo": (thumb_path.name, img_file, "image/jpeg")},
-            timeout=60,
-        )
-    if not resp.ok:
-        print(f"⚠️ No se pudo enviar miniatura a Telegram: {resp.text}")
+    try:
+        with open(thumb_path, "rb") as img_file:
+            resp = requests.post(
+                _bot_url(config.telegram_bot_token, "sendPhoto"),
+                data={
+                    "chat_id": config.telegram_chat_id,
+                    "caption": f"🖼️ <b>Miniatura generada:</b> {html.escape(title[:200])}",
+                    "parse_mode": "HTML",
+                },
+                files={"photo": (thumb_path.name, img_file, "image/jpeg")},
+                timeout=60,
+            )
+        if not resp.ok:
+            print(f"⚠️ No se pudo enviar miniatura a Telegram: {resp.text}")
+    except Exception as exc:
+        print(f"⚠️ Error enviando miniatura a Telegram: {exc}")
 
 
 def send_approval_video(
@@ -89,39 +95,50 @@ def send_approval_video(
     mins = int(duration_sec // 60)
     secs = int(duration_sec % 60)
     fmt = metadata.get("video_format", config.video_format)
-    style = metadata.get("visual_style", config.visual_style)
+    style = html.escape(str(metadata.get("visual_style", config.visual_style)))
     if fmt == "long":
-        fmt_tag = "📽️ Largo 16:9 (YouTube/FB)"
+        fmt_tag = "📽️ Largo 16:9 (YouTube/FB · preview 60s)"
     elif duration_sec <= 180:
         fmt_tag = "✅ Corto 9:16 (Apto YouTube Shorts)"
     else:
         fmt_tag = "⚠️ Vertical >3m"
 
     plats = metadata.get("plataformas") or {}
-    yt_title = (plats.get("youtube") or {}).get("titulo", metadata.get("titulo", ""))
-    tt_title = (plats.get("tiktok") or {}).get("titulo", "")
+    yt_title = html.escape(str((plats.get("youtube") or {}).get("titulo", metadata.get("titulo", ""))))
+    tt_title = html.escape(str((plats.get("tiktok") or {}).get("titulo", "")))
     caption = (
         f"🎬 <b>Video listo para revisión</b>\n"
         f"<b>Formato:</b> {fmt_tag} · <b>Estilo:</b> {style}\n"
         f"<b>Duración total:</b> {mins}m {secs:02d}s\n"
-        f"<b>Run ID:</b> <code>{config.github_run_id}</code>\n\n"
+        f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n\n"
         f"<b>YT:</b> {yt_title}\n"
         + (f"<b>TT:</b> {tt_title}" if tt_title else "")
     )[:1020]
 
-    keyboard = json.dumps(build_approval_keyboard(config.github_run_id))
-    with open(video_path, "rb") as video_file:
-        resp = requests.post(
-            _bot_url(config.telegram_bot_token, "sendVideo"),
-            data={
-                "chat_id": config.telegram_chat_id,
-                "caption": caption,
-                "parse_mode": "HTML",
-                "supports_streaming": "true",
-                "reply_markup": keyboard,
-            },
-            files={"video": (video_path.name, video_file, "video/mp4")},
-            timeout=150,
+    keyboard = build_approval_keyboard(config.github_run_id)
+    try:
+        with open(video_path, "rb") as video_file:
+            resp = requests.post(
+                _bot_url(config.telegram_bot_token, "sendVideo"),
+                data={
+                    "chat_id": config.telegram_chat_id,
+                    "caption": caption,
+                    "parse_mode": "HTML",
+                    "supports_streaming": "true",
+                    "reply_markup": json.dumps(keyboard),
+                },
+                files={"video": (video_path.name, video_file, "video/mp4")},
+                timeout=300,
+            )
+        if not resp.ok:
+            print(f"⚠️ Telegram sendVideo error ({resp.status_code}): {resp.text}")
+        resp.raise_for_status()
+        return resp.json()
+    except Exception as exc:
+        print(f"⚠️ Falló sendVideo ({exc}); enviando botones de aprobación por mensaje de texto.")
+        fallback_text = (
+            f"{caption}\n\n"
+            "⚠️ <i>No se pudo adjuntar el video preview por tamaño/tiempo de red, "
+            "pero el video completo está guardado en GitHub listo para publicar:</i>"
         )
-    resp.raise_for_status()
-    return resp.json()
+        return send_message(fallback_text, config, reply_markup=keyboard)

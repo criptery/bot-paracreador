@@ -219,42 +219,34 @@ def assemble_final_video(
 
     preview_video = out_video.with_name("preview.mp4")
     size_mb = out_video.stat().st_size / (1024 * 1024)
-    if size_mb > config.telegram_max_video_mb:
-        print("📦 Comprimiendo vista previa (<47 MB) para Telegram...")
-        scale_expr = "scale=854:-2" if config.is_long else "scale=720:-2"
-        _run_ffmpeg(
-            [
-                "ffmpeg",
-                "-y",
-                "-i",
-                str(out_video),
-                "-vf",
-                scale_expr,
-                "-c:v",
-                "libx264",
-                "-preset",
-                "veryfast",
-                "-crf",
-                "29",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "96k",
-                str(preview_video),
-            ],
-            "compresión preview Telegram",
-        )
-        # If long video compressed is still > 47 MB, trim preview excerpt to 75s
-        if preview_video.stat().st_size / (1024 * 1024) > config.telegram_max_video_mb:
-            excerpt = out_video.with_name("preview_excerpt.mp4")
-            _run_ffmpeg(
-                [
-                    "ffmpeg", "-y", "-i", str(preview_video),
-                    "-t", "75", "-c", "copy", str(excerpt),
-                ],
-                "recorte preview Telegram",
-            )
-            shutil.move(str(excerpt), str(preview_video))
+    # Keep Telegram preview compact (<= 25 MB) and <= 60s for long videos so upload never times out
+    if config.is_long or size_mb > 25.0:
+        print("📦 Generando vista previa ligera para Telegram...")
+        scale_expr = "scale=640:-2" if config.is_long else "scale=720:-2"
+        preview_cmd = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(out_video),
+        ]
+        if config.is_long:
+            preview_cmd.extend(["-t", "60"])
+        preview_cmd.extend([
+            "-vf",
+            scale_expr,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "28",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "96k",
+            str(preview_video),
+        ])
+        _run_ffmpeg(preview_cmd, "compresión preview Telegram")
     else:
         shutil.copy2(out_video, preview_video)
 
