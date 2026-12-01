@@ -25,6 +25,12 @@ STOPWORDS = {
     "historia", "leyenda", "misterio", "archivo", "video", "foto", "image",
 }
 
+GENERIC_VISUAL_WORDS = {
+    "ancient", "old", "dark", "night", "mystery", "mystical", "sacred",
+    "spiritual", "traditional", "historical", "ruins", "temple", "pyramid",
+    "forest", "nature", "light", "glowing", "shadow", "shadows", "stone",
+}
+
 UNSAFE_WORD_REPLACEMENTS = {
     "blood": "red mist",
     "bloody": "crimson",
@@ -98,7 +104,7 @@ def _extract_keywords(text: str) -> set[str]:
 
 
 def is_candidate_relevant(title: str, query: str, topic: str = "") -> bool:
-    """Verify candidate photo metadata shares meaningful keywords with query or topic."""
+    """Verify candidate metadata shares specific (non-generic) or multiple keywords."""
     title_low = title.lower()
     if any(skip in title_low for skip in ("icon", "logo", "flag of", "map of", "diagram", "svg")):
         return False
@@ -106,10 +112,49 @@ def is_candidate_relevant(title: str, query: str, topic: str = "") -> bool:
     if not target_tokens:
         return True
     candidate_tokens = _extract_keywords(title)
-    if target_tokens & candidate_tokens:
+    overlap = target_tokens & candidate_tokens
+    specific_overlap = overlap - GENERIC_VISUAL_WORDS
+    if specific_overlap:
         return True
-    # Also check substring match for multi-language proper nouns (e.g., "krampus")
-    return any(tok in title_low for tok in target_tokens if len(tok) >= 4)
+    if len(overlap) >= 2:
+        return True
+    # Substring match only for specific non-generic nouns >= 5 chars
+    specific_targets = target_tokens - GENERIC_VISUAL_WORDS
+    return any(tok in title_low for tok in specific_targets if len(tok) >= 5)
+
+
+def _rank_candidates_with_llm(
+    candidates: list[str],
+    topic: str,
+    prompt_en: str,
+    config: Config,
+) -> list[int]:
+    """Use Groq/Gemini to pick stock results matching culture, era, and subject strictly."""
+    if not candidates or not (config.groq_api_key or config.gemini_api_key):
+        return list(range(len(candidates)))
+    listed = "\n".join(f"{i}: {desc[:140]}" for i, desc in enumerate(candidates))
+    prompt = (
+        f'Tema del documental: "{topic}". Escena visual requerida: "{prompt_en}".\n'
+        f"Candidatos de archivo/stock:\n{listed}\n\n"
+        "Reglas ESTRICTAS:\n"
+        "- Elige el índice (0..N-1) SOLO si ilustra exactamente esa escena, lugar, cultura y época.\n"
+        "- RECHAZA (-1) si es una celebridad moderna, YouTuber (ej. MrBeast), selfie, retrato moderno sin relación, "
+        "o un lugar/cultura distinta (ej. Egipto o Perú para temas Mayas/México).\n"
+        "- Si tienes la menor duda de relevancia, devuelve -1.\n"
+        'Devuelve ÚNICAMENTE JSON válido: {"best_index": <numero o -1>}'
+    )
+    try:
+        from .script_gen import call_llm_json
+
+        data = call_llm_json(prompt, config)
+        idx = int(data.get("best_index", -1))
+        if idx == -1:
+            return []
+        if 0 <= idx < len(candidates):
+            return [idx] + [i for i in range(len(candidates)) if i != idx]
+    except Exception:
+        pass
+    return list(range(len(candidates)))
 
 
 def apply_visual_style(
@@ -303,55 +348,73 @@ def _broaden_query(query: str) -> list[str]:
 # VERIFIED REAL PHOTOS (Wikipedia / Wikimedia / Pexels / Pixabay / Openverse)
 # ==========================================
 def _fetch_wikipedia_topic_image(
-    topic: str, query: str, used_urls: set[str], attributions: list[str]
+    topic: str,
+    query: str,
+    prompt_en: str,
+    config: Config,
+    used_urls: set[str],
+    attributions: list[str],
 ) -> Image.Image | None:
-    """Fetch verified encyclopedic images directly from Wikipedia articles matching topic/query."""
-    for term in (topic, query):
-        if not term:
+    """Fetch verified encyclopedic images strictly matching the topic article and scene."""
+    if not topic:
+        return None
+    candidates: list[tuple[str, str, str]] = []
+    for lang in ("en", "es"):
+        search_resp = requests.get(
+            f"https://{lang}.wikipedia.org/w/api.php",
+            headers={"User-Agent": USER_AGENT},
+            params={"action": "query", "list": "search", "srsearch": topic, "srlimit": 2, "format": "json"},
+            timeout=12,
+        )
+        if not search_resp.ok:
             continue
-        for lang in ("en", "es"):
-            search_resp = requests.get(
-                f"https://{lang}.wikipedia.org/w/api.php",
+        hits = search_resp.json().get("query", {}).get("search", [])
+        for hit in hits:
+            title = hit.get("title", "")
+            if not title or not is_candidate_relevant(title, topic, topic):
+                continue
+            media_resp = requests.get(
+                f"https://{lang}.wikipedia.org/api/rest_v1/page/media-list/{quote(title)}",
                 headers={"User-Agent": USER_AGENT},
-                params={"action": "query", "list": "search", "srsearch": term, "srlimit": 2, "format": "json"},
                 timeout=12,
             )
-            if not search_resp.ok:
+            if not media_resp.ok:
                 continue
-            hits = search_resp.json().get("query", {}).get("search", [])
-            for hit in hits:
-                title = hit.get("title", "")
-                if not title:
+            for item in media_resp.json().get("items", []):
+                if item.get("type") != "image":
                     continue
-                media_resp = requests.get(
-                    f"https://{lang}.wikipedia.org/api/rest_v1/page/media-list/{quote(title)}",
-                    headers={"User-Agent": USER_AGENT},
-                    timeout=12,
-                )
-                if not media_resp.ok:
+                srcset = item.get("srcset") or []
+                src = srcset[-1].get("src") if srcset else (item.get("original") or {}).get("source")
+                if not src:
                     continue
-                for item in media_resp.json().get("items", []):
-                    if item.get("type") != "image":
-                        continue
-                    srcset = item.get("srcset") or []
-                    src = srcset[-1].get("src") if srcset else (item.get("original") or {}).get("source")
-                    if not src:
-                        continue
-                    if src.startswith("//"):
-                        src = "https:" + src
-                    if src in used_urls or src.lower().endswith(".svg"):
-                        continue
-                    caption = (item.get("caption") or {}).get("text", "") or item.get("title", "")
-                    if not is_candidate_relevant(f"{title} {caption}", query, topic):
-                        continue
-                    try:
-                        img = _download_image_from_url(src)
-                        if img is not None and img.width >= 320 and img.height >= 240:
-                            used_urls.add(src)
-                            attributions.append(f"Wikipedia/Wikimedia: {title}")
-                            return img
-                    except Exception:
-                        continue
+                if src.startswith("//"):
+                    src = "https:" + src
+                if src in used_urls or src.lower().endswith(".svg"):
+                    continue
+                caption = (item.get("caption") or {}).get("text", "") or item.get("title", "")
+                desc = f"{title} - {caption}".strip()
+                if is_candidate_relevant(desc, query, topic):
+                    candidates.append((desc, src, title))
+                if len(candidates) >= 8:
+                    break
+        if candidates:
+            break
+
+    if not candidates:
+        return None
+    order = _rank_candidates_with_llm(
+        [c[0] for c in candidates], topic, prompt_en, config
+    )
+    for idx in order:
+        _, src, title = candidates[idx]
+        try:
+            img = _download_image_from_url(src)
+            if img is not None and img.width >= 350 and img.height >= 260:
+                used_urls.add(src)
+                attributions.append(f"Wikipedia/Wikimedia: {title}")
+                return img
+        except Exception:
+            continue
     return None
 
 
@@ -382,9 +445,14 @@ def _fetch_pexels(
 
 
 def _fetch_pixabay_video(
-    query: str, topic: str, config: Config, out_video_path: Path, used_urls: set[str]
+    query: str,
+    topic: str,
+    prompt_en: str,
+    config: Config,
+    out_video_path: Path,
+    used_urls: set[str],
 ) -> Path | None:
-    """Download a royalty-free HD stock MP4 clip from Pixabay Videos API."""
+    """Download a royalty-free HD stock MP4 clip verified against topic/culture."""
     if not (config.pixabay_api_key and query):
         return None
     resp = requests.get(
@@ -399,10 +467,17 @@ def _fetch_pixabay_video(
         timeout=15,
     )
     resp.raise_for_status()
-    for hit in resp.json().get("hits", []):
-        tags = str(hit.get("tags", ""))
-        if tags and not is_candidate_relevant(tags, query, topic):
-            continue
+    hits = [
+        h for h in resp.json().get("hits", [])
+        if is_candidate_relevant(str(h.get("tags", "")), query, topic)
+    ]
+    if not hits:
+        return None
+    order = _rank_candidates_with_llm(
+        [str(h.get("tags", "")) for h in hits], topic, prompt_en, config
+    )
+    for idx in order:
+        hit = hits[idx]
         videos = hit.get("videos") or {}
         vid_info = videos.get("medium") or videos.get("small") or {}
         url = vid_info.get("url")
@@ -418,7 +493,7 @@ def _fetch_pixabay_video(
 
 
 def _fetch_pixabay(
-    query: str, topic: str, config: Config, used_urls: set[str]
+    query: str, topic: str, prompt_en: str, config: Config, used_urls: set[str]
 ) -> Image.Image | None:
     if not (config.pixabay_api_key and query):
         return None
@@ -436,10 +511,17 @@ def _fetch_pixabay(
         timeout=15,
     )
     resp.raise_for_status()
-    for hit in resp.json().get("hits", []):
-        tags = str(hit.get("tags", ""))
-        if tags and not is_candidate_relevant(tags, query, topic):
-            continue
+    hits = [
+        h for h in resp.json().get("hits", [])
+        if is_candidate_relevant(str(h.get("tags", "")), query, topic)
+    ]
+    if not hits:
+        return None
+    order = _rank_candidates_with_llm(
+        [str(h.get("tags", "")) for h in hits], topic, prompt_en, config
+    )
+    for idx in order:
+        hit = hits[idx]
         url = hit.get("largeImageURL") or hit.get("webformatURL")
         if url and url not in used_urls:
             img = _download_image_from_url(url)
@@ -483,7 +565,12 @@ def _fetch_openverse(
 
 
 def _fetch_wikimedia_commons(
-    query: str, topic: str, used_urls: set[str], attributions: list[str]
+    query: str,
+    topic: str,
+    prompt_en: str,
+    config: Config,
+    used_urls: set[str],
+    attributions: list[str],
 ) -> Image.Image | None:
     if not query:
         return None
@@ -506,6 +593,7 @@ def _fetch_wikimedia_commons(
         )
         resp.raise_for_status()
         pages = resp.json().get("query", {}).get("pages", {})
+        candidates: list[tuple[str, str, str]] = []
         for page in pages.values():
             title = str(page.get("title", ""))
             if not is_candidate_relevant(title, q, topic):
@@ -517,15 +605,23 @@ def _fetch_wikimedia_commons(
                 continue
             url = info.get("thumburl") or info.get("url")
             if url and url not in used_urls and info.get("mime", "").startswith("image/"):
-                try:
-                    img = _download_image_from_url(url)
-                    if img is not None:
-                        used_urls.add(url)
-                        if "cc by" in lic_low:
-                            attributions.append(f"Wikimedia: {title.replace('File:', '')[:45]} ({lic})")
-                        return img
-                except Exception:
-                    continue
+                candidates.append((title, url, lic))
+        if not candidates:
+            continue
+        order = _rank_candidates_with_llm(
+            [c[0] for c in candidates], topic, prompt_en, config
+        )
+        for idx in order:
+            title, url, lic = candidates[idx]
+            try:
+                img = _download_image_from_url(url)
+                if img is not None:
+                    used_urls.add(url)
+                    if "cc by" in lic.lower():
+                        attributions.append(f"Wikimedia: {title.replace('File:', '')[:45]} ({lic})")
+                    return img
+            except Exception:
+                continue
     return None
 
 
@@ -679,7 +775,7 @@ def generate_scene_visual(
     if allow_video and config.visual_style == "real" and config.pixabay_api_key and query:
         try:
             mp4_out = out_path.with_suffix(".mp4")
-            vid = _fetch_pixabay_video(query, topic, config, mp4_out, seen_urls)
+            vid = _fetch_pixabay_video(query, topic, prompt_en, config, mp4_out, seen_urls)
             if vid is not None:
                 print("   🎬 Clip de video real HD vía Pixabay Videos")
                 return vid
@@ -687,11 +783,10 @@ def generate_scene_visual(
             print(f"   ⚠️ Pixabay Videos no disponible ({exc})")
 
     real_fetchers = [
-        ("Wikipedia (foto verificada)", lambda: _fetch_wikipedia_topic_image(topic, query, seen_urls, attr_list)),
-        ("Wikimedia Commons", lambda: _fetch_wikimedia_commons(query, topic, seen_urls, attr_list)),
+        ("Wikipedia (foto verificada)", lambda: _fetch_wikipedia_topic_image(topic, query, prompt_en, config, seen_urls, attr_list)),
+        ("Wikimedia Commons", lambda: _fetch_wikimedia_commons(query, topic, prompt_en, config, seen_urls, attr_list)),
         ("Pexels (foto sin copyright)", lambda: _fetch_pexels(query, topic, config, seen_urls)),
-        ("Pixabay (foto sin copyright)", lambda: _fetch_pixabay(query, topic, config, seen_urls)),
-        ("Openverse", lambda: _fetch_openverse(query, topic, seen_urls, attr_list)),
+        ("Pixabay (foto sin copyright)", lambda: _fetch_pixabay(query, topic, prompt_en, config, seen_urls)),
     ]
     ai_fetchers = [
         ("Cloudflare Workers AI (FLUX)", lambda: _fetch_cloudflare_ai(prompt_en, config)),
