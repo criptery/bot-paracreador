@@ -6,7 +6,9 @@ import argparse
 import asyncio
 import json
 import shutil
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .branding import generate_outro_clip, generate_thumbnail
@@ -60,12 +62,59 @@ async def run_generation(
     scene_clips: list[Path] = []
     all_word_timings: list[WordTiming] = []
     used_photo_urls: set[str] = set()
+    url_lock = threading.Lock()
     attributions: list[str] = []
     thumb_source_image: Path | None = None
     cumulative_offset = 0.0
 
+    # Pre-generate visuals in parallel (4 workers) so long videos don't stall on API latency
+    visual_tasks: list[tuple[int, int, str, str, Path]] = []
     for idx, scene in enumerate(script_data["escenas"]):
-        print(f"\n🎬 Procesando escena {idx + 1}/{len(script_data['escenas'])}...")
+        visual_tasks.append(
+            (idx, 0, scene["prompt_imagen"], scene.get("search_query", ""), config.temp_dir / f"vis_{idx:02d}_a.jpg")
+        )
+        # Use 2 visuals per scene on Shorts; 1 visual per scene on Long (18 scenes) to stay fast & within free quotas
+        if not config.is_long and scene.get("prompt_imagen_2"):
+            visual_tasks.append(
+                (
+                    idx,
+                    1,
+                    scene["prompt_imagen_2"],
+                    scene.get("search_query_2", scene.get("search_query", "")),
+                    config.temp_dir / f"vis_{idx:02d}_b.jpg",
+                )
+            )
+
+    print(f"\n🎨 Generando {len(visual_tasks)} visuales en paralelo (máx 4 hilos)...")
+    scene_visual_map: dict[tuple[int, int], Path] = {}
+
+    def _build_visual(item: tuple[int, int, str, str, Path]) -> tuple[tuple[int, int], Path]:
+        s_idx, sub_idx, p_img, s_query, out_p = item
+        local_attrs: list[str] = []
+        # Snapshot seen URLs safely; register chosen URL under lock
+        with url_lock:
+            seen_snapshot = set(used_photo_urls)
+        res_path = generate_scene_visual(
+            p_img,
+            out_p,
+            config,
+            search_query=s_query,
+            topic=topic,
+            scene_index=s_idx * 2 + sub_idx,
+            used_urls=seen_snapshot,
+            attributions=local_attrs,
+        )
+        with url_lock:
+            used_photo_urls.update(seen_snapshot)
+            attributions.extend(local_attrs)
+        return (s_idx, sub_idx), res_path
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for key, res_path in pool.map(_build_visual, visual_tasks):
+            scene_visual_map[key] = res_path
+
+    for idx, scene in enumerate(script_data["escenas"]):
+        print(f"\n🎬 Procesando audio y video escena {idx + 1}/{len(script_data['escenas'])}...")
         audio_path = config.temp_dir / f"audio_{idx:02d}.mp3"
         clip_path = config.temp_dir / f"scene_{idx:02d}.mkv"
 
@@ -73,30 +122,10 @@ async def run_generation(
             scene["narracion"], audio_path, config
         )
 
-        visual_1 = generate_scene_visual(
-            scene["prompt_imagen"],
-            config.temp_dir / f"vis_{idx:02d}_a.jpg",
-            config,
-            search_query=scene.get("search_query", ""),
-            topic=topic,
-            scene_index=idx * 2,
-            used_urls=used_photo_urls,
-            attributions=attributions,
-        )
+        visual_1 = scene_visual_map[(idx, 0)]
         scene_visuals = [visual_1]
-
-        if scene.get("prompt_imagen_2"):
-            visual_2 = generate_scene_visual(
-                scene["prompt_imagen_2"],
-                config.temp_dir / f"vis_{idx:02d}_b.jpg",
-                config,
-                search_query=scene.get("search_query_2", scene.get("search_query", "")),
-                topic=topic,
-                scene_index=idx * 2 + 1,
-                used_urls=used_photo_urls,
-                attributions=attributions,
-            )
-            scene_visuals.append(visual_2)
+        if (idx, 1) in scene_visual_map:
+            scene_visuals.append(scene_visual_map[(idx, 1)])
 
         if thumb_source_image is None:
             if visual_1.suffix.lower() in {".mp4", ".mov", ".webm"}:

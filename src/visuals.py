@@ -703,7 +703,7 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
     init_resp.raise_for_status()
     job_id = init_resp.json()["id"]
 
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         time.sleep(3)
         chk = requests.get(
@@ -743,11 +743,14 @@ def _fetch_pollinations(prompt_en: str, config: Config) -> Image.Image | None:
     seed = prompt_seed(prompt_en)
     w_p, h_p = (640, 360) if config.is_long else (360, 640)
     url = f"https://image.pollinations.ai/prompt/{styled}?width={w_p}&height={h_p}&seed={seed}&nologo=true"
-    for _ in range(2):
-        resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+    attempts = 1 if config.is_long else 2
+    for i in range(attempts):
+        resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
         if resp.status_code == 402:
-            time.sleep(46)
-            continue
+            if i + 1 < attempts:
+                time.sleep(46)
+                continue
+            raise RuntimeError("Pollinations límite 402 alcanzado")
         resp.raise_for_status()
         if len(resp.content) >= 4000 and "image/" in resp.headers.get("Content-Type", ""):
             return Image.open(io.BytesIO(resp.content))

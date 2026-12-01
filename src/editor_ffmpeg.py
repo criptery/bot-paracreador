@@ -247,13 +247,12 @@ def assemble_final_video(
     )
 
     atmo_filter = (
-        f"[3:v]scale={config.width}:{config.height},"
-        "colorkey=0x000000:0.10:0.18,format=yuva420p,colorchannelmixer=aa=0.55[atmo];"
+        f"[3:v]scale={config.width}:{config.height},setsar=1,format=yuv420p[atmo];"
     )
     video_filters = [
-        f"[0:v]{grade}[vbase];",
+        f"[0:v]{grade},setsar=1,format=yuv420p[vbase];",
         atmo_filter,
-        "[vbase][atmo]overlay=0:0:shortest=1[vatmo];",
+        "[vbase][atmo]blend=all_mode=screen:all_opacity=0.45:shortest=1[vatmo];",
     ]
     last_pad = "[vatmo]"
     if has_dossier:

@@ -86,10 +86,10 @@ class Config:
         if self.max_seconds <= 0:
             object.__setattr__(self, "max_seconds", 900 if is_long else 172)
         if self.num_scenes <= 0:
-            object.__setattr__(self, "num_scenes", 24 if is_long else 10)
+            object.__setattr__(self, "num_scenes", 18 if is_long else 10)
         if is_long and self.words_per_scene_max <= 36:
-            object.__setattr__(self, "words_per_scene_min", 38)
-            object.__setattr__(self, "words_per_scene_max", 52)
+            object.__setattr__(self, "words_per_scene_min", 45)
+            object.__setattr__(self, "words_per_scene_max", 62)
         is_mistico = self.narrative_tone == "mistico"
         if not self.tts_voice:
             object.__setattr__(
