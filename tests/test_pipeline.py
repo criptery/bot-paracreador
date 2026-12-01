@@ -38,6 +38,7 @@ from src.tts_subs import (
 )
 from src.visuals import (
     _broaden_query,
+    _fetch_cloudflare_ai,
     apply_retro_pixel_art_filter,
     apply_visual_style,
     create_procedural_pixel_art,
@@ -154,6 +155,32 @@ class VisualsAndBrandingTests(unittest.TestCase):
         cleaned = sanitize_visual_prompt("blood and gore near a corpse")
         self.assertNotIn("blood", cleaned.lower())
         self.assertNotIn("corpse", cleaned.lower())
+
+    def test_cloudflare_retries_on_429(self) -> None:
+        import io as _io
+
+        buf = _io.BytesIO()
+        Image.new("RGB", (64, 64), (10, 20, 30)).save(buf, format="JPEG")
+
+        class FakeCFResp:
+            def __init__(self, status: int, content: bytes = b"") -> None:
+                self.status_code = status
+                self.content = content
+                self.headers = {"Content-Type": "image/jpeg"}
+
+            def raise_for_status(self) -> None:
+                if self.status_code >= 400:
+                    raise RuntimeError(f"HTTP {self.status_code}")
+
+        cfg = Config(cf_account_id="acc", cf_api_token="tok")
+        with patch("src.visuals.time.sleep"):
+            with patch(
+                "src.visuals.requests.post",
+                side_effect=[FakeCFResp(429), FakeCFResp(200, buf.getvalue())],
+            ) as mock_post:
+                img = _fetch_cloudflare_ai("medieval village", cfg)
+        self.assertIsNotNone(img)
+        self.assertEqual(mock_post.call_count, 2)
 
 
 class TelegramAndPublishTests(unittest.TestCase):
