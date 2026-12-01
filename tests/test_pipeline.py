@@ -57,7 +57,7 @@ class ConfigAndMetadataTests(unittest.TestCase):
         long_cfg = Config(video_format="long", narrative_tone="mistico")
         self.assertEqual((long_cfg.width, long_cfg.height), (1920, 1080))
         self.assertEqual(long_cfg.max_seconds, 900)
-        self.assertEqual(long_cfg.num_scenes, 24)
+        self.assertEqual(long_cfg.num_scenes, 18)
         self.assertEqual(long_cfg.tts_voice, "es-MX-DaliaNeural")
         self.assertTrue(long_cfg.is_long)
         self.assertNotEqual(
