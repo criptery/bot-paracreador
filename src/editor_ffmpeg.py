@@ -8,7 +8,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .animations import generate_atmosphere_loop, generate_dossier_badge_clip
 from .branding import generate_watermark_png
 from .config import Config
 from .tts_subs import get_audio_duration
@@ -181,9 +180,8 @@ def assemble_final_video(
     out_video: Path,
     config: Config,
     total_duration: float | None = None,
-    dossier_title: str = "",
 ) -> tuple[Path, Path, float]:
-    """Concatenate scenes, composite 2D animations/overlays, burn ASS subs, watermark, audio."""
+    """Concatenate scenes, burn ASS subs, overlay atmosphere + watermark, mix safe audio."""
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("FFmpeg no está instalado o no está en el PATH.")
     if not scene_clips:
@@ -219,8 +217,6 @@ def assemble_final_video(
     watermark_path = generate_watermark_png(
         config.watermark_text, config.temp_dir / "watermark.png"
     )
-    print("✨ Generando capa animada de atmósfera...")
-    atmo_path = generate_atmosphere_loop(config.temp_dir / "atmosphere.mp4", config)
 
     cmd: list[str] = ["ffmpeg", "-y", "-i", str(raw_concat), "-i", str(watermark_path)]
     if music_track is not None:
@@ -231,53 +227,27 @@ def assemble_final_video(
         cmd.extend(["-f", "lavfi", "-i", f"aevalsrc='{expr}':d={effective_dur + 1:.2f}"])
         music_filter = "[2:a]aresample=44100,volume=0.38[bg];"
 
-    cmd.extend(["-stream_loop", "-1", "-i", str(atmo_path)])
-    has_dossier = bool(dossier_title.strip())
-    if has_dossier:
-        dossier_path = generate_dossier_badge_clip(
-            dossier_title, config.temp_dir / "dossier.mp4", config, duration=4.5
-        )
-        cmd.extend(["-i", str(dossier_path)])
-
     ass_escaped = escape_ffmpeg_path(ass_path)
     grade = (
         "eq=saturation=1.10:gamma=1.03,vignette=PI/4"
         if config.narrative_tone == "mistico"
         else "vignette=PI/5"
     )
-
-    atmo_filter = (
-        f"[3:v]scale={config.width}:{config.height},setsar=1,format=yuv420p[atmo];"
-    )
-    video_filters = [
-        f"[0:v]{grade},setsar=1,format=yuv420p[vbase];",
-        atmo_filter,
-        "[vbase][atmo]blend=all_mode=screen:all_opacity=0.45:shortest=1[vatmo];",
-    ]
-    last_pad = "[vatmo]"
-    if has_dossier:
-        video_filters.extend([
-            "[4:v]colorkey=0x000000:0.05:0.10,format=yuva420p,colorchannelmixer=aa=0.92[card];",
-            f"{last_pad}[card]overlay=36:36:enable='between(t,0.3,4.8)':eof_action=pass[vcard];",
-        ])
-        last_pad = "[vcard]"
-
-    sub_chain = [f"{last_pad}ass='{ass_escaped}'"]
+    video_chain = [f"[0:v]{grade}", f"ass='{ass_escaped}'"]
     if speed_factor > 1.0:
-        sub_chain.append(f"setpts=PTS/{speed_factor:.4f}")
-        sub_chain.append(f"fps={config.fps}")
+        video_chain.append(f"setpts=PTS/{speed_factor:.4f}")
+        video_chain.append(f"fps={config.fps}")
         voice_filter = f"[0:a]atempo={speed_factor:.4f}[voice];"
     else:
         voice_filter = "[0:a]anull[voice];"
 
     margin_wm = 36
     filter_complex = (
-        "".join(video_filters)
-        + f"{','.join(sub_chain)}[vsub];"
-        + f"[vsub][1:v]overlay=W-w-{margin_wm}:{margin_wm}[vout];"
-        + f"{voice_filter}"
-        + f"{music_filter}"
-        + "[voice][bg]amix=inputs=2:duration=first:normalize=0[aout]"
+        f"{','.join(video_chain)}[vsub];"
+        f"[vsub][1:v]overlay=W-w-{margin_wm}:{margin_wm}[vout];"
+        f"{voice_filter}"
+        f"{music_filter}"
+        f"[voice][bg]amix=inputs=2:duration=first:normalize=0[aout]"
     )
 
     out_video.parent.mkdir(parents=True, exist_ok=True)

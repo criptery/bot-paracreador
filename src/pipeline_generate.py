@@ -162,12 +162,7 @@ async def run_generation(
 
     out_video = config.output_dir / "video.mp4"
     final_video, preview_video, final_dur = assemble_final_video(
-        scene_clips,
-        ass_path,
-        out_video,
-        config,
-        total_duration=cumulative_offset,
-        dossier_title=script_data["titulo"],
+        scene_clips, ass_path, out_video, config, total_duration=cumulative_offset
     )
 
     script_data["duration_seconds"] = round(final_dur, 2)
