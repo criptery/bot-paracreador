@@ -328,6 +328,9 @@ def create_script(topic: str, config: Config) -> dict[str, Any]:
         if is_mistico
         else "- Estilo narrativo INVESTIGACIÓN TÉCNICA: tono periodístico, objetivo e intrigante. Menciona lugares, fechas o épocas reales, archivos, estudios e hipótesis racionales frente a lo inexplicable. NO inventes datos ni nombres falsos."
     )
+    grounding_rule = (
+        "- CONTROL ESTRICTO DE ALUCINACIONES (NOMBRES Y CASOS): Si el tema incluye el nombre de una persona (ej. 'Ann Hodges', 'Bob Lazar'), cíñete EXCLUSIVAMENTE al caso histórico/documentado real y verificado de esa persona (lugar, fecha y hechos reales). Si algún detalle no es seguro, NO inventes biografías, fechas ni testigos ficticios."
+    )
 
     for start in range(0, total_scenes, batch_size):
         count = min(batch_size, total_scenes - start)
@@ -386,6 +389,7 @@ Genera exactamente {count} escenas secuenciales (escenas {start + 1} a {start + 
 
 Reglas estrictas:
 {tone_rules}
+{grounding_rule}
 - Duración objetivo total del video: {duration_target}.
 - SEGURIDAD PG-13: Prohibido sangre, cadáveres, heridas, desnudos o violencia gráfica.
 {batch_structure}
