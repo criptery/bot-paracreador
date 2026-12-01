@@ -23,7 +23,11 @@ from src.editor_ffmpeg import (
 from src.pipeline_publish import format_tiktok_copy_block, resolve_platforms
 from src.publishers import get_platform_meta
 from src.publishers.facebook import publish_facebook
-from src.publishers.tiktok import _format_tiktok_error, compute_tiktok_chunks
+from src.publishers.tiktok import (
+    _format_tiktok_error,
+    _poll_tiktok_publish_status,
+    compute_tiktok_chunks,
+)
 from src.script_gen import strip_json_fences, validate_batch
 from src.telegram_client import build_approval_keyboard
 from src.tts_subs import (
@@ -112,6 +116,9 @@ class VisualsAndBrandingTests(unittest.TestCase):
     def test_relevance_filter_and_styles(self) -> None:
         self.assertTrue(is_candidate_relevant("Traditional Krampus postcard 1900", "alpine costume", "Krampus"))
         self.assertFalse(is_candidate_relevant("Sunny tropical beach palm tree", "krampus costume", "Krampus"))
+        self.assertFalse(is_candidate_relevant("Egypt Giza desert", "Mayan pyramid temple", "Los mayas y el nahual"))
+        self.assertFalse(is_candidate_relevant("Machu Picchu Peru ruins", "Mayan temple", "Los mayas y el nahual"))
+        self.assertTrue(is_candidate_relevant("Chichen Itza Mayan jungle", "Mayan temple", "Los mayas y el nahual"))
 
         src = Image.new("RGB", (600, 400), (80, 120, 160))
         real_img = apply_visual_style(src, "krampus", Config(video_format="long", visual_style="real", width=640, height=360))
@@ -212,6 +219,21 @@ class TelegramAndPublishTests(unittest.TestCase):
 
         msg = _format_tiktok_error(FakeErrResp())
         self.assertIn("máximo 5 en 24h", msg)
+
+        class StatusResp:
+            def __init__(self, status: str, fail_reason: str = "") -> None:
+                self.ok = True
+                self._data = {"data": {"status": status, "fail_reason": fail_reason}}
+
+            def json(self) -> dict:
+                return self._data
+
+        with patch("src.publishers.tiktok.time.sleep"):
+            with patch("src.publishers.tiktok.requests.post", return_value=StatusResp("SEND_TO_USER_INBOX")):
+                self.assertEqual(_poll_tiktok_publish_status("pub123", "tok"), "SEND_TO_USER_INBOX")
+            with patch("src.publishers.tiktok.requests.post", return_value=StatusResp("FAILED", "duration_check_failed")):
+                with self.assertRaises(RuntimeError):
+                    _poll_tiktok_publish_status("pub123", "tok")
 
 
 class FFmpegSmokeTest(unittest.TestCase):
