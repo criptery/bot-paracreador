@@ -629,39 +629,48 @@ def _fetch_wikimedia_commons(
 # AI IMAGE GENERATORS
 # ==========================================
 def _fetch_huggingface_flux(prompt_en: str, config: Config) -> Image.Image | None:
-    """Generate high-detail FLUX.1-schnell image via Hugging Face Inference API (free tier)."""
+    """Generate FLUX.1-schnell image via Hugging Face InferenceClient (auto provider)."""
     if not config.hf_token:
         return None
-    url = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
-    headers = {"Authorization": f"Bearer {config.hf_token}"}
+    from huggingface_hub import InferenceClient
+
     styled = _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)
-    resp = requests.post(url, headers=headers, json={"inputs": styled}, timeout=55)
-    resp.raise_for_status()
-    if len(resp.content) < 4000 or "image/" not in resp.headers.get("Content-Type", ""):
-        return None
-    return Image.open(io.BytesIO(resp.content))
+    client = InferenceClient(api_key=config.hf_token)
+    img = client.text_to_image(
+        prompt=styled,
+        model="black-forest-labs/FLUX.1-schnell",
+    )
+    return img.convert("RGB") if img is not None else None
 
 
 def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
     if not (config.cf_account_id and config.cf_api_token):
         return None
-    url = (
-        f"https://api.cloudflare.com/client/v4/accounts/{config.cf_account_id}"
-        "/ai/run/@cf/black-forest-labs/flux-1-schnell"
-    )
     headers = {"Authorization": f"Bearer {config.cf_api_token}"}
-    resp = requests.post(
-        url,
-        headers=headers,
-        json={"prompt": _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)},
-        timeout=40,
+    styled = _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)
+    models = (
+        "@cf/black-forest-labs/flux-1-schnell",
+        "@cf/black-forest-labs/flux-2-klein-9b",
     )
-    resp.raise_for_status()
-    ctype = resp.headers.get("Content-Type", "")
-    if "application/json" in ctype:
-        b64 = resp.json()["result"]["image"]
-        return Image.open(io.BytesIO(base64.b64decode(b64)))
-    return Image.open(io.BytesIO(resp.content))
+    for model_id in models:
+        url = (
+            f"https://api.cloudflare.com/client/v4/accounts/{config.cf_account_id}"
+            f"/ai/run/{model_id}"
+        )
+        for attempt in range(2):
+            time.sleep(1.5 if attempt == 0 else 6.0)
+            resp = requests.post(url, headers=headers, json={"prompt": styled}, timeout=45)
+            if resp.status_code == 429:
+                continue
+            if resp.status_code in {404, 410}:
+                break
+            resp.raise_for_status()
+            ctype = resp.headers.get("Content-Type", "")
+            if "application/json" in ctype:
+                b64 = resp.json()["result"]["image"]
+                return Image.open(io.BytesIO(base64.b64decode(b64)))
+            return Image.open(io.BytesIO(resp.content))
+    raise RuntimeError("Cloudflare Workers AI límite 429 temporal")
 
 
 def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
@@ -739,7 +748,9 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
 
 
 def _fetch_pollinations(prompt_en: str, config: Config) -> Image.Image | None:
-    styled = quote(_styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone))
+    raw_styled = _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)
+    # Keep URL prompt compact so Pollinations never rejects with 400 Bad Request
+    styled = quote(raw_styled[:210])
     seed = prompt_seed(prompt_en)
     w_p, h_p = (640, 360) if config.is_long else (360, 640)
     url = f"https://image.pollinations.ai/prompt/{styled}?width={w_p}&height={h_p}&seed={seed}&nologo=true"

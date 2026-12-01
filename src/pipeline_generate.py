@@ -6,9 +6,7 @@ import argparse
 import asyncio
 import json
 import shutil
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .branding import generate_outro_clip, generate_thumbnail
@@ -62,7 +60,6 @@ async def run_generation(
     scene_clips: list[Path] = []
     all_word_timings: list[WordTiming] = []
     used_photo_urls: set[str] = set()
-    url_lock = threading.Lock()
     attributions: list[str] = []
     thumb_source_image: Path | None = None
     cumulative_offset = 0.0
@@ -85,15 +82,11 @@ async def run_generation(
                 )
             )
 
-    print(f"\n🎨 Generando {len(visual_tasks)} visuales en paralelo (máx 4 hilos)...")
+    print(f"\n🎨 Generando {len(visual_tasks)} visuales de forma ordenada (sin saturar límites de API)...")
     scene_visual_map: dict[tuple[int, int], Path] = {}
 
-    def _build_visual(item: tuple[int, int, str, str, Path]) -> tuple[tuple[int, int], Path]:
-        s_idx, sub_idx, p_img, s_query, out_p = item
-        local_attrs: list[str] = []
-        # Snapshot seen URLs safely; register chosen URL under lock
-        with url_lock:
-            seen_snapshot = set(used_photo_urls)
+    for s_idx, sub_idx, p_img, s_query, out_p in visual_tasks:
+        print(f"   🖼️ Visual escena {s_idx + 1} (parte {sub_idx + 1})...")
         res_path = generate_scene_visual(
             p_img,
             out_p,
@@ -101,17 +94,10 @@ async def run_generation(
             search_query=s_query,
             topic=topic,
             scene_index=s_idx * 2 + sub_idx,
-            used_urls=seen_snapshot,
-            attributions=local_attrs,
+            used_urls=used_photo_urls,
+            attributions=attributions,
         )
-        with url_lock:
-            used_photo_urls.update(seen_snapshot)
-            attributions.extend(local_attrs)
-        return (s_idx, sub_idx), res_path
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for key, res_path in pool.map(_build_visual, visual_tasks):
-            scene_visual_map[key] = res_path
+        scene_visual_map[(s_idx, sub_idx)] = res_path
 
     for idx, scene in enumerate(script_data["escenas"]):
         print(f"\n🎬 Procesando audio y video escena {idx + 1}/{len(script_data['escenas'])}...")
