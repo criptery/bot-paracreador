@@ -283,9 +283,12 @@ class FFmpegSmokeTest(unittest.TestCase):
                 cfg.output_dir / "video.mp4",
                 cfg,
                 total_duration=dur_a + dur_outro,
+                dossier_title="Caso Enfield Londres 1977",
             )
             self.assertTrue(out_video.exists())
             self.assertTrue(preview_video.exists())
+            self.assertTrue((cfg.temp_dir / "atmosphere.mp4").exists())
+            self.assertTrue((cfg.temp_dir / "dossier.mp4").exists())
             self.assertGreater(final_dur, 3.0)
             self.assertIn("subs.ass", escape_ffmpeg_path(ass_path))
 
