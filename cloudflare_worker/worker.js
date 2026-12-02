@@ -138,9 +138,20 @@ async function handleMessage(env, message) {
       text:
         "🎬 <b>document_ai Bot</b>\n\n" +
         "Envía el tema directamente o usa:\n" +
-        "<code>/crear El misterio de Krampus</code>\n\n" +
+        "<code>/crear El misterio de Krampus</code>\n" +
+        "<code>/ideas</code> — Recibe 4 temas verificados listos para generar con 1 toque\n\n" +
         "Te mostraré botones para elegir <b>Corto (9:16)</b> o <b>Largo (16:9)</b> y el estilo visual (Fotos reales, Retro 16-bit o Pixel Art Pokémon).",
     });
+    return;
+  }
+
+  if (text.startsWith("/ideas")) {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "💡 Generando ideas diarias verificadas (anti-alucinación)... te llegarán en unos segundos.",
+    });
+    await dispatchWorkflow(env, "daily_ideas.yml", { chat_id: chatId });
     return;
   }
 
