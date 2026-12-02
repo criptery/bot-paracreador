@@ -28,8 +28,9 @@ from src.publishers.tiktok import (
     _poll_tiktok_publish_status,
     compute_tiktok_chunks,
 )
+from src.daily_ideas import build_topic_step1_keyboard, format_idea_card
 from src.script_gen import strip_json_fences, validate_batch
-from src.telegram_client import build_approval_keyboard
+from src.telegram_client import build_approval_keyboard, format_visual_sources_summary
 from src.tts_subs import (
     build_ass_subtitles,
     fallback_word_timings,
@@ -37,8 +38,10 @@ from src.tts_subs import (
     group_words_into_cues,
 )
 from src.visuals import (
+    VisualRunState,
     _broaden_query,
     _fetch_cloudflare_ai,
+    _pick_atmospheric_queries,
     apply_retro_pixel_art_filter,
     apply_visual_style,
     create_procedural_pixel_art,
@@ -55,11 +58,12 @@ class ConfigAndMetadataTests(unittest.TestCase):
         self.assertEqual(short_cfg.max_seconds, 172)
         self.assertEqual(short_cfg.num_scenes, 10)
 
-        long_cfg = Config(video_format="long", narrative_tone="mistico")
+        long_cfg = Config(video_format="long", narrative_tone="mistico", ai_horde_api_key="")
         self.assertEqual((long_cfg.width, long_cfg.height), (1920, 1080))
         self.assertEqual(long_cfg.max_seconds, 900)
         self.assertEqual(long_cfg.num_scenes, 18)
         self.assertEqual(long_cfg.tts_voice, "es-MX-DaliaNeural")
+        self.assertEqual(long_cfg.ai_horde_api_key, "0000000000")
         self.assertTrue(long_cfg.is_long)
         self.assertNotEqual(
             _procedural_soundscape_expr("tecnico")[:20],
@@ -183,8 +187,52 @@ class VisualsAndBrandingTests(unittest.TestCase):
         self.assertIsNotNone(img)
         self.assertEqual(mock_post.call_count, 2)
 
+    def test_circuit_breaker_and_atmospheric_fallback(self) -> None:
+        self.assertIn("medieval stone ruins fog", _pick_atmospheric_queries("medieval village in Suffolk", "Woolpit"))
+        sample = Image.new("RGB", (600, 400), (30, 50, 70))
+        state = VisualRunState()
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(visual_style="pokemon", width=360, height=640, hf_token="fake")
+            out1 = Path(tmp) / "s1.jpg"
+            out2 = Path(tmp) / "s2.jpg"
+            with patch("src.visuals._fetch_cloudflare_ai", side_effect=RuntimeError("Cloudflare cuota diaria 429")), \
+                 patch("src.visuals._fetch_huggingface_flux", side_effect=RuntimeError("402 Payment Required")) as mock_hf, \
+                 patch("src.visuals._fetch_ai_horde", return_value=None), \
+                 patch("src.visuals._fetch_pollinations", return_value=None), \
+                 patch("src.visuals._fetch_wikipedia_topic_image", return_value=None), \
+                 patch("src.visuals._fetch_wikimedia_commons", return_value=None), \
+                 patch("src.visuals._fetch_pexels", return_value=None), \
+                 patch("src.visuals._fetch_pixabay", return_value=None), \
+                 patch("src.visuals._fetch_atmospheric_fallback", return_value=(sample, "Pixabay (atmósfera)")):
+                generate_scene_image("medieval abbey ruins", out1, cfg, topic="Woolpit", run_state=state)
+                generate_scene_image("misty village path", out2, cfg, topic="Woolpit", run_state=state)
+            self.assertEqual(mock_hf.call_count, 1)
+            self.assertIn("huggingface", state.disabled_providers)
+            self.assertIn("cloudflare", state.disabled_providers)
+            self.assertEqual(state.source_counts.get("Pixabay (atmósfera)"), 2)
+
 
 class TelegramAndPublishTests(unittest.TestCase):
+    def test_visual_sources_summary_and_daily_ideas(self) -> None:
+        summary = format_visual_sources_summary({
+            "visual_sources": {"Cloudflare FLUX": 8, "Wikimedia Commons": 2},
+            "disabled_providers": ["huggingface"],
+        })
+        self.assertIn("Cloudflare FLUX x8", summary)
+        self.assertIn("huggingface", summary)
+
+        card = format_idea_card(1, {
+            "tema": "Las Luces de Hessdalen (Noruega, 1981 — Fenómeno luminoso científico)",
+            "tono_sugerido": "tecnico",
+            "formato_sugerido": "short",
+            "estilo_sugerido": "retro16",
+            "gancho": "Estaciones científicas registran esferas inexplicadas.",
+        })
+        self.assertIn("<b>Tema:</b> Las Luces de Hessdalen", card)
+        kb = build_topic_step1_keyboard()
+        for row in kb["inline_keyboard"]:
+            for btn in row:
+                self.assertLessEqual(len(btn["callback_data"].encode("utf-8")), 64)
     def test_approval_keyboard_and_platforms(self) -> None:
         kb = build_approval_keyboard("12345678901")
         for row in kb["inline_keyboard"]:
