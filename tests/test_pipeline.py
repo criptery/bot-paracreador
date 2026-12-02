@@ -166,6 +166,7 @@ class VisualsAndBrandingTests(unittest.TestCase):
             def __init__(self, status: int, content: bytes = b"") -> None:
                 self.status_code = status
                 self.content = content
+                self.text = ""
                 self.headers = {"Content-Type": "image/jpeg"}
 
             def raise_for_status(self) -> None:
