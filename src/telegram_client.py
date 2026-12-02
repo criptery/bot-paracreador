@@ -78,6 +78,21 @@ def _send_thumbnail_if_present(thumb_path: Path, title: str, config: Config) -> 
         print(f"⚠️ Error enviando miniatura a Telegram: {exc}")
 
 
+def format_visual_sources_summary(metadata: dict[str, Any]) -> str:
+    """Format a compact Telegram HTML summary of visual providers and quota alerts."""
+    sources = metadata.get("visual_sources") or {}
+    disabled = metadata.get("disabled_providers") or []
+    lines: list[str] = []
+    if isinstance(sources, dict) and sources:
+        ordered = sorted(sources.items(), key=lambda kv: (-int(kv[1]), kv[0]))
+        parts = [f"{html.escape(str(k))} x{int(v)}" for k, v in ordered]
+        lines.append(f"<b>Visuales:</b> {' · '.join(parts)}")
+    if isinstance(disabled, list) and disabled:
+        dis_txt = ", ".join(html.escape(str(p)) for p in disabled)
+        lines.append(f"⚠️ <b>Cuota/límite alcanzado:</b> {dis_txt}")
+    return "\n".join(lines)
+
+
 def send_approval_video(
     video_path: Path,
     metadata: dict[str, Any],
@@ -108,13 +123,15 @@ def send_approval_video(
     plats = metadata.get("plataformas") or {}
     yt_title = html.escape(str((plats.get("youtube") or {}).get("titulo", metadata.get("titulo", ""))))
     tt_title = html.escape(str((plats.get("tiktok") or {}).get("titulo", "")))
+    sources_block = format_visual_sources_summary(metadata)
     caption = (
         f"🎬 <b>Video listo para revisión</b>\n"
         f"<b>Formato:</b> {fmt_tag}\n"
         f"<b>Tono:</b> {tone_tag} · <b>Estilo:</b> {style}\n"
         f"<b>Duración total:</b> {mins}m {secs:02d}s\n"
-        f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n\n"
-        f"<b>YT:</b> {yt_title}\n"
+        f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
+        + (f"{sources_block}\n" if sources_block else "")
+        + f"\n<b>YT:</b> {yt_title}\n"
         + (f"<b>TT:</b> {tt_title}" if tt_title else "")
     )[:1020]
 

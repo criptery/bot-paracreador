@@ -51,6 +51,7 @@ class Config:
     cf_account_id: str = _env("CF_ACCOUNT_ID")
     cf_api_token: str = _env("CF_API_TOKEN")
     hf_token: str = _env("HF_TOKEN")
+    ai_horde_api_key: str = _env("AI_HORDE_API_KEY", "0000000000")
     pexels_api_key: str = _env("PEXELS_API_KEY")
     pixabay_api_key: str = _env("PIXABAY_API_KEY")
 
@@ -99,6 +100,8 @@ class Config:
             object.__setattr__(self, "tts_rate", "-9%" if is_mistico else "-6%")
         if not self.tts_pitch:
             object.__setattr__(self, "tts_pitch", "-4Hz" if is_mistico else "-8Hz")
+        if not self.ai_horde_api_key:
+            object.__setattr__(self, "ai_horde_api_key", "0000000000")
 
     @property
     def is_long(self) -> bool:

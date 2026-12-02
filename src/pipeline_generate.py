@@ -24,7 +24,7 @@ from .tts_subs import (
     group_words_into_cues,
     synthesize_scene_audio,
 )
-from .visuals import generate_scene_visual
+from .visuals import VisualRunState, generate_scene_visual
 
 
 def _reset_dir(path: Path) -> None:
@@ -59,48 +59,12 @@ async def run_generation(
 
     scene_clips: list[Path] = []
     all_word_timings: list[WordTiming] = []
-    used_photo_urls: set[str] = set()
-    attributions: list[str] = []
+    visual_state = VisualRunState()
     thumb_source_image: Path | None = None
     cumulative_offset = 0.0
 
-    # Pre-generate visuals in parallel (4 workers) so long videos don't stall on API latency
-    visual_tasks: list[tuple[int, int, str, str, Path]] = []
     for idx, scene in enumerate(script_data["escenas"]):
-        visual_tasks.append(
-            (idx, 0, scene["prompt_imagen"], scene.get("search_query", ""), config.temp_dir / f"vis_{idx:02d}_a.jpg")
-        )
-        # Use 2 visuals per scene on Shorts; 1 visual per scene on Long (18 scenes) to stay fast & within free quotas
-        if not config.is_long and scene.get("prompt_imagen_2"):
-            visual_tasks.append(
-                (
-                    idx,
-                    1,
-                    scene["prompt_imagen_2"],
-                    scene.get("search_query_2", scene.get("search_query", "")),
-                    config.temp_dir / f"vis_{idx:02d}_b.jpg",
-                )
-            )
-
-    print(f"\n🎨 Generando {len(visual_tasks)} visuales de forma ordenada (sin saturar límites de API)...")
-    scene_visual_map: dict[tuple[int, int], Path] = {}
-
-    for s_idx, sub_idx, p_img, s_query, out_p in visual_tasks:
-        print(f"   🖼️ Visual escena {s_idx + 1} (parte {sub_idx + 1})...")
-        res_path = generate_scene_visual(
-            p_img,
-            out_p,
-            config,
-            search_query=s_query,
-            topic=topic,
-            scene_index=s_idx * 2 + sub_idx,
-            used_urls=used_photo_urls,
-            attributions=attributions,
-        )
-        scene_visual_map[(s_idx, sub_idx)] = res_path
-
-    for idx, scene in enumerate(script_data["escenas"]):
-        print(f"\n🎬 Procesando audio y video escena {idx + 1}/{len(script_data['escenas'])}...")
+        print(f"\n🎬 Procesando escena {idx + 1}/{len(script_data['escenas'])}...")
         audio_path = config.temp_dir / f"audio_{idx:02d}.mp3"
         clip_path = config.temp_dir / f"scene_{idx:02d}.mkv"
 
@@ -108,10 +72,28 @@ async def run_generation(
             scene["narracion"], audio_path, config
         )
 
-        visual_1 = scene_visual_map[(idx, 0)]
+        visual_1 = generate_scene_visual(
+            scene["prompt_imagen"],
+            config.temp_dir / f"vis_{idx:02d}_a.jpg",
+            config,
+            search_query=scene.get("search_query", ""),
+            topic=topic,
+            scene_index=idx * 2,
+            run_state=visual_state,
+        )
         scene_visuals = [visual_1]
-        if (idx, 1) in scene_visual_map:
-            scene_visuals.append(scene_visual_map[(idx, 1)])
+
+        if not config.is_long and scene.get("prompt_imagen_2"):
+            visual_2 = generate_scene_visual(
+                scene["prompt_imagen_2"],
+                config.temp_dir / f"vis_{idx:02d}_b.jpg",
+                config,
+                search_query=scene.get("search_query_2", scene.get("search_query", "")),
+                topic=topic,
+                scene_index=idx * 2 + 1,
+                run_state=visual_state,
+            )
+            scene_visuals.append(visual_2)
 
         if thumb_source_image is None:
             if visual_1.suffix.lower() in {".mp4", ".mov", ".webm"}:
@@ -166,8 +148,12 @@ async def run_generation(
     )
 
     script_data["duration_seconds"] = round(final_dur, 2)
-    if attributions:
-        script_data["attributions"] = attributions
+    if visual_state.attributions:
+        script_data["attributions"] = visual_state.attributions
+    if visual_state.source_counts:
+        script_data["visual_sources"] = visual_state.source_counts
+    if visual_state.disabled_providers:
+        script_data["disabled_providers"] = sorted(visual_state.disabled_providers)
     metadata_path.write_text(
         json.dumps(script_data, ensure_ascii=False, indent=2), encoding="utf-8"
     )
