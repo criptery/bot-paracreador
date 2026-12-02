@@ -64,6 +64,7 @@ jobs:
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      AI_HORDE_API_KEY: ${{ secrets.AI_HORDE_API_KEY }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       VIDEO_FORMAT: ${{ inputs.video_format }}
@@ -78,10 +79,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
@@ -98,7 +99,7 @@ jobs:
         run: python -m src.pipeline_generate --skip-approval "${{ inputs.topic }}"
 
       - name: Upload video bundle artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: video-bundle-${{ github.run_id }}
           path: output/
