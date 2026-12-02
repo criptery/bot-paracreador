@@ -648,21 +648,36 @@ def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
         return None
     headers = {"Authorization": f"Bearer {config.cf_api_token}"}
     styled = _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)
-    models = (
-        "@cf/black-forest-labs/flux-1-schnell",
-        "@cf/black-forest-labs/flux-2-klein-9b",
-    )
-    for model_id in models:
+    w_cf, h_cf = (768, 512) if config.is_long else (512, 768)
+
+    # flux-1-schnell & sdxl use JSON; flux-2-klein-9b mandates multipart/form-data
+    models = [
+        ("@cf/black-forest-labs/flux-1-schnell", "json"),
+        ("@cf/stabilityai/stable-diffusion-xl-base-1.0", "json"),
+        ("@cf/black-forest-labs/flux-2-klein-9b", "multipart"),
+    ]
+    for model_id, mode in models:
         url = (
             f"https://api.cloudflare.com/client/v4/accounts/{config.cf_account_id}"
             f"/ai/run/{model_id}"
         )
         for attempt in range(2):
-            time.sleep(1.5 if attempt == 0 else 6.0)
-            resp = requests.post(url, headers=headers, json={"prompt": styled}, timeout=45)
+            time.sleep(2.0 if attempt == 0 else 8.0)
+            if mode == "multipart":
+                files = {
+                    "prompt": (None, styled),
+                    "width": (None, str(w_cf)),
+                    "height": (None, str(h_cf)),
+                }
+                resp = requests.post(url, headers=headers, files=files, timeout=45)
+            else:
+                payload = {"prompt": styled, "num_steps": 4 if "schnell" in model_id else 16}
+                resp = requests.post(url, headers=headers, json=payload, timeout=45)
+
             if resp.status_code == 429:
                 continue
-            if resp.status_code in {404, 410}:
+            if resp.status_code in {400, 404, 410}:
+                print(f"   ⚠️ Cloudflare {model_id} ({resp.status_code}): {resp.text[:160]}")
                 break
             resp.raise_for_status()
             ctype = resp.headers.get("Content-Type", "")
@@ -670,7 +685,7 @@ def _fetch_cloudflare_ai(prompt_en: str, config: Config) -> Image.Image | None:
                 b64 = resp.json()["result"]["image"]
                 return Image.open(io.BytesIO(base64.b64decode(b64)))
             return Image.open(io.BytesIO(resp.content))
-    raise RuntimeError("Cloudflare Workers AI límite 429 temporal")
+    raise RuntimeError("Cloudflare Workers AI cuota diaria o límite 429 alcanzado")
 
 
 def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
@@ -712,9 +727,9 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
     init_resp.raise_for_status()
     job_id = init_resp.json()["id"]
 
-    deadline = time.monotonic() + 45
+    deadline = time.monotonic() + 75
     while time.monotonic() < deadline:
-        time.sleep(3)
+        time.sleep(4)
         chk = requests.get(
             f"https://aihorde.net/api/v2/generate/check/{job_id}",
             headers=headers,
@@ -744,14 +759,16 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
                 else base64.b64decode(img_ref)
             )
             return Image.open(io.BytesIO(img_bytes))
-    raise TimeoutError("AI Horde excedió 90s de espera")
+    raise TimeoutError("AI Horde excedió 75s de espera")
 
 
 def _fetch_pollinations(prompt_en: str, config: Config) -> Image.Image | None:
     raw_styled = _styled_ai_prompt(prompt_en, config.visual_style, config.narrative_tone)
-    # Keep URL prompt compact so Pollinations never rejects with 400 Bad Request
-    styled = quote(raw_styled[:210])
-    seed = prompt_seed(prompt_en)
+    # Strip punctuation that causes 400 on image.pollinations.ai and keep compact
+    clean_words = re.sub(r"[^a-zA-Z0-9\s-]", " ", raw_styled)
+    clean_words = re.sub(r"\s+", " ", clean_words).strip()[:160]
+    styled = quote(clean_words)
+    seed = prompt_seed(prompt_en) % 1_000_000
     w_p, h_p = (640, 360) if config.is_long else (360, 640)
     url = f"https://image.pollinations.ai/prompt/{styled}?width={w_p}&height={h_p}&seed={seed}&nologo=true"
     attempts = 1 if config.is_long else 2
