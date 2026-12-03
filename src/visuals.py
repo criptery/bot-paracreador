@@ -180,7 +180,7 @@ def apply_visual_style(
     w, h = config.width, config.height
     fitted = ImageOps.fit(img.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
 
-    if config.visual_style == "real":
+    if config.visual_style in {"real", "atlas"}:
         # Clean documentary look: gentle contrast/clarity, NO pixelation
         styled = ImageEnhance.Contrast(fitted).enhance(1.08)
         return ImageEnhance.Color(styled).enhance(1.05)
@@ -225,7 +225,7 @@ def create_procedural_pixel_art(
     rng = random.Random(prompt_seed(prompt_en))
     lower = prompt_en.lower()
 
-    if visual_style == "real":
+    if visual_style in {"real", "atlas"}:
         # Clean cinematic dark archival matte backdrop (NO pixel triangles, NO blocks)
         img = Image.new("RGB", (width, height), (10, 14, 22))
         draw = ImageDraw.Draw(img)
@@ -395,7 +395,7 @@ def _styled_ai_prompt(prompt_en: str, visual_style: str, narrative_tone: str = "
             f"retro top-down RPG environment and crisp GBA sprite aesthetic, {tone_mood}, "
             "no HUD, no dialog box, no text"
         )
-    if visual_style == "real":
+    if visual_style in {"real", "atlas"}:
         return (
             f"{safe_prompt}, authentic historical documentary photograph, {tone_mood}, "
             "high detail, no text, no watermark"
@@ -779,12 +779,12 @@ def _fetch_ai_horde(prompt_en: str, config: Config) -> Image.Image | None:
         "nsfw, nude, gore, blood, violence, censored, warning sign, banner, "
         "HUD, health bar, UI, menu, border, frame, letterboxing, blurry, watermark, text, signature"
     )
-    if config.visual_style != "real":
+    if config.visual_style not in {"real", "atlas"}:
         negative += ", 3d render, photograph"
     w_ai, h_ai = (640, 384) if config.is_long else (384, 640)
     models = (
         ["ICBINP - I Can't Believe It's Not Photography", "AbsoluteReality", "Deliberate"]
-        if config.visual_style == "real"
+        if config.visual_style in {"real", "atlas"}
         else ["Dreamshaper", "Deliberate", "Anything v5", "AlbedoBase XL 3.1"]
     )
     payload = {
@@ -1093,7 +1093,7 @@ def generate_scene_visual(
         ("pollinations", "Pollinations", lambda: _fetch_pollinations(prompt_en, config)),
     ]
 
-    if config.visual_style == "real" or config.visual_mode == "real":
+    if config.visual_style in {"real", "atlas"} or config.visual_mode == "real":
         ordered = real_fetchers + ai_fetchers
     elif config.visual_style == "pokemon" or config.visual_mode == "ai":
         ordered = ai_fetchers + real_fetchers

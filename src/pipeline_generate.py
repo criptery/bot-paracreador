@@ -9,6 +9,11 @@ import shutil
 import time
 from pathlib import Path
 
+from .atlas_gfx import (
+    build_atlas_map_background,
+    compose_atlas_comparison_card,
+    compose_atlas_scene_frame,
+)
 from .branding import generate_outro_clip, generate_thumbnail
 from .config import Config, load_config
 from .editor_ffmpeg import (
@@ -45,8 +50,12 @@ async def run_generation(
 
     fmt_label = "Largo 16:9" if config.is_long else "Corto 9:16"
     tone_label = "🔮 Místico" if config.narrative_tone == "mistico" else "🔬 Técnico"
+    voice_info = f"{config.voice_profile_label or config.tts_voice} ({config.tts_rate})"
+    print(f"🎙️ Voz seleccionada: {voice_info} [{config.tts_voice}]")
     send_message(
-        f"⏳ Generando video ({fmt_label} · {tone_label} · estilo <b>{config.visual_style}</b>) sobre:\n<b>{topic}</b>",
+        f"⏳ Generando video ({fmt_label} · {tone_label} · estilo <b>{config.visual_style}</b>)\n"
+        f"🎙️ Voz: <i>{voice_info}</i>\n"
+        f"<b>Tema:</b> {topic}",
         config,
     )
 
@@ -57,14 +66,24 @@ async def run_generation(
     )
     print(f"✅ Guion listo: {script_data['titulo']} ({len(script_data['escenas'])} escenas)")
 
+    atlas_map_bg: Path | None = None
+    if config.visual_style == "atlas":
+        loc_query = str(script_data.get("ubicacion_lugar") or topic)
+        loc_label = str(script_data.get("ubicacion_etiqueta") or loc_query)
+        print(f"🗺️ Construyendo mapa cartográfico Atlas para: {loc_query}...")
+        atlas_map_bg = build_atlas_map_background(
+            loc_query, loc_label, config.temp_dir / "atlas_map_bg.jpg", config
+        )
+
     scene_clips: list[Path] = []
     all_word_timings: list[WordTiming] = []
     visual_state = VisualRunState()
     thumb_source_image: Path | None = None
     cumulative_offset = 0.0
+    total_scenes = len(script_data["escenas"])
 
     for idx, scene in enumerate(script_data["escenas"]):
-        print(f"\n🎬 Procesando escena {idx + 1}/{len(script_data['escenas'])}...")
+        print(f"\n🎬 Procesando escena {idx + 1}/{total_scenes}...")
         audio_path = config.temp_dir / f"audio_{idx:02d}.mp3"
         clip_path = config.temp_dir / f"scene_{idx:02d}.mkv"
 
@@ -72,28 +91,87 @@ async def run_generation(
             scene["narracion"], audio_path, config
         )
 
-        visual_1 = generate_scene_visual(
-            scene["prompt_imagen"],
-            config.temp_dir / f"vis_{idx:02d}_a.jpg",
-            config,
-            search_query=scene.get("search_query", ""),
-            topic=topic,
-            scene_index=idx * 2,
-            run_state=visual_state,
+        is_atlas_summary = (
+            config.visual_style == "atlas"
+            and atlas_map_bg is not None
+            and idx == max(1, total_scenes - 2)
+            and isinstance(script_data.get("comparativa"), dict)
         )
-        scene_visuals = [visual_1]
 
-        if not config.is_long and scene.get("prompt_imagen_2"):
-            visual_2 = generate_scene_visual(
-                scene["prompt_imagen_2"],
-                config.temp_dir / f"vis_{idx:02d}_b.jpg",
+        if is_atlas_summary:
+            comp_frame = compose_atlas_comparison_card(
+                atlas_map_bg,
+                str(script_data.get("ubicacion_etiqueta") or "BALANCE DEL CASO"),
+                script_data["comparativa"],
+                config.temp_dir / f"atlas_{idx:02d}_summary.jpg",
                 config,
-                search_query=scene.get("search_query_2", scene.get("search_query", "")),
+            )
+            visual_state.record_source("Atlas Comparativa")
+            scene_visuals = [comp_frame]
+            visual_1 = comp_frame
+        else:
+            raw_v1 = generate_scene_visual(
+                scene["prompt_imagen"],
+                config.temp_dir / f"vis_{idx:02d}_a.jpg",
+                config,
+                search_query=scene.get("search_query", ""),
                 topic=topic,
-                scene_index=idx * 2 + 1,
+                scene_index=idx * 2,
+                allow_video=(config.visual_style != "atlas"),
                 run_state=visual_state,
             )
-            scene_visuals.append(visual_2)
+            if config.visual_style == "atlas" and atlas_map_bg is not None:
+                headline = (
+                    str(script_data.get("ubicacion_etiqueta") or "")
+                    if idx == 0
+                    else str(scene.get("capitulo") or script_data.get("ubicacion_etiqueta") or "")
+                )
+                subtitle = (
+                    str(script_data.get("pregunta_gancho") or script_data.get("titulo") or "")
+                    if idx == 0
+                    else str(script_data.get("epoca_o_dato") or script_data.get("ubicacion_etiqueta") or "")
+                )
+                caption_1 = str(scene.get("pie_foto") or script_data.get("ubicacion_lugar") or "")
+                visual_1 = compose_atlas_scene_frame(
+                    atlas_map_bg,
+                    raw_v1,
+                    headline,
+                    subtitle,
+                    caption_1,
+                    config.temp_dir / f"atlas_{idx:02d}_a.jpg",
+                    config,
+                )
+            else:
+                visual_1 = raw_v1
+            scene_visuals = [visual_1]
+
+            if not config.is_long and scene.get("prompt_imagen_2"):
+                raw_v2 = generate_scene_visual(
+                    scene["prompt_imagen_2"],
+                    config.temp_dir / f"vis_{idx:02d}_b.jpg",
+                    config,
+                    search_query=scene.get("search_query_2", scene.get("search_query", "")),
+                    topic=topic,
+                    scene_index=idx * 2 + 1,
+                    allow_video=(config.visual_style != "atlas"),
+                    run_state=visual_state,
+                )
+                if config.visual_style == "atlas" and atlas_map_bg is not None:
+                    headline = str(scene.get("capitulo") or script_data.get("ubicacion_etiqueta") or "")
+                    subtitle = str(script_data.get("epoca_o_dato") or script_data.get("pregunta_gancho") or "")
+                    caption_2 = str(scene.get("pie_foto") or script_data.get("ubicacion_lugar") or "")
+                    visual_2 = compose_atlas_scene_frame(
+                        atlas_map_bg,
+                        raw_v2,
+                        headline,
+                        subtitle,
+                        caption_2,
+                        config.temp_dir / f"atlas_{idx:02d}_b.jpg",
+                        config,
+                    )
+                else:
+                    visual_2 = raw_v2
+                scene_visuals.append(visual_2)
 
         if thumb_source_image is None:
             if visual_1.suffix.lower() in {".mp4", ".mov", ".webm"}:

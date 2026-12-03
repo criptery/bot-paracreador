@@ -1,0 +1,469 @@
+"""Atlas / Expediente visual engine: dark cartographic maps, PiP archival cards, and summary boards."""
+
+from __future__ import annotations
+
+import io
+import math
+import textwrap
+from pathlib import Path
+
+import requests
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+
+from .config import Config
+
+USER_AGENT = "DocumentAIBot/2.1 (atlas documentary cartography pipeline)"
+
+FONT_BOLD_CANDIDATES = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "C:/Windows/Fonts/segoeuib.ttf",
+]
+FONT_REG_CANDIDATES = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+    "C:/Windows/Fonts/segoeui.ttf",
+]
+
+
+def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    candidates = FONT_BOLD_CANDIDATES if bold else FONT_REG_CANDIDATES
+    for path in candidates:
+        if Path(path).exists():
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def geocode_location(place_query: str) -> tuple[float, float] | None:
+    """Resolve a place name into (lat, lon) via free OpenStreetMap Nominatim."""
+    query = (place_query or "").strip()
+    if not query:
+        return None
+    try:
+        resp = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            headers={"User-Agent": USER_AGENT},
+            params={"q": query, "format": "json", "limit": 1},
+            timeout=10,
+        )
+        if not resp.ok:
+            return None
+        hits = resp.json()
+        if hits:
+            return float(hits[0]["lat"]), float(hits[0]["lon"])
+    except Exception:
+        pass
+    return None
+
+
+def _latlon_to_tile_xy(lat: float, lon: float, zoom: int) -> tuple[float, float]:
+    lat_rad = math.radians(max(-85.0, min(85.0, lat)))
+    n = 2.0 ** zoom
+    x = (lon + 180.0) / 360.0 * n
+    y = (1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n
+    return x, y
+
+
+def _grade_physical_relief_to_carto_dark(tile_canvas: Image.Image) -> Image.Image:
+    """Color-grade Esri World_Physical_Map 3D relief into dark CartoVerso emerald/teal style."""
+    rgb = tile_canvas.convert("RGB")
+    r_ch, g_ch, b_ch = rgb.split()
+    r_px = r_ch.load()
+    g_px = g_ch.load()
+    b_px = b_ch.load()
+    w, h = rgb.size
+    out = Image.new("RGB", (w, h))
+    o_px = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b = r_px[x, y], g_px[x, y], b_px[x, y]
+            if b > r + 14 and b > g + 4:
+                # Ocean bathymetry -> deep midnight teal
+                depth = b / 255.0
+                o_px[x, y] = (
+                    int(6 + 10 * depth),
+                    int(24 + 34 * depth),
+                    int(38 + 46 * depth),
+                )
+            else:
+                # Land topographic relief -> moody dark emerald with mountain highlights
+                lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255.0
+                o_px[x, y] = (
+                    int(14 + 38 * lum),
+                    int(40 + 68 * lum),
+                    int(28 + 42 * lum),
+                )
+    return out
+
+
+def _grade_dark_gray_to_carto_dark(tile_canvas: Image.Image) -> Image.Image:
+    """Remap Esri World_Dark_Gray_Base luminance into emerald land & deep-teal ocean."""
+    gray = tile_canvas.convert("L")
+    r_lut, g_lut, b_lut = [], [], []
+    for v in range(256):
+        if v <= 42:
+            t = v / 42.0
+            r_lut.append(int(7 + 10 * t))
+            g_lut.append(int(26 + 26 * t))
+            b_lut.append(int(42 + 30 * t))
+        else:
+            t = min(1.0, (v - 42) / 140.0)
+            r_lut.append(int(22 + 36 * t))
+            g_lut.append(int(58 + 48 * t))
+            b_lut.append(int(44 + 32 * t))
+    return Image.merge("RGB", (gray.point(r_lut), gray.point(g_lut), gray.point(b_lut)))
+
+
+def _fetch_viewport_map(
+    lat: float,
+    lon: float,
+    width: int,
+    height: int,
+    target_pin_x: int,
+    target_pin_y: int,
+    zoom: int = 6,
+) -> Image.Image | None:
+    """Fetch exact zero-watermark Esri tiles covering viewport with (lat, lon) at target pin."""
+    fx, fy = _latlon_to_tile_xy(lat, lon, zoom)
+    n = 1 << zoom
+    tile_px = 256
+    render_tile = 512  # Crisp 2x Lanczos upscale
+
+    world_pin_x = fx * render_tile
+    world_pin_y = fy * render_tile
+    origin_x = world_pin_x - target_pin_x
+    origin_y = world_pin_y - target_pin_y
+
+    tx_min = int(math.floor(origin_x / render_tile))
+    tx_max = int(math.floor((origin_x + width) / render_tile))
+    ty_min = max(0, int(math.floor(origin_y / render_tile)))
+    ty_max = min(n - 1, int(math.floor((origin_y + height) / render_tile)))
+
+    tile_sources = [
+        (
+            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}",
+            _grade_physical_relief_to_carto_dark,
+        ),
+        (
+            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+            _grade_dark_gray_to_carto_dark,
+        ),
+    ]
+
+    for template, grader in tile_sources:
+        canvas = Image.new("RGB", (width, height), (10, 32, 48))
+        fetched = 0
+        total = max(1, (tx_max - tx_min + 1) * (ty_max - ty_min + 1))
+        for ty in range(ty_min, ty_max + 1):
+            for tx in range(tx_min, tx_max + 1):
+                url = template.format(z=zoom, y=ty, x=tx % n)
+                try:
+                    resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=10)
+                    if resp.ok and "image/" in resp.headers.get("Content-Type", ""):
+                        tile = Image.open(io.BytesIO(resp.content)).convert("RGB")
+                        tile = grader(tile)
+                        if tile.size != (render_tile, render_tile):
+                            tile = tile.resize((render_tile, render_tile), Image.Resampling.LANCZOS)
+                        paste_x = int(round(tx * render_tile - origin_x))
+                        paste_y = int(round(ty * render_tile - origin_y))
+                        canvas.paste(tile, (paste_x, paste_y))
+                        fetched += 1
+                except Exception:
+                    continue
+        if fetched >= max(2, total // 2):
+            return canvas
+
+    return None
+
+
+def _render_vector_fallback_map(width: int, height: int) -> Image.Image:
+    """Clean dark topographic cartography canvas when offline or ungeocoded."""
+    canvas = Image.new("RGB", (width, height), (9, 32, 48))
+    draw = ImageDraw.Draw(canvas)
+    for y in range(height):
+        f = y / max(1, height)
+        col = (int(8 + 8 * f), int(28 + 18 * f), int(44 + 14 * f))
+        draw.line([(0, y), (width, y)], fill=col)
+
+    # Stylized organic landmass silhouette
+    cx, cy = int(width * 0.42), int(height * 0.44)
+    rx, ry = int(width * 0.36), int(height * 0.28)
+    pts: list[tuple[int, int]] = []
+    for deg in range(0, 360, 12):
+        rad = math.radians(deg)
+        wobble = 1.0 + 0.14 * math.sin(rad * 3.0 + 0.7) + 0.08 * math.cos(rad * 5.0)
+        pts.append((int(cx + math.cos(rad) * rx * wobble), int(cy + math.sin(rad) * ry * wobble)))
+    draw.polygon(pts, fill=(24, 62, 46), outline=(56, 114, 92))
+
+    # Subtle lat/lon graticule grid
+    step = max(90, min(width, height) // 9)
+    for gx in range(step, width, step):
+        draw.line([(gx, 0), (gx, height)], fill=(22, 54, 68), width=1)
+    for gy in range(step, height, step):
+        draw.line([(0, gy), (width, gy)], fill=(22, 54, 68), width=1)
+    return canvas
+
+
+def _apply_vignette(img: Image.Image) -> Image.Image:
+    w, h = img.size
+    rgba = img.convert("RGBA")
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    # Dark top & bottom readability gradients
+    top_h = int(h * 0.24)
+    for y in range(top_h):
+        alpha = int(150 * (1.0 - y / max(1, top_h)))
+        od.line([(0, y), (w, y)], fill=(4, 10, 18, alpha))
+    bot_h = int(h * 0.28)
+    for y in range(h - bot_h, h):
+        alpha = int(165 * ((y - (h - bot_h)) / max(1, bot_h)))
+        od.line([(0, y), (w, y)], fill=(4, 10, 18, alpha))
+    return Image.alpha_composite(rgba, overlay).convert("RGB")
+
+
+def build_atlas_map_background(
+    place_query: str,
+    location_label: str,
+    out_path: Path,
+    config: Config,
+    allow_network: bool = True,
+) -> Path:
+    """Build a crisp dark cartographic map background with glowing amber locator pin."""
+    w, h = config.width, config.height
+    coords = geocode_location(place_query) if allow_network else None
+    pin_x = int(w * (0.24 if config.is_long else 0.50))
+    pin_y = int(h * (0.55 if config.is_long else 0.23))
+
+    map_img: Image.Image | None = None
+    if coords is not None and allow_network:
+        lat, lon = coords
+        map_img = _fetch_viewport_map(
+            lat, lon, w, h, pin_x, pin_y, zoom=5 if config.is_long else 6
+        )
+
+    if map_img is None:
+        map_img = _render_vector_fallback_map(w, h)
+
+    map_img = _apply_vignette(map_img)
+    rgba = map_img.convert("RGBA")
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+
+    # Glowing CartoVerso amber/gold beacon at location
+    for radius, alpha in ((54, 40), (34, 80), (19, 140)):
+        gd.ellipse(
+            [pin_x - radius, pin_y - radius, pin_x + radius, pin_y + radius],
+            fill=(255, 196, 54, alpha),
+        )
+    gd.ellipse([pin_x - 10, pin_y - 10, pin_x + 10, pin_y + 10], fill=(255, 224, 102, 255), outline=(255, 255, 255, 255), width=2)
+    # Subtle coordinate crosshair lines
+    gd.line([(pin_x - 36, pin_y), (pin_x - 14, pin_y)], fill=(255, 212, 71, 175), width=2)
+    gd.line([(pin_x + 14, pin_y), (pin_x + 36, pin_y)], fill=(255, 212, 71, 175), width=2)
+    gd.line([(pin_x, pin_y - 36), (pin_x, pin_y - 14)], fill=(255, 212, 71, 175), width=2)
+    gd.line([(pin_x, pin_y + 14), (pin_x, pin_y + 36)], fill=(255, 212, 71, 175), width=2)
+
+    # Floating location pill safely clear of the PiP card
+    coord_txt = (
+        f"{abs(coords[0]):.1f}°{'N' if coords[0] >= 0 else 'S'} · "
+        f"{abs(coords[1]):.1f}°{'E' if coords[1] >= 0 else 'W'}"
+        if coords is not None
+        else "ARCHIVO GEOGRÁFICO"
+    )
+    pill_text = f"{(location_label or place_query).upper()[:22]}  |  {coord_txt}"
+    p_font = _load_font(22 if config.is_long else 24, bold=True)
+    bbox = gd.textbbox((0, 0), pill_text, font=p_font)
+    pw_box = (bbox[2] - bbox[0]) + 28
+    ph_box = (bbox[3] - bbox[1]) + 16
+    max_right = int(w * 0.47) if config.is_long else (w - 32)
+    px = max(32, min(max_right - pw_box, pin_x - pw_box // 2))
+    py = min(h - ph_box - 32, pin_y + 34)
+    gd.rounded_rectangle(
+        [px, py, px + pw_box, py + ph_box],
+        radius=8,
+        fill=(10, 22, 36, 215),
+        outline=(255, 212, 71, 210),
+        width=2,
+    )
+    gd.text((px + 14, py + 7 - bbox[1]), pill_text, font=p_font, fill=(255, 236, 170, 255))
+
+    final = Image.alpha_composite(rgba, glow).convert("RGB")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    final.save(out_path, quality=95)
+    return out_path
+
+
+def _draw_chapter_header(
+    canvas: Image.Image,
+    headline: str,
+    subtitle: str,
+    config: Config,
+) -> Image.Image:
+    """Draw CartoVerso-style top-left yellow accent bar + bold title + white subtitle."""
+    w, h = canvas.size
+    rgba = canvas.convert("RGBA")
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+
+    x0 = 76 if config.is_long else 62
+    y0 = 54 if config.is_long else 92
+    head_font = _load_font(52 if config.is_long else 46, bold=True)
+    sub_font = _load_font(32 if config.is_long else 30, bold=True)
+
+    # Signature yellow accent bar above title
+    draw.rectangle([x0, y0, x0 + (92 if config.is_long else 84), y0 + 7], fill=(255, 212, 71, 255))
+
+    head_clean = (headline or "EXPEDIENTE").upper()[:28]
+    hy = y0 + 18
+    draw.text((x0 + 3, hy + 3), head_clean, font=head_font, fill=(0, 0, 0, 220))
+    draw.text((x0, hy), head_clean, font=head_font, fill=(255, 212, 71, 255))
+
+    if subtitle:
+        sub_lines = textwrap.wrap(subtitle.strip(), width=34 if config.is_long else 30)[:2]
+        sy = hy + (60 if config.is_long else 54)
+        for line in sub_lines:
+            draw.text((x0 + 2, sy + 2), line, font=sub_font, fill=(0, 0, 0, 220))
+            draw.text((x0, sy), line, font=sub_font, fill=(248, 250, 252, 255))
+            sy += 38
+
+    return Image.alpha_composite(rgba, layer).convert("RGB")
+
+
+def compose_atlas_scene_frame(
+    map_bg_path: Path,
+    photo_path: Path,
+    headline: str,
+    subtitle: str,
+    photo_caption: str,
+    out_path: Path,
+    config: Config,
+) -> Path:
+    """Compose a CartoVerso-style documentary frame: dark map + top-left header + PiP card."""
+    w, h = config.width, config.height
+    with Image.open(map_bg_path) as m_im:
+        canvas = m_im.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
+
+    canvas = _draw_chapter_header(canvas, headline, subtitle, config)
+    rgba = canvas.convert("RGBA")
+
+    if config.is_long:
+        # 16:9: Right-side framed archival PiP card (map & pin stay visible on left)
+        card_w, card_h = int(w * 0.45), int(h * 0.56)
+        card_x = int(w * 0.50)
+        card_y = int((h - card_h) * 0.50)
+    else:
+        # 9:16: PiP card below map pin/pill, leaving clear subtitle lane underneath
+        card_w, card_h = int(w * 0.86), int(h * 0.34)
+        card_x = (w - card_w) // 2
+        card_y = int(h * 0.36)
+
+    footer_h = 54 if photo_caption else 0
+    photo_h = card_h - footer_h
+
+    # Soft drop shadow behind PiP card
+    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    sd.rounded_rectangle(
+        [card_x + 10, card_y + 12, card_x + card_w + 10, card_y + card_h + 12],
+        radius=16,
+        fill=(0, 0, 0, 165),
+    )
+    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=14))
+    rgba = Image.alpha_composite(rgba, shadow)
+
+    # Fit archival/AI photo cleanly into card (no awkward stretching)
+    with Image.open(photo_path) as p_im:
+        fitted = ImageOps.fit(p_im.convert("RGB"), (card_w, photo_h), method=Image.Resampling.LANCZOS)
+
+    card_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    card_layer.paste(fitted.convert("RGBA"), (card_x, card_y))
+    cd = ImageDraw.Draw(card_layer)
+
+    if photo_caption:
+        cd.rectangle(
+            [card_x, card_y + photo_h, card_x + card_w, card_y + card_h],
+            fill=(9, 16, 28, 240),
+        )
+        c_font = _load_font(22 if config.is_long else 24, bold=False)
+        cap_txt = photo_caption.strip()[:52]
+        cd.text((card_x + 18, card_y + photo_h + 13), cap_txt, font=c_font, fill=(216, 228, 240, 245))
+
+    # Crisp dark-gold archival frame border
+    cd.rectangle(
+        [card_x, card_y, card_x + card_w, card_y + card_h],
+        outline=(255, 212, 71, 215),
+        width=3,
+    )
+
+    final = Image.alpha_composite(rgba, card_layer).convert("RGB")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    final.save(out_path, quality=95)
+    return out_path
+
+
+def compose_atlas_comparison_card(
+    map_bg_path: Path,
+    headline: str,
+    comparativa: dict[str, str],
+    out_path: Path,
+    config: Config,
+) -> Path:
+    """Render a CartoVerso-style 2-box comparison summary board (Evidence vs Mystery)."""
+    w, h = config.width, config.height
+    with Image.open(map_bg_path) as m_im:
+        base = m_im.convert("RGBA").resize((w, h), Image.Resampling.LANCZOS)
+
+    dim = Image.new("RGBA", (w, h), (5, 12, 22, 145))
+    canvas = Image.alpha_composite(base, dim).convert("RGB")
+    canvas = _draw_chapter_header(canvas, headline or "BALANCE DEL CASO", "¿Evidencia o misterio abierto?", config)
+    rgba = canvas.convert("RGBA")
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+
+    t_left = str(comparativa.get("titulo_izq", "EVIDENCIA DOCUMENTADA")).upper()[:26]
+    b_left = str(comparativa.get("texto_izq", "Registros históricos y testimonios coincidentes."))[:110]
+    t_right = str(comparativa.get("titulo_der", "INCÓGNITA ABIERTA")).upper()[:26]
+    b_right = str(comparativa.get("texto_der", "Detalles clave que aún siguen sin explicación definitiva."))[:110]
+
+    cards_spec = [
+        (t_left, b_left, (56, 189, 248, 255)),   # Cyan documentary accent
+        (t_right, b_right, (255, 212, 71, 255)),  # Gold mystery accent
+    ]
+
+    title_font = _load_font(36 if config.is_long else 36, bold=True)
+    body_font = _load_font(32 if config.is_long else 34, bold=False)
+
+    if config.is_long:
+        cw, ch = int(w * 0.41), int(h * 0.42)
+        gap = int(w * 0.04)
+        start_x = (w - (cw * 2 + gap)) // 2
+        y0 = int(h * 0.34)
+        boxes = [(start_x, y0, cw, ch), (start_x + cw + gap, y0, cw, ch)]
+        wrap_w = 27
+    else:
+        cw, ch = int(w * 0.86), int(h * 0.165)
+        cx = (w - cw) // 2
+        boxes = [(cx, int(h * 0.30), cw, ch), (cx, int(h * 0.495), cw, ch)]
+        wrap_w = 28
+
+    for (title_txt, body_txt, accent), (bx, by, bw, bh) in zip(cards_spec, boxes):
+        draw.rounded_rectangle(
+            [bx, by, bx + bw, by + bh],
+            radius=18,
+            fill=(10, 20, 34, 232),
+            outline=accent,
+            width=3,
+        )
+        draw.rectangle([bx + 26, by + 24, bx + 116, by + 31], fill=accent)
+        draw.text((bx + 26, by + 44), title_txt, font=title_font, fill=accent)
+        ty = by + 102
+        for line in textwrap.wrap(body_txt, width=wrap_w)[:4]:
+            draw.text((bx + 26, ty), line, font=body_font, fill=(240, 246, 252, 255))
+            ty += 46
+
+    final = Image.alpha_composite(rgba, layer).convert("RGB")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    final.save(out_path, quality=95)
+    return out_path

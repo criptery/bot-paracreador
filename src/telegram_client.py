@@ -123,11 +123,15 @@ def send_approval_video(
     plats = metadata.get("plataformas") or {}
     yt_title = html.escape(str((plats.get("youtube") or {}).get("titulo", metadata.get("titulo", ""))))
     tt_title = html.escape(str((plats.get("tiktok") or {}).get("titulo", "")))
+    voice_label = html.escape(
+        str(metadata.get("voice_profile_label") or config.voice_profile_label or config.tts_voice)
+    )
     sources_block = format_visual_sources_summary(metadata)
     caption = (
         f"🎬 <b>Video listo para revisión</b>\n"
         f"<b>Formato:</b> {fmt_tag}\n"
         f"<b>Tono:</b> {tone_tag} · <b>Estilo:</b> {style}\n"
+        f"<b>Voz:</b> 🎙️ {voice_label}\n"
         f"<b>Duración total:</b> {mins}m {secs:02d}s\n"
         f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
         + (f"{sources_block}\n" if sources_block else "")

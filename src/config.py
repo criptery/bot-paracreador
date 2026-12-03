@@ -3,12 +3,83 @@
 from __future__ import annotations
 
 import os
+import random
 from dataclasses import dataclass
 from pathlib import Path
 
 
 def _env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
+
+
+# Energetic, varied Spanish neural voice profiles (no sluggish negative rates)
+VOICE_PROFILES: dict[str, dict[str, str]] = {
+    "dinamico": {
+        "voice": "es-US-AlonsoNeural",
+        "rate": "+8%",
+        "pitch": "+0Hz",
+        "label": "Alonso (Dinámico / Explainer)",
+    },
+    "cronista": {
+        "voice": "es-CO-GonzaloNeural",
+        "rate": "+6%",
+        "pitch": "+0Hz",
+        "label": "Gonzalo (Cronista Documental)",
+    },
+    "femenina_agil": {
+        "voice": "es-US-PalomaNeural",
+        "rate": "+7%",
+        "pitch": "+1Hz",
+        "label": "Paloma (Femenina Ágil)",
+    },
+    "misterio": {
+        "voice": "es-ES-AlvaroNeural",
+        "rate": "+5%",
+        "pitch": "-2Hz",
+        "label": "Álvaro (Suspenso Firme)",
+    },
+    "mistica": {
+        "voice": "es-CO-SalomeNeural",
+        "rate": "+4%",
+        "pitch": "-1Hz",
+        "label": "Salomé (Mística Fluida)",
+    },
+    "mx_clasico": {
+        "voice": "es-MX-JorgeNeural",
+        "rate": "+6%",
+        "pitch": "-1Hz",
+        "label": "Jorge MX (Ágil)",
+    },
+    "mx_femenina": {
+        "voice": "es-MX-DaliaNeural",
+        "rate": "+5%",
+        "pitch": "+0Hz",
+        "label": "Dalia MX (Expresiva)",
+    },
+    "rioplatense": {
+        "voice": "es-AR-TomasNeural",
+        "rate": "+6%",
+        "pitch": "-1Hz",
+        "label": "Tomás (Relato Nocturno)",
+    },
+}
+
+TONE_VOICE_POOLS: dict[str, tuple[str, ...]] = {
+    "tecnico": ("dinamico", "cronista", "femenina_agil", "mx_clasico", "misterio"),
+    "mistico": ("mistica", "misterio", "mx_femenina", "rioplatense", "femenina_agil"),
+}
+
+
+def resolve_voice_profile(
+    voice_style: str, narrative_tone: str
+) -> tuple[str, dict[str, str]]:
+    """Resolve a named voice profile or rotate dynamically when voice_style == 'auto'."""
+    key = (voice_style or "auto").strip().lower()
+    if key in VOICE_PROFILES:
+        return key, VOICE_PROFILES[key]
+    pool = TONE_VOICE_POOLS.get(narrative_tone, TONE_VOICE_POOLS["tecnico"])
+    chosen = random.choice(pool)
+    return chosen, VOICE_PROFILES[chosen]
 
 
 @dataclass(frozen=True)
@@ -23,8 +94,9 @@ class Config:
 
     # Format, Tone & Style
     video_format: str = _env("VIDEO_FORMAT", "short").lower()  # 'short' (9:16) or 'long' (16:9)
-    visual_style: str = _env("VISUAL_STYLE", "retro16").lower()  # 'retro16', 'real', 'pokemon'
+    visual_style: str = _env("VISUAL_STYLE", "retro16").lower()  # 'retro16', 'real', 'pokemon', 'atlas'
     narrative_tone: str = _env("NARRATIVE_TONE", "tecnico").lower()  # 'tecnico' or 'mistico'
+    voice_style: str = _env("VOICE_STYLE", "auto").lower()  # 'auto' or key in VOICE_PROFILES
     watermark_text: str = _env("WATERMARK_TEXT", "document_ai")
 
     # Video / Shorts limits (overridden automatically when video_format == 'long')
@@ -40,6 +112,7 @@ class Config:
     tts_voice: str = _env("TTS_VOICE")
     tts_rate: str = _env("TTS_RATE")
     tts_pitch: str = _env("TTS_PITCH")
+    voice_profile_label: str = ""
 
     # LLM Providers (Free tiers)
     groq_api_key: str = _env("GROQ_API_KEY")
@@ -91,15 +164,18 @@ class Config:
         if is_long and self.words_per_scene_max <= 36:
             object.__setattr__(self, "words_per_scene_min", 45)
             object.__setattr__(self, "words_per_scene_max", 62)
-        is_mistico = self.narrative_tone == "mistico"
+
+        chosen_key, profile = resolve_voice_profile(self.voice_style, self.narrative_tone)
+        if self.voice_style == "auto" or self.voice_style not in VOICE_PROFILES:
+            object.__setattr__(self, "voice_style", chosen_key)
         if not self.tts_voice:
-            object.__setattr__(
-                self, "tts_voice", "es-MX-DaliaNeural" if is_mistico else "es-MX-JorgeNeural"
-            )
+            object.__setattr__(self, "tts_voice", profile["voice"])
         if not self.tts_rate:
-            object.__setattr__(self, "tts_rate", "-9%" if is_mistico else "-6%")
+            object.__setattr__(self, "tts_rate", profile["rate"])
         if not self.tts_pitch:
-            object.__setattr__(self, "tts_pitch", "-4Hz" if is_mistico else "-8Hz")
+            object.__setattr__(self, "tts_pitch", profile["pitch"])
+        if not self.voice_profile_label:
+            object.__setattr__(self, "voice_profile_label", profile["label"])
         if not self.ai_horde_api_key:
             object.__setattr__(self, "ai_horde_api_key", "0000000000")
 

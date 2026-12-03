@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +10,15 @@ from pathlib import Path
 import edge_tts
 
 from .config import Config
+
+SUB_STOPWORDS = {
+    "EL", "LA", "LOS", "LAS", "UN", "UNA", "UNOS", "UNAS", "DE", "DEL", "AL",
+    "Y", "O", "EN", "CON", "SIN", "POR", "PARA", "QUE", "SE", "SU", "SUS",
+    "ES", "FUE", "SON", "ERA", "COMO", "MAS", "MÁS", "PERO", "ESTE", "ESTA",
+    "ESE", "ESA", "ESTOS", "ESTAS", "TODO", "TODA", "MUY", "YA", "NO", "SI",
+}
+ASS_YELLOW = "{\\c&H0047D4FF&}"
+ASS_WHITE = "{\\c&H00FFFFFF&}"
 
 
 @dataclass
@@ -146,16 +156,50 @@ async def synthesize_scene_audio(
     return duration, timings
 
 
+def highlight_ass_cue(text: str) -> str:
+    """Escape braces and highlight 1-2 key content words/numbers in warm yellow."""
+    safe = text.replace("{", "(").replace("}", ")").replace("\n", "\\N")
+    lines = safe.split("\\N")
+    all_tokens: list[tuple[int, int, str, int]] = []
+    for li, line in enumerate(lines):
+        for wi, word in enumerate(line.split()):
+            clean = re.sub(r"[^A-ZÁÉÍÓÚÑÜ0-9]", "", word.upper())
+            if not clean:
+                continue
+            has_digit = any(ch.isdigit() for ch in clean)
+            if not has_digit and (len(clean) < 4 or clean in SUB_STOPWORDS):
+                continue
+            score = (100 if has_digit else 0) + len(clean)
+            all_tokens.append((score, li, word, wi))
+
+    if not all_tokens:
+        return safe
+
+    all_tokens.sort(key=lambda item: (-item[0], item[1], item[3]))
+    max_hl = 2 if sum(len(l.split()) for l in lines) >= 4 else 1
+    chosen = {(li, wi) for _, li, _, wi in all_tokens[:max_hl]}
+
+    styled_lines: list[str] = []
+    for li, line in enumerate(lines):
+        words = line.split()
+        out_words = [
+            f"{ASS_YELLOW}{w}{ASS_WHITE}" if (li, wi) in chosen else w
+            for wi, w in enumerate(words)
+        ]
+        styled_lines.append(" ".join(out_words))
+    return "\\N".join(styled_lines)
+
+
 def build_ass_subtitles(
     cues: list[tuple[float, float, str]],
     ass_path: Path,
     width: int = 1080,
     height: int = 1920,
 ) -> Path:
-    """Write a retro arcade/pixel-style ASS subtitle file adapted to 9:16 or 16:9."""
+    """Write crisp white bold ASS subtitles with selective yellow keyword highlights."""
     is_landscape = width > height
-    fontsize = 48 if is_landscape else 44
-    margin_lr = 140 if is_landscape else 110
+    fontsize = 50 if is_landscape else 46
+    margin_lr = 140 if is_landscape else 100
     margin_v = 85 if is_landscape else 420
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -166,16 +210,16 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: RetroPixel,DejaVu Sans Mono,{fontsize},&H0000E6FF,&H00FFFFFF,&H00000000,&HAA000000,-1,0,0,0,100,100,1,0,3,4,0,2,{margin_lr},{margin_lr},{margin_v},1
+Style: ModernDoc,DejaVu Sans,{fontsize},&H00FFFFFF,&H0047D4FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,2,{margin_lr},{margin_lr},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = [header]
     for start, end, text in cues:
-        escaped = text.replace("{", "(").replace("}", ")").replace("\n", "\\N")
+        styled = highlight_ass_cue(text)
         lines.append(
-            f"Dialogue: 0,{format_ass_time(start)},{format_ass_time(end)},RetroPixel,,0,0,0,,{escaped}"
+            f"Dialogue: 0,{format_ass_time(start)},{format_ass_time(end)},ModernDoc,,0,0,0,,{styled}"
         )
 
     ass_path.parent.mkdir(parents=True, exist_ok=True)

@@ -61,7 +61,13 @@ def _input_and_filter_for_visual(
         )
         return in_args, chain
 
-    scale_flag = "lanczos" if config.visual_style == "real" else "neighbor"
+    if config.visual_style == "atlas":
+        # Keep CartoVerso header & PiP frame crisp and unclipped with gentle micro-drift
+        in_args = ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.6f}", "-i", str(visual_path)]
+        chain = f"[{input_idx}:v]scale={w}:{h}:flags=lanczos,setsar=1,format=yuv420p"
+        return in_args, chain
+
+    scale_flag = "lanczos" if config.visual_style in {"real", "atlas"} else "neighbor"
     if pan_dir % 2 == 0:
         x_expr = f"(iw-{w})*t/{max(0.5, dur):.4f}"
         y_expr = f"(ih-{h})*0.5"

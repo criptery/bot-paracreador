@@ -53,7 +53,7 @@ def _build_ideas_prompt(count: int, focus: str = "") -> str:
         '      "tema": "Nombre (Lugar, época — Hecho verificable)",\n'
         '      "tono_sugerido": "tecnico o mistico",\n'
         '      "formato_sugerido": "short o long",\n'
-        '      "estilo_sugerido": "retro16, pokemon o real",\n'
+        '      "estilo_sugerido": "atlas, retro16, pokemon o real",\n'
         '      "gancho": "Por qué engancha en 1 frase corta"\n'
         "    }\n"
         "  ]\n"
