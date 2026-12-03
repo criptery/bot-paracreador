@@ -12,8 +12,13 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from src.atlas_gfx import (
+    build_atlas_map_background,
+    compose_atlas_comparison_card,
+    compose_atlas_scene_frame,
+)
 from src.branding import generate_outro_clip, generate_thumbnail, generate_watermark_png
-from src.config import Config
+from src.config import VOICE_PROFILES, Config
 from src.editor_ffmpeg import (
     _procedural_soundscape_expr,
     assemble_final_video,
@@ -29,18 +34,20 @@ from src.publishers.tiktok import (
     compute_tiktok_chunks,
 )
 from src.daily_ideas import build_topic_step1_keyboard, format_idea_card
-from src.script_gen import strip_json_fences, validate_batch
+from src.script_gen import strip_channel_intro, strip_json_fences, validate_batch
 from src.telegram_client import build_approval_keyboard, format_visual_sources_summary
 from src.tts_subs import (
     build_ass_subtitles,
     fallback_word_timings,
     format_ass_time,
     group_words_into_cues,
+    highlight_ass_cue,
 )
 from src.visuals import (
     VisualRunState,
     _broaden_query,
     _fetch_cloudflare_ai,
+    _has_skip_term,
     _pick_atmospheric_queries,
     apply_retro_pixel_art_filter,
     apply_visual_style,
@@ -58,13 +65,21 @@ class ConfigAndMetadataTests(unittest.TestCase):
         self.assertEqual(short_cfg.max_seconds, 172)
         self.assertEqual(short_cfg.num_scenes, 10)
 
-        long_cfg = Config(video_format="long", narrative_tone="mistico", ai_horde_api_key="")
+        long_cfg = Config(video_format="long", narrative_tone="mistico", voice_style="mx_femenina", ai_horde_api_key="")
         self.assertEqual((long_cfg.width, long_cfg.height), (1920, 1080))
         self.assertEqual(long_cfg.max_seconds, 900)
         self.assertEqual(long_cfg.num_scenes, 18)
         self.assertEqual(long_cfg.tts_voice, "es-MX-DaliaNeural")
+        self.assertTrue(long_cfg.tts_rate.startswith("+"))
         self.assertEqual(long_cfg.ai_horde_api_key, "0000000000")
         self.assertTrue(long_cfg.is_long)
+
+        # Verify all voice profiles are dynamic (positive rate) and auto picks a valid profile
+        self.assertGreaterEqual(len(VOICE_PROFILES), 7)
+        for p in VOICE_PROFILES.values():
+            self.assertTrue(p["rate"].startswith("+"))
+        auto_cfg = Config(video_format="short", narrative_tone="tecnico", voice_style="auto")
+        self.assertIn(auto_cfg.voice_style, VOICE_PROFILES)
         self.assertNotEqual(
             _procedural_soundscape_expr("tecnico")[:20],
             _procedural_soundscape_expr("mistico")[:20],
@@ -91,12 +106,20 @@ class ConfigAndMetadataTests(unittest.TestCase):
 
 class ScriptGenTests(unittest.TestCase):
     def test_strip_json_fences_and_validate(self) -> None:
-        raw = '```json\n{"titulo":"Test","escenas":[{"narracion":"Hola mundo","prompt_imagen":"dark forest","prompt_imagen_2":"glowing lantern","search_query":"krampus illustration","search_query_2":"alpine winter forest"}]}\n```'
+        raw = '```json\n{"titulo":"Test","escenas":[{"narracion":"Hoy en document_ai, en 1981 aparecieron luces extrañas","prompt_imagen":"dark forest","prompt_imagen_2":"glowing lantern","search_query":"krampus illustration","search_query_2":"alpine winter forest","capitulo":"EL HALLAZGO","pie_foto":"Archivo histórico 1981"}]}\n```'
         parsed = json.loads(strip_json_fences(raw))
         scenes = validate_batch(parsed, expected_count=1, require_metadata=True)
         self.assertEqual(len(scenes), 1)
+        self.assertNotIn("document_ai", scenes[0]["narracion"].lower())
+        self.assertTrue(scenes[0]["narracion"].startswith("En 1981"))
+        self.assertEqual(scenes[0]["capitulo"], "EL HALLAZGO")
+        self.assertEqual(scenes[0]["pie_foto"], "Archivo histórico 1981")
         self.assertEqual(scenes[0]["search_query"], "krampus illustration")
         self.assertEqual(scenes[0]["prompt_imagen_2"], "glowing lantern")
+        self.assertEqual(
+            strip_channel_intro("Bienvenidos a document_ai: ¿Por qué ocurrió esto?"),
+            "¿Por qué ocurrió esto?",
+        )
 
 
 class SubtitlesTests(unittest.TestCase):
@@ -105,6 +128,9 @@ class SubtitlesTests(unittest.TestCase):
         timings = fallback_word_timings("uno dos tres cuatro cinco", 5.0)
         cues = group_words_into_cues(timings, words_per_cue=3)
         self.assertEqual(cues[0][2], "UNO DOS TRES")
+
+        highlighted = highlight_ass_cue("EN 1981 LAS LUCES")
+        self.assertIn("{\\c&H0047D4FF&}1981{\\c&H00FFFFFF&}", highlighted)
 
         long_timings = fallback_word_timings("EXPERIMENTARON EXTRAÑOS RUIDOS NOCTURNOS", 4.0)
         long_cues = group_words_into_cues(long_timings, words_per_cue=4, max_chars_per_line=18)
@@ -115,6 +141,7 @@ class SubtitlesTests(unittest.TestCase):
             content = ass_16_9.read_text(encoding="utf-8")
             self.assertIn("PlayResX: 1920", content)
             self.assertIn("PlayResY: 1080", content)
+            self.assertIn("{\\c&H0047D4FF&}", content)
 
 
 class VisualsAndBrandingTests(unittest.TestCase):
@@ -188,13 +215,16 @@ class VisualsAndBrandingTests(unittest.TestCase):
         self.assertEqual(mock_post.call_count, 2)
 
     def test_circuit_breaker_and_atmospheric_fallback(self) -> None:
-        self.assertIn("medieval stone ruins fog", _pick_atmospheric_queries("medieval village in Suffolk", "Woolpit"))
+        self.assertIn("old castle", _pick_atmospheric_queries("medieval village in Suffolk", "Woolpit"))
+        self.assertFalse(_has_skip_term("germany, manor, fog, surface"))
+        self.assertTrue(_has_skip_term("portrait, smiling man, city"))
         sample = Image.new("RGB", (600, 400), (30, 50, 70))
         state = VisualRunState()
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Config(visual_style="pokemon", width=360, height=640, hf_token="fake")
             out1 = Path(tmp) / "s1.jpg"
             out2 = Path(tmp) / "s2.jpg"
+            out3 = Path(tmp) / "s3.jpg"
             with patch("src.visuals._fetch_cloudflare_ai", side_effect=RuntimeError("Cloudflare cuota diaria 429")), \
                  patch("src.visuals._fetch_huggingface_flux", side_effect=RuntimeError("402 Payment Required")) as mock_hf, \
                  patch("src.visuals._fetch_ai_horde", return_value=None), \
@@ -210,6 +240,49 @@ class VisualsAndBrandingTests(unittest.TestCase):
             self.assertIn("huggingface", state.disabled_providers)
             self.assertIn("cloudflare", state.disabled_providers)
             self.assertEqual(state.source_counts.get("Pixabay (atmósfera)"), 2)
+
+            # Even if atmospheric fallback also fails on scene 3, reframe previous real image instead of procedural
+            with patch("src.visuals._fetch_ai_horde", return_value=None), \
+                 patch("src.visuals._fetch_pollinations", return_value=None), \
+                 patch("src.visuals._fetch_wikipedia_topic_image", return_value=None), \
+                 patch("src.visuals._fetch_wikimedia_commons", return_value=None), \
+                 patch("src.visuals._fetch_pexels", return_value=None), \
+                 patch("src.visuals._fetch_pixabay", return_value=None), \
+                 patch("src.visuals._fetch_atmospheric_fallback", return_value=(None, "")):
+                generate_scene_image("magnetic fragments", out3, cfg, topic="Woolpit", scene_index=2, run_state=state)
+            self.assertEqual(state.source_counts.get("Reencuadre escena previa"), 1)
+            self.assertIsNone(state.source_counts.get("Respaldo procedural"))
+
+    def test_atlas_map_pip_and_comparison_frames(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            photo = tmp_path / "photo.jpg"
+            Image.new("RGB", (800, 600), (90, 120, 140)).save(photo)
+
+            for fmt, expected_size in (("short", (1080, 1920)), ("long", (1920, 1080))):
+                cfg = Config(video_format=fmt, visual_style="atlas")
+                bg = build_atlas_map_background(
+                    "Suffolk, England", "SUFFOLK, INGLATERRA", tmp_path / f"map_{fmt}.jpg", cfg, allow_network=False
+                )
+                pip = compose_atlas_scene_frame(
+                    bg, photo, "SUFFOLK, INGLATERRA", "¿De dónde salieron?", "Crónica medieval s. XII", tmp_path / f"pip_{fmt}.jpg", cfg
+                )
+                comp = compose_atlas_comparison_card(
+                    bg,
+                    "BALANCE DEL CASO",
+                    {
+                        "titulo_izq": "EVIDENCIA",
+                        "texto_izq": "Dos crónicas independientes del siglo XII.",
+                        "titulo_der": "INCÓGNITA",
+                        "texto_der": "El origen exacto de su idioma y piel verdosa.",
+                    },
+                    tmp_path / f"comp_{fmt}.jpg",
+                    cfg,
+                )
+                for p in (bg, pip, comp):
+                    self.assertTrue(p.exists())
+                    with Image.open(p) as im:
+                        self.assertEqual(im.size, expected_size)
 
 
 class TelegramAndPublishTests(unittest.TestCase):
