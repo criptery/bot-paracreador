@@ -21,11 +21,12 @@ on:
           - short
           - long
       visual_style:
-        description: "Estilo visual: retro16, real o pokemon"
+        description: "Estilo visual: atlas, retro16, real o pokemon"
         required: false
-        default: "retro16"
+        default: "atlas"
         type: choice
         options:
+          - atlas
           - retro16
           - real
           - pokemon
@@ -37,6 +38,21 @@ on:
         options:
           - tecnico
           - mistico
+      voice_style:
+        description: "Estilo de voz (auto = rota voces dinámicas)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - dinamico
+          - cronista
+          - femenina_agil
+          - misterio
+          - mistica
+          - mx_clasico
+          - mx_femenina
+          - rioplatense
       num_scenes:
         description: "Escenas (0 = automático según formato)"
         required: false
@@ -70,6 +86,7 @@ jobs:
       VIDEO_FORMAT: ${{ inputs.video_format }}
       VISUAL_STYLE: ${{ inputs.visual_style }}
       NARRATIVE_TONE: ${{ inputs.narrative_tone }}
+      VOICE_STYLE: ${{ inputs.voice_style || 'auto' }}
       VISUAL_MODE: ${{ vars.VISUAL_MODE || 'hybrid' }}
       WATERMARK_TEXT: ${{ vars.WATERMARK_TEXT || 'document_ai' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
