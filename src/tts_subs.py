@@ -19,6 +19,7 @@ SUB_STOPWORDS = {
 }
 ASS_YELLOW = "{\\c&H0047D4FF&}"
 ASS_WHITE = "{\\c&H00FFFFFF&}"
+ASS_MUTED = "{\\c&H00C8C8C8&}"
 
 
 @dataclass
@@ -190,17 +191,78 @@ def highlight_ass_cue(text: str) -> str:
     return "\\N".join(styled_lines)
 
 
+def group_words_progressive(
+    timings: list[WordTiming],
+    words_per_cue: int = 3,
+    max_chars_per_line: int = 18,
+) -> list[tuple[float, float, str]]:
+    """Build word-by-word progressive ASS cues (active word pops in yellow, rest crisp white/muted)."""
+    cues: list[tuple[float, float, str]] = []
+    for i in range(0, len(timings), words_per_cue):
+        chunk = timings[i : i + words_per_cue]
+        raw_words = [
+            w.text.upper().replace("{", "(").replace("}", ")")
+            for w in chunk
+        ]
+        # Compute balanced 1-2 line layout once for the whole chunk
+        line_indices: list[list[int]] = []
+        cur_idx: list[int] = []
+        cur_len = 0
+        for wi, word in enumerate(raw_words):
+            add = len(word) + (1 if cur_idx else 0)
+            if cur_idx and cur_len + add > max_chars_per_line:
+                line_indices.append(cur_idx)
+                cur_idx = [wi]
+                cur_len = len(word)
+            else:
+                cur_idx.append(wi)
+                cur_len += add
+        if cur_idx:
+            line_indices.append(cur_idx)
+        if len(line_indices) > 2:
+            mid = max(1, len(raw_words) // 2)
+            line_indices = [list(range(0, mid)), list(range(mid, len(raw_words)))]
+
+        for active_wi, wt in enumerate(chunk):
+            start = wt.start
+            if active_wi + 1 < len(chunk):
+                end = max(start + 0.08, chunk[active_wi + 1].start)
+            else:
+                end = max(start + 0.25, wt.end)
+            rendered_lines: list[str] = []
+            for line_group in line_indices:
+                parts: list[str] = []
+                for wi in line_group:
+                    w_txt = raw_words[wi]
+                    if wi == active_wi:
+                        parts.append(f"{ASS_YELLOW}{w_txt}{ASS_WHITE}")
+                    elif wi < active_wi:
+                        parts.append(f"{ASS_WHITE}{w_txt}")
+                    else:
+                        parts.append(f"{ASS_MUTED}{w_txt}{ASS_WHITE}")
+                rendered_lines.append(" ".join(parts))
+            cues.append((start, end, "\\N".join(rendered_lines)))
+    return cues
+
+
 def build_ass_subtitles(
     cues: list[tuple[float, float, str]],
     ass_path: Path,
     width: int = 1080,
     height: int = 1920,
+    visual_style: str = "retro16",
+    already_styled: bool = False,
 ) -> Path:
-    """Write crisp white bold ASS subtitles with selective yellow keyword highlights."""
+    """Write crisp ASS subtitles: upper-third in 9:16 full-frame (retro16), safe lane in atlas/16:9."""
     is_landscape = width > height
-    fontsize = 50 if is_landscape else 46
-    margin_lr = 140 if is_landscape else 100
-    margin_v = 85 if is_landscape else 420
+    if is_landscape:
+        fontsize, margin_lr, margin_v, alignment = 50, 140, 85, 2
+    elif visual_style == "atlas":
+        fontsize, margin_lr, margin_v, alignment = 48, 95, 415, 2
+    else:
+        # Upper-third vertical placement (like @emptymind63 & @ungirocurioso): 100% clear of TikTok UI
+        fontsize, margin_lr, margin_v, alignment = 56, 85, 235, 8
+
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -210,14 +272,14 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: ModernDoc,DejaVu Sans,{fontsize},&H00FFFFFF,&H0047D4FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,2,{margin_lr},{margin_lr},{margin_v},1
+Style: ModernDoc,DejaVu Sans,{fontsize},&H00FFFFFF,&H0047D4FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,{alignment},{margin_lr},{margin_lr},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = [header]
     for start, end, text in cues:
-        styled = highlight_ass_cue(text)
+        styled = text if already_styled else highlight_ass_cue(text)
         lines.append(
             f"Dialogue: 0,{format_ass_time(start)},{format_ass_time(end)},ModernDoc,,0,0,0,,{styled}"
         )

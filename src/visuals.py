@@ -122,7 +122,13 @@ def _extract_keywords(text: str) -> set[str]:
 def is_candidate_relevant(title: str, query: str, topic: str = "") -> bool:
     """Verify candidate metadata shares specific (non-generic) or multiple keywords."""
     title_low = title.lower()
-    if any(skip in title_low for skip in ("icon", "logo", "flag of", "map of", "diagram", "svg")):
+    skip_phrases = (
+        "icon", "logo", "flag of", "map of", "diagram", "svg",
+        "poster", "advertisement", "circus", "curiosities", "playbill",
+        "broadside", "flyer", "book cover", "sheet music", "postage stamp",
+        "comic strip", "trading card", "postcard back",
+    )
+    if any(skip in title_low for skip in skip_phrases):
         return False
     target_tokens = _extract_keywords(query) | _extract_keywords(topic)
     if not target_tokens:
@@ -155,6 +161,7 @@ def _rank_candidates_with_llm(
         "Reglas ESTRICTAS:\n"
         "- Elige el índice (0..N-1) SOLO si ilustra exactamente esa escena, lugar, cultura y época.\n"
         "- RECHAZA (-1) si es una celebridad moderna, YouTuber (ej. MrBeast), selfie, retrato moderno sin relación, "
+        "un cartel/póster comercial con texto en inglés (ej. circo o museo extranjero), "
         "o un lugar/cultura distinta (ej. Egipto o Perú para temas Mayas/México).\n"
         "- Si tienes la menor duda de relevancia, devuelve -1.\n"
         'Devuelve ÚNICAMENTE JSON válido: {"best_index": <numero o -1>}'
@@ -1090,7 +1097,6 @@ def generate_scene_visual(
         ("cloudflare", "Cloudflare FLUX", lambda: _fetch_cloudflare_ai(prompt_en, config)),
         ("huggingface", "Hugging Face", lambda: _fetch_huggingface_flux(prompt_en, config)),
         ("ai_horde", "AI Horde", lambda: _fetch_ai_horde(prompt_en, config)),
-        ("pollinations", "Pollinations", lambda: _fetch_pollinations(prompt_en, config)),
     ]
 
     if config.visual_style in {"real", "atlas"} or config.visual_mode == "real":

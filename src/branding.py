@@ -51,53 +51,131 @@ def generate_watermark_png(text: str, out_path: Path) -> Path:
     return out_path
 
 
+def overlay_impact_badge(
+    image_path: Path, badge_text: str, out_path: Path, config: Config
+) -> Path:
+    """Stamp a punchy @emptymind63-style red/amber data callout badge in the safe middle-lower area."""
+    clean = " ".join(str(badge_text).upper().split()).strip()[:30]
+    if not clean:
+        return image_path
+    with Image.open(image_path) as src:
+        base = src.convert("RGBA")
+    w, h = base.size
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+
+    font = _load_font(40 if not config.is_long else 38)
+    bbox = draw.textbbox((0, 0), clean, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    pad_x, pad_y = 28, 16
+    box_w, box_h = tw + pad_x * 2, th + pad_y * 2
+    bx = (w - box_w) // 2
+    by = int(h * (0.64 if not config.is_long else 0.78))
+
+    # Drop shadow + dark crimson callout pill with bold red/amber border
+    draw.rounded_rectangle(
+        [bx + 5, by + 6, bx + box_w + 5, by + box_h + 6],
+        radius=14,
+        fill=(0, 0, 0, 165),
+    )
+    draw.rounded_rectangle(
+        [bx, by, bx + box_w, by + box_h],
+        radius=14,
+        fill=(150, 22, 32, 232),
+        outline=(255, 212, 71, 240),
+        width=3,
+    )
+    draw.text(
+        (bx + pad_x, by + pad_y - bbox[1]),
+        clean,
+        font=font,
+        fill=(255, 255, 255, 255),
+        stroke_width=2,
+        stroke_fill=(0, 0, 0, 200),
+    )
+    final = Image.alpha_composite(base, layer).convert("RGB")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    final.save(out_path, quality=95)
+    return out_path
+
+
+def generate_cover_flash_clip(
+    thumb_path: Path, out_clip: Path, config: Config, duration: float = 0.25
+) -> tuple[Path, float]:
+    """Render a snappy 0.25s viral cover clip at Frame 0 so TikTok grid shows the bold headline."""
+    w, h, fps = config.width, config.height, config.fps
+    exact_frames = max(4, int(round(duration * fps)))
+    exact_dur = exact_frames / fps
+    cmd = [
+        "ffmpeg", "-y",
+        "-loop", "1", "-framerate", str(fps), "-t", f"{exact_dur:.6f}", "-i", str(thumb_path),
+        "-f", "lavfi", "-t", f"{exact_dur:.6f}", "-i", "anullsrc=r=44100:cl=stereo",
+        "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1,format=yuv420p",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "17",
+        "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2",
+        "-t", f"{exact_dur:.6f}",
+        str(out_clip),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg falló generando portada Frame 0: {res.stderr[-400:]}")
+    return out_clip, exact_dur
+
+
 def generate_thumbnail(
     bg_image_path: Path, title: str, out_path: Path, config: Config
 ) -> Path:
-    """Create a high-contrast thumbnail (1280x720 for 16:9, 1080x1920 for 9:16)."""
+    """Create a viral high-contrast cover (bold 2-tone top headline on 9:16, classic bold on 16:9)."""
     tw, th = (1280, 720) if config.is_long else (1080, 1920)
     with Image.open(bg_image_path) as src:
         base = ImageOps.fit(src.convert("RGB"), (tw, th), method=Image.Resampling.LANCZOS)
 
     overlay = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
     draw_ov = ImageDraw.Draw(overlay)
-    # Dark bottom gradient band for crisp title readability
-    band_top = int(th * 0.54)
-    for y in range(band_top, th):
-        alpha = int(215 * ((y - band_top) / max(1, th - band_top)))
-        draw_ov.line([(0, y), (tw, y)], fill=(8, 10, 20, alpha))
+    if config.is_long:
+        band_top = int(th * 0.50)
+        for y in range(band_top, th):
+            alpha = int(220 * ((y - band_top) / max(1, th - band_top)))
+            draw_ov.line([(0, y), (tw, y)], fill=(8, 10, 20, alpha))
+    else:
+        # Dark top vignette so the giant viral cover headline pops like @ungirocurioso
+        band_h = int(th * 0.44)
+        for y in range(band_h):
+            alpha = int(220 * (1.0 - y / max(1, band_h)))
+            draw_ov.line([(0, y), (tw, y)], fill=(6, 10, 18, alpha))
 
     img = Image.alpha_composite(base.convert("RGBA"), overlay)
     draw = ImageDraw.Draw(img)
 
-    # Top-left brand tag
-    badge_font = _load_font(30 if config.is_long else 34)
-    draw.rounded_rectangle([36, 36, 290, 92], radius=10, fill=(15, 20, 40, 220), outline=(95, 225, 255, 255), width=3)
-    draw.text((54, 46), config.watermark_text, font=badge_font, fill=(255, 225, 75, 255))
+    # Viral 2-tone giant headline (line 1 crisp white, lines 2-3 bright golden yellow)
+    title_font = _load_font(68 if config.is_long else 86)
+    wrap_width = 22 if config.is_long else 14
+    wrapped_lines = textwrap.wrap(title.upper(), width=wrap_width)[:3]
+    line_step = int((68 if config.is_long else 86) * 1.18)
 
-    # Main title
-    title_font = _load_font(64 if config.is_long else 68)
-    wrap_width = 24 if config.is_long else 17
-    wrapped = "\n".join(textwrap.wrap(title.upper(), width=wrap_width)[:3])
-    bbox = draw.multiline_textbbox((0, 0), wrapped, font=title_font, align="center", spacing=14)
-    text_w = bbox[2] - bbox[0]
-    text_h = bbox[3] - bbox[1]
-    tx = (tw - text_w) // 2
-    ty = th - text_h - (85 if config.is_long else 240)
+    if config.is_long:
+        total_h = len(wrapped_lines) * line_step
+        start_y = th - total_h - 75
+    else:
+        start_y = 210
 
-    draw.multiline_text(
-        (tx, ty),
-        wrapped,
-        font=title_font,
-        fill=(255, 235, 60, 255),
-        align="center",
-        spacing=14,
-        stroke_width=6,
-        stroke_fill=(0, 0, 0, 255),
-    )
+    for idx, line in enumerate(wrapped_lines):
+        bbox = draw.textbbox((0, 0), line, font=title_font, stroke_width=8)
+        lw = bbox[2] - bbox[0]
+        tx = (tw - lw) // 2
+        ty = start_y + idx * line_step
+        fill_col = (255, 255, 255, 255) if (idx == 0 and len(wrapped_lines) >= 2) else (255, 218, 60, 255)
+        draw.text(
+            (tx, ty),
+            line,
+            font=title_font,
+            fill=fill_col,
+            stroke_width=8,
+            stroke_fill=(0, 0, 0, 255),
+        )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    img.convert("RGB").save(out_path, quality=92)
+    img.convert("RGB").save(out_path, quality=94)
     return out_path
 
 
@@ -157,8 +235,8 @@ def generate_outro_clip(out_clip: Path, config: Config, duration: float = 5.0) -
             fill=(255, 225, 65),
         )
 
-        # Thanks line
-        thanks = "¡GRACIAS POR VER ESTA INVESTIGACIÓN!"
+        # Thanks line & platform-safe CTA pill (no "Suscríbete" on TikTok/Shorts)
+        thanks = "¡GRACIAS POR VER!" if not config.is_long else "¡GRACIAS POR VER ESTA INVESTIGACIÓN!"
         t_box = draw.textbbox((0, 0), thanks, font=sub_font)
         draw.text(
             ((w - (t_box[2] - t_box[0])) // 2, cy1 + int(card_h * 0.43)),
@@ -170,7 +248,7 @@ def generate_outro_clip(out_clip: Path, config: Config, duration: float = 5.0) -
         # Pulsing CTA pill
         cta = "👍 LIKE   💬 COMENTA   🔁 COMPARTE   🔔 SUSCRÍBETE"
         if not config.is_long:
-            cta = "👍 LIKE  •  💬 COMENTA\n🔁 COMPARTE  •  🔔 SUSCRÍBETE"
+            cta = "💬 COMENTA  •  🔖 GUARDA\n🔁 COMPARTE  •  ➕ SÍGUEME"
         c_box = draw.multiline_textbbox((0, 0), cta, font=cta_font, align="center", spacing=12)
         cw = c_box[2] - c_box[0]
         btn_col = (225, int(60 + 60 * pulse), 70)

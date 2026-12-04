@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 from pathlib import Path
 from typing import Callable
@@ -11,7 +12,7 @@ from .config import Config, load_config
 from .publishers.facebook import publish_facebook
 from .publishers.tiktok import publish_tiktok
 from .publishers.youtube import publish_youtube
-from .telegram_client import send_message
+from .telegram_client import format_tiktok_copy_block, send_message
 
 PLATFORM_PUBLISHERS: dict[str, Callable[[Path, dict, Config], str]] = {
     "youtube": publish_youtube,
@@ -45,19 +46,21 @@ def run_publish(platforms_arg: str, config: Config) -> dict[str, str]:
         raise ValueError(f"Plataformas inválidas: '{platforms_arg}'")
 
     results: dict[str, str] = {}
-    lines = [f"🚀 <b>Resultado de publicación</b>\n<b>Título:</b> {metadata.get('titulo', '')}\n"]
+    lines = [f"🚀 <b>Resultado de publicación</b>\n<b>Título:</b> {html.escape(str(metadata.get('titulo', '')))}\n"]
 
     for platform in platforms:
         fn = PLATFORM_PUBLISHERS[platform]
         try:
             outcome = fn(video_path, metadata, config)
             results[platform] = f"OK: {outcome}"
-            lines.append(f"✅ <b>{platform.capitalize()}:</b> {outcome}")
+            lines.append(f"✅ <b>{platform.capitalize()}:</b> {html.escape(outcome)}")
         except Exception as exc:
             results[platform] = f"ERROR: {exc}"
-            lines.append(f"❌ <b>{platform.capitalize()}:</b> <code>{exc}</code>")
+            lines.append(f"❌ <b>{platform.capitalize()}:</b> <code>{html.escape(str(exc))}</code>")
 
     send_message("\n".join(lines), config)
+    if results.get("tiktok", "").startswith("OK:") and config.tiktok_mode.lower() != "direct":
+        send_message(format_tiktok_copy_block(metadata), config)
     return results
 
 

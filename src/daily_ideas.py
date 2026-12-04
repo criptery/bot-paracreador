@@ -31,30 +31,34 @@ def build_topic_step1_keyboard() -> dict[str, Any]:
 
 def _build_ideas_prompt(count: int, focus: str = "") -> str:
     today = datetime.date.today().isoformat()
-    focus_line = f"Enfoque especial pedido hoy: {focus}.\n" if focus else ""
+    focus_line = f"Enfoque adicional pedido hoy: {focus}.\n" if focus else ""
     return (
-        f"Eres el director editorial del canal documental 'document_ai' (hoy es {today}).\n"
+        f"Eres el director editorial del canal '@document_ai7' (hoy es {today}).\n"
         f"{focus_line}"
-        f"Genera exactamente {count} propuestas de temas REALES, documentados históricamente o "
-        "folclóricamente verificables (misterios científicos, fenómenos naturales inexplicados, "
-        "arqueología enigmática, folclore ancestral o casos paranormales históricos bien documentados).\n\n"
+        f"Genera exactamente {count} propuestas de temas REALES, documentados o de folclore clásico, "
+        "ENFOCADOS EXCLUSIVAMENTE en nuestro nicho ganador de mayor alcance en Latinoamérica:\n"
+        "  • Leyendas oscuras y folclore inquietante de México y Latinoamérica (ej. Charro Negro, Nahuales, Cadejo, Silbón, Chupacabras, Luz Mala, Caleuche).\n"
+        "  • Casos OVNI, luces inexplicables y anomalías aéreas o subterráneas documentadas en México, Argentina, Chile, Perú, Colombia o casos clásicos mundiales de alto impacto (ej. Córdoba 1995, Zona del Silencio, Cerro Uritorco, Operación Prato, Colares, Ovni de Coyame).\n"
+        "  • Críptidos regionales, pueblos fantasma y misterios paranormales históricos verificables.\n\n"
+        "PROHIBIDO (fuera de nicho):\n"
+        "- Nada de cultura pop, celebridades modernas (Elon Musk, etc.), costumbres ligeras (siesta, comida), ni sondas espaciales técnicas aburridas.\n\n"
         "REGLAS ESTRICTAS ANTI-ALUCINACIÓN:\n"
-        "1. CADA tema DEBE existir en registros reales (archivos, crónicas, Wikipedia, ciencia o folclore).\n"
+        "1. CADA tema DEBE existir en registros reales (archivos, prensa, folclore reconocido o Wikipedia).\n"
         "2. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
-        "3. Formato OBLIGATORIO del campo 'tema' (digerible para el bot sin confusiones):\n"
+        "3. Formato OBLIGATORIO del campo 'tema':\n"
         "   'Nombre del Caso (Lugar exacto, época/año — Breve hecho verificable en máximo 12 palabras)'\n"
-        "   Ejemplo: 'Las Luces de Hessdalen (Valle de Hessdalen, Noruega, desde 1981 — Esferas luminosas registradas por estaciones científicas)'\n"
-        "4. Evita violencia gráfica, suicidios o temas que disparen censura en redes.\n"
-        "5. Varía culturas y épocas (Europa, América Latina, Asia, ciencia, folclore). Alterna sugerencias entre tono 'tecnico' y 'mistico', y entre formato 'short' y 'long'.\n\n"
+        "   Ejemplo: 'La Zona del Silencio (Mapimí, Durango, México, desde 1970 — Anomalías de radio y caída del cohete Athena)'\n"
+        "4. Evita violencia gráfica o suicidios.\n"
+        "5. Sugiere ÚNICAMENTE estilo 'atlas' o 'retro16', y prioriza formato 'short' (65-80s viral para TikTok/Shorts; recuerda subir máx 1-2 videos/día).\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
         "    {\n"
         '      "tema": "Nombre (Lugar, época — Hecho verificable)",\n'
         '      "tono_sugerido": "tecnico o mistico",\n'
-        '      "formato_sugerido": "short o long",\n'
-        '      "estilo_sugerido": "atlas, retro16, pokemon o real",\n'
-        '      "gancho": "Por qué engancha en 1 frase corta"\n'
+        '      "formato_sugerido": "short",\n'
+        '      "estilo_sugerido": "atlas o retro16",\n'
+        '      "gancho": "Pregunta o contraste brutal de 1 frase para los primeros 3 segundos"\n'
         "    }\n"
         "  ]\n"
         "}"
@@ -78,12 +82,15 @@ def generate_daily_ideas(
         tema = str(item.get("tema", "")).strip()
         if not tema:
             continue
+        estilo = str(item.get("estilo_sugerido", "atlas")).strip().lower()
+        if estilo not in {"atlas", "retro16"}:
+            estilo = "atlas"
         cleaned.append(
             {
                 "tema": tema,
                 "tono_sugerido": str(item.get("tono_sugerido", "tecnico")).strip().lower(),
                 "formato_sugerido": str(item.get("formato_sugerido", "short")).strip().lower(),
-                "estilo_sugerido": str(item.get("estilo_sugerido", "retro16")).strip().lower(),
+                "estilo_sugerido": estilo,
                 "gancho": str(item.get("gancho", "")).strip(),
             }
         )
@@ -107,12 +114,12 @@ def format_idea_card(idx: int, idea: dict[str, str]) -> str:
     )
 
 
-def send_daily_ideas(config: Config, count: int = 4, focus: str = "") -> list[dict[str, str]]:
+def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[dict[str, str]]:
     """Generate daily ideas and push interactive cards to Telegram."""
     ideas = generate_daily_ideas(config, count=count, focus=focus)
     send_message(
-        f"🗞️ <b>Ideas verificadas de hoy para document_ai ({len(ideas)} opciones)</b>\n"
-        "Toca un botón debajo de cualquier idea para generar el video al instante:",
+        f"🗞️ <b>Ideas diarias de nicho ganador ({len(ideas)} opciones · Atlas / Retro16)</b>\n"
+        "Elige <b>1 o 2 máximo hoy</b> (espaciados 8h para cuidar el alcance en TikTok):",
         config,
     )
     keyboard = build_topic_step1_keyboard()
@@ -124,7 +131,7 @@ def send_daily_ideas(config: Config, count: int = 4, focus: str = "") -> list[di
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Genera y envía ideas diarias verificadas a Telegram.")
-    parser.add_argument("--count", type=int, default=4, help="Cantidad de ideas (1-6)")
+    parser.add_argument("--count", type=int, default=3, help="Cantidad de ideas (1-6)")
     parser.add_argument("--focus", default="", help="Enfoque opcional (ej. folclore mexicano, ovnis)")
     args = parser.parse_args()
 

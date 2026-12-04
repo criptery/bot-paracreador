@@ -14,7 +14,12 @@ from .atlas_gfx import (
     compose_atlas_comparison_card,
     compose_atlas_scene_frame,
 )
-from .branding import generate_outro_clip, generate_thumbnail
+from .branding import (
+    generate_cover_flash_clip,
+    generate_outro_clip,
+    generate_thumbnail,
+    overlay_impact_badge,
+)
 from .config import Config, load_config
 from .editor_ffmpeg import (
     assemble_final_video,
@@ -26,7 +31,7 @@ from .telegram_client import send_approval_video, send_message
 from .tts_subs import (
     WordTiming,
     build_ass_subtitles,
-    group_words_into_cues,
+    group_words_progressive,
     synthesize_scene_audio,
 )
 from .visuals import VisualRunState, generate_scene_visual
@@ -142,7 +147,15 @@ async def run_generation(
                     config,
                 )
             else:
-                visual_1 = raw_v1
+                if config.visual_style == "retro16" and scene.get("dato_clave"):
+                    visual_1 = overlay_impact_badge(
+                        raw_v1,
+                        str(scene["dato_clave"]),
+                        config.temp_dir / f"badged_{idx:02d}_a.jpg",
+                        config,
+                    )
+                else:
+                    visual_1 = raw_v1
             scene_visuals = [visual_1]
 
             if not config.is_long and scene.get("prompt_imagen_2"):
@@ -198,26 +211,44 @@ async def run_generation(
         cumulative_offset += clip_dur
         scene_clips.append(clip_path)
 
-    print("\n✨ Generando animación final (Outro + CTA)...")
-    outro_clip, outro_dur = generate_outro_clip(config.temp_dir / "outro.mkv", config, duration=5.0)
+    outro_target_dur = 2.0 if not config.is_long else 5.0
+    print(f"\n✨ Generando animación final ({outro_target_dur:.0f}s)...")
+    outro_clip, outro_dur = generate_outro_clip(
+        config.temp_dir / "outro.mkv", config, duration=outro_target_dur
+    )
     scene_clips.append(outro_clip)
     cumulative_offset += outro_dur
 
+    thumb_path = config.output_dir / "thumbnail.jpg"
     if thumb_source_image is not None:
-        print("🖼️ Generando miniatura de portada...")
-        generate_thumbnail(
-            thumb_source_image,
-            script_data["titulo"],
-            config.output_dir / "thumbnail.jpg",
-            config,
-        )
+        print("🖼️ Generando portada viral de alto impacto...")
+        cover_title = str(script_data.get("pregunta_gancho") or script_data["titulo"])
+        generate_thumbnail(thumb_source_image, cover_title, thumb_path, config)
+        if not config.is_long and thumb_path.exists():
+            # Prepend 0.25s viral cover frame so TikTok grid displays the bold headline automatically
+            cover_clip, cover_dur = generate_cover_flash_clip(
+                thumb_path, config.temp_dir / "cover_00.mkv", config, duration=0.25
+            )
+            scene_clips.insert(0, cover_clip)
+            all_word_timings = [
+                WordTiming(wt.text, wt.start + cover_dur, wt.end + cover_dur)
+                for wt in all_word_timings
+            ]
+            cumulative_offset += cover_dur
 
-    max_chars = 36 if config.is_long else 18
-    cues = group_words_into_cues(
-        all_word_timings, words_per_cue=4, max_chars_per_line=max_chars
+    max_chars = 34 if config.is_long else 16
+    cues = group_words_progressive(
+        all_word_timings,
+        words_per_cue=4 if config.is_long else 3,
+        max_chars_per_line=max_chars,
     )
     ass_path = build_ass_subtitles(
-        cues, config.temp_dir / "subtitles.ass", config.width, config.height
+        cues,
+        config.temp_dir / "subtitles.ass",
+        config.width,
+        config.height,
+        visual_style=config.visual_style,
+        already_styled=True,
     )
 
     out_video = config.output_dir / "video.mp4"

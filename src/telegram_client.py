@@ -10,6 +10,7 @@ from typing import Any
 import requests
 
 from .config import Config
+from .publishers import get_platform_meta
 
 
 def _bot_url(token: str, method: str) -> str:
@@ -78,6 +79,30 @@ def _send_thumbnail_if_present(thumb_path: Path, title: str, config: Config) -> 
         print(f"⚠️ Error enviando miniatura a Telegram: {exc}")
 
 
+def format_tiktok_copy_block(metadata: dict[str, Any]) -> str:
+    """Build a complete, untruncated 1-tap copyable Telegram message for TikTok."""
+    tt_title, tt_desc, tt_tags = get_platform_meta(metadata, "tiktok")
+    debate_q = str(metadata.get("pregunta_debate") or "").strip()
+
+    parts: list[str] = []
+    if tt_title:
+        parts.append(tt_title.strip())
+    if tt_desc and tt_desc.strip().lower() != tt_title.strip().lower():
+        parts.append(tt_desc.strip())
+    joined_so_far = "\n".join(parts)
+    if debate_q and "?" not in joined_so_far and "¿" not in joined_so_far:
+        parts.append(debate_q)
+    if tt_tags:
+        parts.append(" ".join(tt_tags))
+
+    raw_caption = "\n\n".join(p for p in parts if p)[:2200]
+    escaped = html.escape(raw_caption, quote=False)
+    return (
+        "🎵 <b>Copy completo para TikTok</b> (toca el recuadro para copiar todo):\n"
+        f"<pre>{escaped}</pre>"
+    )
+
+
 def format_visual_sources_summary(metadata: dict[str, Any]) -> str:
     """Format a compact Telegram HTML summary of visual providers and quota alerts."""
     sources = metadata.get("visual_sources") or {}
@@ -121,25 +146,37 @@ def send_approval_video(
         fmt_tag = "⚠️ Vertical >3m"
 
     plats = metadata.get("plataformas") or {}
-    yt_title = html.escape(str((plats.get("youtube") or {}).get("titulo", metadata.get("titulo", ""))))
-    tt_title = html.escape(str((plats.get("tiktok") or {}).get("titulo", "")))
+    yt_raw = str((plats.get("youtube") or {}).get("titulo", metadata.get("titulo", "")))[:120]
+    tt_raw = str((plats.get("tiktok") or {}).get("titulo", ""))[:135]
+    yt_title = html.escape(yt_raw)
+    tt_title = html.escape(tt_raw)
     voice_label = html.escape(
-        str(metadata.get("voice_profile_label") or config.voice_profile_label or config.tts_voice)
+        str(metadata.get("voice_profile_label") or config.voice_profile_label or config.tts_voice)[:60]
     )
     sources_block = format_visual_sources_summary(metadata)
-    caption = (
-        f"🎬 <b>Video listo para revisión</b>\n"
-        f"<b>Formato:</b> {fmt_tag}\n"
-        f"<b>Tono:</b> {tone_tag} · <b>Estilo:</b> {style}\n"
-        f"<b>Voz:</b> 🎙️ {voice_label}\n"
-        f"<b>Duración total:</b> {mins}m {secs:02d}s\n"
-        f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
-        + (f"{sources_block}\n" if sources_block else "")
-        + f"\n<b>YT:</b> {yt_title}\n"
-        + (f"<b>TT:</b> {tt_title}" if tt_title else "")
-    )[:1020]
+    lines = [
+        "🎬 <b>Video listo para revisión</b>",
+        f"<b>Formato:</b> {fmt_tag}",
+        f"<b>Tono:</b> {tone_tag} · <b>Estilo:</b> {style}",
+        f"<b>Voz:</b> 🎙️ {voice_label}",
+        f"<b>Duración total:</b> {mins}m {secs:02d}s",
+        f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>",
+    ]
+    if sources_block:
+        lines.append(sources_block)
+    lines.append("")
+    lines.append(f"<b>YT:</b> {yt_title}")
+    if tt_title:
+        lines.append(f"<b>TT:</b> {tt_title}")
+
+    # Guarantee Telegram's 1024-char video caption limit without slicing mid-HTML tag
+    caption = "\n".join(lines)
+    while len(caption) > 1000 and len(lines) > 6:
+        lines.pop()
+        caption = "\n".join(lines)
 
     keyboard = build_approval_keyboard(config.github_run_id)
+    result: dict[str, Any] | None = None
     try:
         with open(video_path, "rb") as video_file:
             resp = requests.post(
@@ -157,7 +194,7 @@ def send_approval_video(
         if not resp.ok:
             print(f"⚠️ Telegram sendVideo error ({resp.status_code}): {resp.text}")
         resp.raise_for_status()
-        return resp.json()
+        result = resp.json()
     except Exception as exc:
         print(f"⚠️ Falló sendVideo ({exc}); enviando botones de aprobación por mensaje de texto.")
         fallback_text = (
@@ -165,4 +202,11 @@ def send_approval_video(
             "⚠️ <i>No se pudo adjuntar el video preview por tamaño/tiempo de red, "
             "pero el video completo está guardado en GitHub listo para publicar:</i>"
         )
-        return send_message(fallback_text, config, reply_markup=keyboard)
+        result = send_message(fallback_text, config, reply_markup=keyboard)
+
+    # Always send full untruncated TikTok copy in a dedicated message (4096-char limit, never cut off)
+    try:
+        send_message(format_tiktok_copy_block(metadata), config)
+    except Exception as exc:
+        print(f"⚠️ No se pudo enviar copy completo de TikTok: {exc}")
+    return result
