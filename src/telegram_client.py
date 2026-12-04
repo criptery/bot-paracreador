@@ -81,12 +81,18 @@ def send_approval_video(
     est_usd = float(metadata.get("estimated_google_usd") or 0.0)
     usd_line = f"<b>Crédito Google API est.:</b> ~${est_usd:.2f} USD\n" if est_usd > 0 else ""
     research_line = "<b>Investigación:</b> 🔎 Google Search en vivo\n" if metadata.get("grounded_with_search") else ""
+    engine_line = (
+        "<b>Motor:</b> ⚛️ Remotion (Atlas Animado)\n"
+        if str(metadata.get("render_engine") or "").lower() == "remotion"
+        else ""
+    )
     caption = (
         f"🎬 <b>document_ai V2 — Video listo</b>\n"
         f"<b>Formato:</b> {html.escape(str(metadata.get('video_format', config.video_format)))} · "
         f"<b>Estilo:</b> {html.escape(str(metadata.get('visual_style', config.visual_style)))}\n"
         f"<b>Voz:</b> {voice_lbl}\n"
         f"<b>Duración:</b> {mins}m {secs:02d}s · <b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
+        + engine_line
         + research_line
         + (f"<b>Fuentes:</b> {src_line}\n" if src_line else "")
         + usd_line

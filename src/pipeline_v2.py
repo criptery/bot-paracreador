@@ -27,6 +27,7 @@ from .editor_ffmpeg import (
     extract_frame_for_thumbnail,
     render_scene_clip,
 )
+from .remotion_bridge import render_atlas_with_remotion, should_use_remotion_for_atlas
 from .script_gen import create_script_v2
 from .studio_pack import export_studio_pack
 from .telegram_client import send_approval_video, send_message
@@ -103,6 +104,7 @@ async def run_build(
         state_dir=config.state_dir,
         assets_music_dir=config.assets_music_dir,
         production_mode=config.production_mode,
+        render_engine=config.render_engine,
         video_format=str(script_data.get("video_format") or config.video_format),
         visual_style=str(script_data.get("visual_style") or config.visual_style),
         narrative_tone=str(script_data.get("narrative_tone") or config.narrative_tone),
@@ -146,10 +148,12 @@ async def run_build(
 
     explicit_biome = str(script_data.get("tipo_bioma") or "").strip()
     active_biome = detect_biome(topic, str(script_data.get("entorno_visual") or ""), explicit_biome)
-    print(f"🎙️ Voz activa: {work_cfg.voice_profile_label} · 🌍 Bioma bloqueado: {active_biome}")
+    use_remotion_atlas = should_use_remotion_for_atlas(work_cfg)
+    engine_tag = "⚛️ Remotion (Atlas Animado)" if use_remotion_atlas else "🎞️ FFmpeg"
+    print(f"🎙️ Voz activa: {work_cfg.voice_profile_label} · Motor: {engine_tag}")
 
     atlas_map_bg: Path | None = None
-    if work_cfg.visual_style == "atlas":
+    if work_cfg.visual_style == "atlas" and not use_remotion_atlas:
         loc_q = str(script_data.get("ubicacion_lugar") or topic)
         loc_lbl = str(script_data.get("ubicacion_etiqueta") or loc_q)
         print(f"🗺️ Construyendo mapa Atlas para: {loc_q}...")
@@ -158,6 +162,7 @@ async def run_build(
     state = VisualRunState()
     scene_clips: list[Path] = []
     all_words: list[WordTiming] = []
+    remotion_scene_assets: list[dict[str, Any]] = []
     thumb_source: Path | None = None
     offset = 0.0
     used_map_locations: set[str] = set()
@@ -187,22 +192,35 @@ async def run_build(
 
         is_atlas_summary = (
             work_cfg.visual_style == "atlas"
-            and atlas_map_bg is not None
+            and (atlas_map_bg is not None or use_remotion_atlas)
             and idx == max(1, total_scenes - 2)
             and isinstance(script_data.get("comparativa"), dict)
             and bool(script_data["comparativa"])
         )
+        headline = (
+            str(script_data.get("ubicacion_etiqueta") or "")
+            if idx == 0
+            else str(scene.get("capitulo") or script_data.get("ubicacion_etiqueta") or "")
+        )
+        subtitle = (
+            str(script_data.get("pregunta_gancho") or script_data.get("titulo") or "")
+            if idx == 0
+            else str(script_data.get("epoca_o_dato") or script_data.get("ubicacion_etiqueta") or "")
+        )
 
+        raw_media_first: Path | None = None
+        visuals: list[Path] = []
         if is_atlas_summary:
-            comp_frame = compose_atlas_comparison_card(
-                atlas_map_bg,
-                str(script_data.get("ubicacion_etiqueta") or "BALANCE DEL CASO"),
-                script_data["comparativa"],
-                temp_dir / f"atlas_{idx:02d}_summary.jpg",
-                work_cfg,
-            )
             state.record("Atlas Comparativa")
-            visuals = [comp_frame]
+            if not use_remotion_atlas and atlas_map_bg is not None:
+                comp_frame = compose_atlas_comparison_card(
+                    atlas_map_bg,
+                    str(script_data.get("ubicacion_etiqueta") or "BALANCE DEL CASO"),
+                    script_data["comparativa"],
+                    temp_dir / f"atlas_{idx:02d}_summary.jpg",
+                    work_cfg,
+                )
+                visuals = [comp_frame]
         else:
             ctx_map_path: Path | None = None
             if (
@@ -230,6 +248,7 @@ async def run_build(
 
             if ctx_map_path is not None:
                 visuals = [ctx_map_path]
+                raw_media_first = ctx_map_path
             else:
                 raw_visuals = resolve_scene_visuals(
                     scene,
@@ -242,17 +261,13 @@ async def run_build(
                     explicit_biome=active_biome,
                     archive_entities=list(script_data.get("entidades_archivo") or []),
                 )
-                if work_cfg.visual_style == "atlas" and atlas_map_bg is not None and raw_visuals[0].suffix.lower() not in {".mp4", ".mov", ".webm"}:
-                    headline = (
-                        str(script_data.get("ubicacion_etiqueta") or "")
-                        if idx == 0
-                        else str(scene.get("capitulo") or script_data.get("ubicacion_etiqueta") or "")
-                    )
-                    subtitle = (
-                        str(script_data.get("pregunta_gancho") or script_data.get("titulo") or "")
-                        if idx == 0
-                        else str(script_data.get("epoca_o_dato") or script_data.get("ubicacion_etiqueta") or "")
-                    )
+                raw_media_first = raw_visuals[0] if raw_visuals else None
+                if (
+                    work_cfg.visual_style == "atlas"
+                    and not use_remotion_atlas
+                    and atlas_map_bg is not None
+                    and raw_visuals[0].suffix.lower() not in {".mp4", ".mov", ".webm"}
+                ):
                     visuals = [
                         compose_atlas_scene_frame(
                             atlas_map_bg,
@@ -267,29 +282,101 @@ async def run_build(
                 else:
                     visuals = raw_visuals
 
-        if thumb_source is None:
-            first = visuals[0]
+        if thumb_source is None and raw_media_first is not None:
             thumb_source = (
-                extract_frame_for_thumbnail(first, temp_dir / "thumb_frame.jpg")
-                if first.suffix.lower() in {".mp4", ".mov", ".webm"}
-                else first
+                extract_frame_for_thumbnail(raw_media_first, temp_dir / "thumb_frame.jpg")
+                if raw_media_first.suffix.lower() in {".mp4", ".mov", ".webm"}
+                else raw_media_first
             )
 
-        _, clip_dur = render_scene_clip(visuals, audio_path, audio_dur, clip_path, idx, work_cfg)
-        for wt in timings:
-            all_words.append(WordTiming(wt.text, wt.start + offset, wt.end + offset))
-        offset += clip_dur
-        scene_clips.append(clip_path)
-
-    outro_target = 2.0 if not work_cfg.is_long else 5.0
-    outro_clip, outro_dur = generate_outro_clip(temp_dir / "outro.mkv", work_cfg, duration=outro_target)
-    scene_clips.append(outro_clip)
-    offset += outro_dur
+        if use_remotion_atlas:
+            remotion_scene_assets.append(
+                {
+                    "index": idx + 1,
+                    "headline": headline,
+                    "subtitle": subtitle,
+                    "audio_path": audio_path,
+                    "duration": audio_dur,
+                    "timings": timings,
+                    "media_path": raw_media_first,
+                    "is_full_bleed_hook": idx == 0,
+                    "is_comparison": is_atlas_summary,
+                }
+            )
+        else:
+            _, clip_dur = render_scene_clip(visuals, audio_path, audio_dur, clip_path, idx, work_cfg)
+            for wt in timings:
+                all_words.append(WordTiming(wt.text, wt.start + offset, wt.end + offset))
+            offset += clip_dur
+            scene_clips.append(clip_path)
 
     thumb_path = out_dir / "thumbnail.jpg"
     if thumb_source is not None:
         cover_title = str(script_data.get("pregunta_gancho") or script_data["titulo"])
         generate_thumbnail(thumb_source, cover_title, thumb_path, work_cfg)
+
+    actual_render_engine = "ffmpeg"
+    final_video: Path | None = None
+    preview_video: Path | None = None
+    final_dur = 0.0
+
+    if use_remotion_atlas:
+        try:
+            final_video, preview_video, final_dur = render_atlas_with_remotion(
+                script_data,
+                remotion_scene_assets,
+                thumb_path if thumb_path.exists() else None,
+                out_dir / "video.mp4",
+                work_cfg,
+            )
+            actual_render_engine = "remotion"
+        except Exception as exc:
+            print(f"⚠️ Remotion no pudo completar el render ({exc}); usando respaldo automático FFmpeg...")
+            loc_q = str(script_data.get("ubicacion_lugar") or topic)
+            loc_lbl = str(script_data.get("ubicacion_etiqueta") or loc_q)
+            atlas_map_bg = build_atlas_map_background(loc_q, loc_lbl, temp_dir / "atlas_map_bg.jpg", work_cfg)
+            for r_idx, item in enumerate(remotion_scene_assets):
+                clip_path = temp_dir / f"scene_{r_idx:02d}.mkv"
+                if item["is_comparison"]:
+                    v_list = [
+                        compose_atlas_comparison_card(
+                            atlas_map_bg,
+                            str(script_data.get("ubicacion_etiqueta") or "BALANCE DEL CASO"),
+                            script_data["comparativa"],
+                            temp_dir / f"atlas_{r_idx:02d}_summary.jpg",
+                            work_cfg,
+                        )
+                    ]
+                else:
+                    mp: Path = item["media_path"]
+                    if mp.suffix.lower() not in {".mp4", ".mov", ".webm"}:
+                        v_list = [
+                            compose_atlas_scene_frame(
+                                atlas_map_bg,
+                                mp,
+                                item["headline"],
+                                item["subtitle"],
+                                "",
+                                temp_dir / f"atlas_{r_idx:02d}.jpg",
+                                work_cfg,
+                            )
+                        ]
+                    else:
+                        v_list = [mp]
+                _, clip_dur = render_scene_clip(
+                    v_list, item["audio_path"], item["duration"], clip_path, r_idx, work_cfg
+                )
+                for wt in item["timings"]:
+                    all_words.append(WordTiming(wt.text, wt.start + offset, wt.end + offset))
+                offset += clip_dur
+                scene_clips.append(clip_path)
+
+    if final_video is None or preview_video is None:
+        outro_target = 2.0 if not work_cfg.is_long else 5.0
+        outro_clip, outro_dur = generate_outro_clip(temp_dir / "outro.mkv", work_cfg, duration=outro_target)
+        scene_clips.append(outro_clip)
+        offset += outro_dur
+
         if not work_cfg.is_long and thumb_path.exists():
             cover_clip, cover_dur = generate_cover_flash_clip(
                 thumb_path, temp_dir / "cover_00.mkv", work_cfg, duration=0.25
@@ -298,26 +385,26 @@ async def run_build(
             all_words = [WordTiming(w.text, w.start + cover_dur, w.end + cover_dur) for w in all_words]
             offset += cover_dur
 
-    max_chars = 32 if work_cfg.is_long else 22
-    cues = group_words_progressive(
-        all_words,
-        words_per_cue=7 if work_cfg.is_long else 6,
-        max_chars_per_line=max_chars,
-        min_cue_seconds=1.8 if work_cfg.is_long else 1.65,
-    )
-    ass_path = build_ass_subtitles(
-        cues,
-        temp_dir / "subtitles.ass",
-        work_cfg.width,
-        work_cfg.height,
-        visual_style=work_cfg.visual_style,
-        already_styled=True,
-    )
+        max_chars = 32 if work_cfg.is_long else 22
+        cues = group_words_progressive(
+            all_words,
+            words_per_cue=7 if work_cfg.is_long else 6,
+            max_chars_per_line=max_chars,
+            min_cue_seconds=1.8 if work_cfg.is_long else 1.65,
+        )
+        ass_path = build_ass_subtitles(
+            cues,
+            temp_dir / "subtitles.ass",
+            work_cfg.width,
+            work_cfg.height,
+            visual_style=work_cfg.visual_style,
+            already_styled=True,
+        )
+        final_video, preview_video, final_dur = assemble_final_video(
+            scene_clips, ass_path, out_dir / "video.mp4", work_cfg, total_duration=offset
+        )
 
-    final_video, preview_video, final_dur = assemble_final_video(
-        scene_clips, ass_path, out_dir / "video.mp4", work_cfg, total_duration=offset
-    )
-
+    script_data["render_engine"] = actual_render_engine
     script_data["duration_seconds"] = round(final_dur, 2)
     script_data["visual_sources"] = state.source_counts
     script_data["active_biome"] = active_biome

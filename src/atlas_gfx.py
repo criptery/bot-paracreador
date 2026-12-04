@@ -226,6 +226,34 @@ def _apply_vignette(img: Image.Image) -> Image.Image:
     return Image.alpha_composite(rgba, overlay).convert("RGB")
 
 
+def build_atlas_map_plate(
+    place_query: str,
+    out_path: Path,
+    config: Config,
+    allow_network: bool = True,
+) -> tuple[Path, tuple[float, float] | None, float, float]:
+    """Export a clean, pin-free Esri 3D relief map plate + pin anchor for Remotion live animation."""
+    w, h = config.width, config.height
+    pin_x_pct = 0.24 if config.is_long else 0.50
+    pin_y_pct = 0.55 if config.is_long else 0.23
+    pin_x = int(w * pin_x_pct)
+    pin_y = int(h * pin_y_pct)
+
+    coords = geocode_location(place_query) if allow_network else None
+    map_img: Image.Image | None = None
+    if coords is not None and allow_network:
+        lat, lon = coords
+        map_img = _fetch_viewport_map(
+            lat, lon, w, h, pin_x, pin_y, zoom=5 if config.is_long else 6
+        )
+    if map_img is None:
+        map_img = _render_vector_fallback_map(w, h)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    map_img.convert("RGB").save(out_path, quality=95)
+    return out_path, coords, pin_x_pct, pin_y_pct
+
+
 def build_atlas_map_background(
     place_query: str,
     location_label: str,
