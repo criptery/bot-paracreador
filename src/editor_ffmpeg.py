@@ -73,10 +73,10 @@ def _input_and_filter(
         )
         return in_args, chain, True
 
-    if config.visual_style == "atlas":
+    if config.visual_style == "atlas" or visual_path.name.startswith("map_ctx_"):
         in_args = ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.6f}", "-i", str(visual_path)]
         chain = f"[{input_idx}:v]scale={w}:{h}:flags=lanczos,setsar=1,format=yuv420p"
-        return in_args, chain
+        return in_args, chain, False
 
     scale_flag = (
         "lanczos"
