@@ -1,0 +1,109 @@
+name: Generate V2 Documentary Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Tema del documental V2"
+        required: true
+        type: string
+      chat_id:
+        description: "Telegram Chat ID destino (opcional)"
+        required: false
+        default: ""
+        type: string
+      video_format:
+        description: "Formato: short (9:16) o long (16:9)"
+        required: false
+        default: "short"
+        type: choice
+        options:
+          - short
+          - long
+      visual_style:
+        description: "Estilo visual: cinematic, atlas, retro16, real o pokemon"
+        required: false
+        default: "cinematic"
+        type: choice
+        options:
+          - cinematic
+          - atlas
+          - retro16
+          - real
+          - pokemon
+      narrative_tone:
+        description: "Tono narrativo: tecnico o mistico"
+        required: false
+        default: "tecnico"
+        type: choice
+        options:
+          - tecnico
+          - mistico
+      tts_provider:
+        description: "Motor de voz: gemini (Gemini Flash TTS ágil) o edge"
+        required: false
+        default: "gemini"
+        type: choice
+        options:
+          - gemini
+          - edge
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUNBUFFERED: "1"
+      PRODUCTION_MODE: "auto_cloud"
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      AI_HORDE_API_KEY: ${{ secrets.AI_HORDE_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      VIDEO_FORMAT: ${{ inputs.video_format }}
+      VISUAL_STYLE: ${{ inputs.visual_style }}
+      NARRATIVE_TONE: ${{ inputs.narrative_tone }}
+      TTS_PROVIDER: ${{ inputs.tts_provider }}
+      GEMINI_TTS_SPEED: ${{ vars.GEMINI_TTS_SPEED || '1.12' }}
+      VOICE_STYLE: ${{ vars.VOICE_STYLE || 'auto' }}
+      WATERMARK_TEXT: ${{ vars.WATERMARK_TEXT || 'document_ai' }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build V2 video
+        env:
+          TOPIC_INPUT: ${{ inputs.topic }}
+        run: python -m src.pipeline_v2 build --topic "$TOPIC_INPUT"
+
+      - name: Upload V2 artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: video-bundle-${{ github.run_id }}
+          path: output/
+          retention-days: 7

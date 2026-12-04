@@ -1,0 +1,57 @@
+name: Daily V2 Documentary Ideas to Telegram
+
+on:
+  schedule:
+    # 14:00 UTC = 08:00 AM Ciudad de México (CST)
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        description: "Telegram Chat ID destino (opcional)"
+        required: false
+        default: ""
+        type: string
+      focus:
+        description: "Enfoque temático opcional (ej. folclore mexicano, casos OVNI)"
+        required: false
+        default: ""
+        type: string
+      count:
+        description: "Cantidad de ideas (1-6)"
+        required: false
+        default: "3"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ideas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUNBUFFERED: "1"
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate and send daily verified V2 ideas
+        env:
+          IDEAS_COUNT: ${{ inputs.count || '3' }}
+          IDEAS_FOCUS: ${{ inputs.focus || '' }}
+        run: python -m src.daily_ideas --count "$IDEAS_COUNT" --focus "$IDEAS_FOCUS"
