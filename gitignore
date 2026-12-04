@@ -1,0 +1,25 @@
+# Secrets & tokens
+.env
+client_secrets.json
+token.json
+secrets/
+
+# Generated media & runtime state
+temp/
+output/
+projects/
+state/*
+!state/ideas_history.json
+*.mp4
+*.mkv
+*.mp3
+*.wav
+*.ass
+*.srt
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
