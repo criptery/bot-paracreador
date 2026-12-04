@@ -1,1 +1,1 @@
-"""Automated retro pixel-art video pipeline package."""
+"""document_ai V2 — Hybrid Google AI Pro Documentary & Animation Studio."""

@@ -1,4 +1,4 @@
-"""Telegram Bot API helper for progress notifications, thumbnails, and approval."""
+"""Telegram helper for V2 (notifications, visual/budget telemetry, and approval)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ def _bot_url(token: str, method: str) -> str:
 
 
 def build_approval_keyboard(run_id: str) -> dict[str, Any]:
-    """Build inline approval buttons respecting Telegram's 64-byte callback_data cap."""
     return {
         "inline_keyboard": [
             [{"text": "✅ Publicar en todas", "callback_data": f"pub:{run_id}:all"}],
@@ -31,14 +30,10 @@ def build_approval_keyboard(run_id: str) -> dict[str, Any]:
     }
 
 
-def send_message(
-    text: str, config: Config, reply_markup: dict[str, Any] | None = None
-) -> dict[str, Any] | None:
-    """Send a text notification to the configured Telegram chat."""
+def send_message(text: str, config: Config, reply_markup: dict[str, Any] | None = None) -> dict[str, Any] | None:
     if not (config.telegram_bot_token and config.telegram_chat_id):
         print(f"ℹ️ [Telegram omitido] {text}")
         return None
-
     payload: dict[str, Any] = {
         "chat_id": config.telegram_chat_id,
         "text": text[:4000],
@@ -47,50 +42,9 @@ def send_message(
     }
     if reply_markup:
         payload["reply_markup"] = reply_markup
-
-    resp = requests.post(
-        _bot_url(config.telegram_bot_token, "sendMessage"), json=payload, timeout=30
-    )
-    if not resp.ok:
-        print(f"⚠️ Telegram sendMessage error ({resp.status_code}): {resp.text}")
+    resp = requests.post(_bot_url(config.telegram_bot_token, "sendMessage"), json=payload, timeout=30)
     resp.raise_for_status()
     return resp.json()
-
-
-def _send_thumbnail_if_present(thumb_path: Path, title: str, config: Config) -> None:
-    if not thumb_path.exists():
-        return
-    try:
-        with open(thumb_path, "rb") as img_file:
-            resp = requests.post(
-                _bot_url(config.telegram_bot_token, "sendPhoto"),
-                data={
-                    "chat_id": config.telegram_chat_id,
-                    "caption": f"🖼️ <b>Miniatura generada:</b> {html.escape(title[:200])}",
-                    "parse_mode": "HTML",
-                },
-                files={"photo": (thumb_path.name, img_file, "image/jpeg")},
-                timeout=60,
-            )
-        if not resp.ok:
-            print(f"⚠️ No se pudo enviar miniatura a Telegram: {resp.text}")
-    except Exception as exc:
-        print(f"⚠️ Error enviando miniatura a Telegram: {exc}")
-
-
-def format_visual_sources_summary(metadata: dict[str, Any]) -> str:
-    """Format a compact Telegram HTML summary of visual providers and quota alerts."""
-    sources = metadata.get("visual_sources") or {}
-    disabled = metadata.get("disabled_providers") or []
-    lines: list[str] = []
-    if isinstance(sources, dict) and sources:
-        ordered = sorted(sources.items(), key=lambda kv: (-int(kv[1]), kv[0]))
-        parts = [f"{html.escape(str(k))} x{int(v)}" for k, v in ordered]
-        lines.append(f"<b>Visuales:</b> {' · '.join(parts)}")
-    if isinstance(disabled, list) and disabled:
-        dis_txt = ", ".join(html.escape(str(p)) for p in disabled)
-        lines.append(f"⚠️ <b>Cuota/límite alcanzado:</b> {dis_txt}")
-    return "\n".join(lines)
 
 
 def send_approval_video(
@@ -99,49 +53,47 @@ def send_approval_video(
     duration_sec: float,
     config: Config,
 ) -> dict[str, Any] | None:
-    """Send generated thumbnail + video preview with inline approval buttons to Telegram."""
     if not (config.telegram_bot_token and config.telegram_chat_id):
-        print("ℹ️ [Telegram omitido] Video listo para aprobación local.")
+        print("ℹ️ [Telegram omitido] Video V2 listo para revisión local.")
         return None
 
-    thumb_path = video_path.with_name("thumbnail.jpg")
-    _send_thumbnail_if_present(thumb_path, str(metadata.get("titulo", "")), config)
+    thumb = video_path.with_name("thumbnail.jpg")
+    if thumb.exists():
+        try:
+            with open(thumb, "rb") as tf:
+                requests.post(
+                    _bot_url(config.telegram_bot_token, "sendPhoto"),
+                    data={
+                        "chat_id": config.telegram_chat_id,
+                        "caption": f"🖼️ <b>Miniatura V2:</b> {html.escape(str(metadata.get('titulo', ''))[:180])}",
+                        "parse_mode": "HTML",
+                    },
+                    files={"photo": (thumb.name, tf, "image/jpeg")},
+                    timeout=60,
+                )
+        except Exception:
+            pass
 
-    mins = int(duration_sec // 60)
-    secs = int(duration_sec % 60)
-    fmt = metadata.get("video_format", config.video_format)
-    style = html.escape(str(metadata.get("visual_style", config.visual_style)))
-    tone = metadata.get("narrative_tone", config.narrative_tone)
-    tone_tag = "🔮 Místico" if tone == "mistico" else "🔬 Técnico"
-    if fmt == "long":
-        fmt_tag = "📽️ Largo 16:9 (YouTube/FB · preview 60s)"
-    elif duration_sec <= 180:
-        fmt_tag = "✅ Corto 9:16 (Apto YouTube Shorts)"
-    else:
-        fmt_tag = "⚠️ Vertical >3m"
-
-    plats = metadata.get("plataformas") or {}
-    yt_title = html.escape(str((plats.get("youtube") or {}).get("titulo", metadata.get("titulo", ""))))
-    tt_title = html.escape(str((plats.get("tiktok") or {}).get("titulo", "")))
-    voice_label = html.escape(
-        str(metadata.get("voice_profile_label") or config.voice_profile_label or config.tts_voice)
-    )
-    sources_block = format_visual_sources_summary(metadata)
+    mins, secs = int(duration_sec // 60), int(duration_sec % 60)
+    sources = metadata.get("visual_sources") or {}
+    src_line = " · ".join(f"{html.escape(str(k))} x{int(v)}" for k, v in sources.items()) if sources else ""
+    voice_lbl = html.escape(str(metadata.get("voice_profile_label") or config.voice_profile_label))
+    biome_lbl = html.escape(str(metadata.get("active_biome") or ""))
     caption = (
-        f"🎬 <b>Video listo para revisión</b>\n"
-        f"<b>Formato:</b> {fmt_tag}\n"
-        f"<b>Tono:</b> {tone_tag} · <b>Estilo:</b> {style}\n"
-        f"<b>Voz:</b> 🎙️ {voice_label}\n"
-        f"<b>Duración total:</b> {mins}m {secs:02d}s\n"
-        f"<b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
-        + (f"{sources_block}\n" if sources_block else "")
-        + f"\n<b>YT:</b> {yt_title}\n"
-        + (f"<b>TT:</b> {tt_title}" if tt_title else "")
+        f"🎬 <b>document_ai V2 — Video listo</b>\n"
+        f"<b>Formato:</b> {html.escape(str(metadata.get('video_format', config.video_format)))} · "
+        f"<b>Estilo:</b> {html.escape(str(metadata.get('visual_style', config.visual_style)))}\n"
+        f"<b>Voz:</b> {voice_lbl}"
+        + (f" · <b>Bioma:</b> {biome_lbl}" if biome_lbl else "")
+        + f"\n<b>Duración:</b> {mins}m {secs:02d}s · <b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
+        + (f"<b>Fuentes:</b> {src_line}\n" if src_line else "")
+        + f"\n<b>Título:</b> {html.escape(str(metadata.get('titulo', '')))}"
     )[:1020]
 
-    keyboard = build_approval_keyboard(config.github_run_id)
+    kb = build_approval_keyboard(config.github_run_id)
+    sent_resp: dict[str, Any] | None = None
     try:
-        with open(video_path, "rb") as video_file:
+        with open(video_path, "rb") as vf:
             resp = requests.post(
                 _bot_url(config.telegram_bot_token, "sendVideo"),
                 data={
@@ -149,20 +101,46 @@ def send_approval_video(
                     "caption": caption,
                     "parse_mode": "HTML",
                     "supports_streaming": "true",
-                    "reply_markup": json.dumps(keyboard),
+                    "reply_markup": json.dumps(kb),
                 },
-                files={"video": (video_path.name, video_file, "video/mp4")},
+                files={"video": (video_path.name, vf, "video/mp4")},
                 timeout=300,
             )
-        if not resp.ok:
-            print(f"⚠️ Telegram sendVideo error ({resp.status_code}): {resp.text}")
         resp.raise_for_status()
-        return resp.json()
-    except Exception as exc:
-        print(f"⚠️ Falló sendVideo ({exc}); enviando botones de aprobación por mensaje de texto.")
-        fallback_text = (
-            f"{caption}\n\n"
-            "⚠️ <i>No se pudo adjuntar el video preview por tamaño/tiempo de red, "
-            "pero el video completo está guardado en GitHub listo para publicar:</i>"
+        sent_resp = resp.json()
+    except Exception:
+        sent_resp = send_message(
+            f"{caption}\n\n⚠️ <i>Preview omitido por red; video guardado listo para publicar.</i>",
+            config,
+            reply_markup=kb,
         )
-        return send_message(fallback_text, config, reply_markup=keyboard)
+
+    # Send complete, untruncated social copy (YouTube, TikTok, Facebook) right after the video
+    plataformas = metadata.get("plataformas") or {}
+    if isinstance(plataformas, dict) and plataformas:
+        copy_blocks: list[str] = ["📋 <b>Copy completo listo para redes (V2)</b>"]
+        for key, icon, label in (
+            ("tiktok", "🎵", "TikTok"),
+            ("youtube", "📺", "YouTube"),
+            ("facebook", "📘", "Facebook"),
+        ):
+            pdata = plataformas.get(key) or {}
+            if not isinstance(pdata, dict):
+                continue
+            p_title = html.escape(str(pdata.get("titulo") or metadata.get("titulo") or ""))
+            p_desc = html.escape(str(pdata.get("descripcion") or ""))
+            tags = pdata.get("hashtags") or []
+            p_tags = html.escape(" ".join(str(t) for t in tags))
+            block = f"{icon} <b>{label}</b>\n<b>Título:</b> {p_title}\n{p_desc}"
+            if p_tags:
+                block += f"\n{p_tags}"
+            copy_blocks.append(block)
+
+        full_copy = "\n\n".join(copy_blocks)
+        if len(full_copy) <= 3900:
+            send_message(full_copy, config)
+        else:
+            for block in copy_blocks[1:]:
+                send_message(f"📋 <b>Copy completo V2</b>\n\n{block}", config)
+
+    return sent_resp

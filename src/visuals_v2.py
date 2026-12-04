@@ -1,0 +1,590 @@
+"""V2 Layered Visual Engine: Local Flow/Veo/Colab assets -> Biome-locked AI & verified stock -> Biome procedural."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import math
+import random
+import re
+import time
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import quote
+
+import requests
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+
+from .config import Config
+
+USER_AGENT = "DocumentAIBotV2/2.1 (hybrid Google AI Pro documentary pipeline)"
+VIDEO_EXTS = (".mp4", ".mov", ".webm")
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+
+UNSAFE_REPLACEMENTS = {
+    "blood": "crimson mist",
+    "bloody": "crimson",
+    "gore": "dramatic shadow",
+    "corpse": "silhouette",
+    "dead body": "resting figure",
+    "murder": "mystery",
+    "kill": "confront",
+    "suicide": "disappearance",
+    "naked": "cloaked",
+    "nude": "cloaked",
+    "nudity": "shadows",
+    "torture": "tension",
+    "demon": "folklore entity",
+}
+
+# Strict biome definitions: prevents flowers/green forests on desert topics (e.g., Zona del Silencio)
+BIOME_CONFIGS: dict[str, dict[str, object]] = {
+    "desert": {
+        "keywords": (
+            "desert", "desierto", "durango", "mapimi", "silencio", "chihuahua",
+            "sonora", "coahuila", "atacama", "sahara", "arizona", "nevada",
+            "mojave", "new mexico", "cactus", "arid", "dunes", "mesa", "canyon", "roswell",
+        ),
+        "queries": [
+            "arid desert", "desert landscape", "desert night", "rocky desert",
+            "desert stars", "dry canyon", "desert twilight", "desert scrub",
+        ],
+        "forbidden_tags": {
+            "flower", "flowers", "blossom", "floral", "meadow", "garden", "rose",
+            "forest", "jungle", "rainforest", "pine", "woods", "tree", "trees",
+            "waterfall", "snow", "glacier", "tropical", "lush", "grass", "grassland",
+            "lake", "river", "ocean", "beach", "fisherman", "boat", "green",
+        },
+        "ai_negative": (
+            "flowers, flower field, blossom, meadow, green grass, green forest, "
+            "pine trees, dense woods, jungle, snow, waterfall, tropical, garden"
+        ),
+    },
+    "ocean": {
+        "keywords": ("ocean", "sea", "maritime", "ship", "island", "lighthouse", "bermuda", "coast", "caleuche"),
+        "queries": ["stormy ocean", "dark sea", "foggy coast", "lighthouse fog", "ocean night"],
+        "forbidden_tags": {"flower", "flowers", "desert", "cactus", "meadow", "city", "traffic"},
+        "ai_negative": "flowers, desert, cactus, skyscrapers, sunny beach party",
+    },
+    "arctic": {
+        "keywords": ("antarctica", "antartida", "arctic", "glacier", "ice", "highjump", "dyatlov", "snow", "siberia"),
+        "queries": ["snowy mountains", "arctic ice", "frozen landscape", "winter night", "glacier"],
+        "forbidden_tags": {"flower", "flowers", "desert", "cactus", "tropical", "palm", "jungle", "beach"},
+        "ai_negative": "flowers, tropical, palm trees, desert, cactus, summer meadow",
+    },
+    "medieval": {
+        "keywords": ("medieval", "abbey", "castle", "suffolk", "england", "woolpit", "century", "cathedral", "knight"),
+        "queries": ["old castle", "stone ruins", "foggy countryside", "medieval stone", "ancient village"],
+        "forbidden_tags": {"flower", "flowers", "skyscraper", "car", "traffic", "neon", "modern", "beach"},
+        "ai_negative": "modern cars, skyscrapers, neon signs, smartphones, flower garden",
+    },
+    "ruins": {
+        "keywords": ("mayan", "aztec", "pyramid", "temple", "nazca", "inca", "ruins", "archaeology", "ancient"),
+        "queries": ["ancient ruins", "stone temple", "ancient stones", "historic ruins", "desert ruins"],
+        "forbidden_tags": {"flower", "flowers", "skyscraper", "modern", "car", "office"},
+        "ai_negative": "modern buildings, cars, skyscrapers, flower garden, tourist selfie",
+    },
+    "mountain": {
+        "keywords": ("hessdalen", "mountain", "uritorco", "cordoba", "sierras", "alps", "krampus", "valley", "andes"),
+        "queries": ["misty mountains", "mountain night", "dark valley", "starry mountains", "foggy hills"],
+        "forbidden_tags": {"flower", "flowers", "beach", "tropical", "palm", "office"},
+        "ai_negative": "flower field, tropical beach, palm trees, sunny garden",
+    },
+    "urban": {
+        "keywords": ("city", "street", "building", "subway", "hospital", "mansion", "winchester", "house", "hotel", "corridor"),
+        "queries": ["old mansion", "dark corridor", "abandoned house", "night street fog", "vintage library"],
+        "forbidden_tags": {"flower", "flowers", "beach", "jungle", "meadow", "wedding"},
+        "ai_negative": "flower field, sunny park, beach, bright cartoon",
+    },
+    "forest": {
+        "keywords": ("forest", "woods", "bosque", "wendigo", "chupacabras", "cadejo", "charro", "night"),
+        "queries": ["dark forest", "foggy woods", "misty forest night", "moonlight trees", "dark clouds"],
+        "forbidden_tags": {"flower", "flowers", "blossom", "beach", "office", "wedding"},
+        "ai_negative": "bright flower garden, sunny picnic, skyscrapers, cartoon",
+    },
+}
+
+SKIP_WORDS = {
+    "portrait", "selfie", "person", "people", "woman", "women", "man", "men",
+    "girl", "boy", "face", "smile", "youtuber", "celebrity", "logo", "icon",
+    "flag", "map", "diagram", "svg", "cartoon", "vector", "wedding", "fashion",
+    "flower", "flowers", "blossom", "floral", "bouquet", "garden", "meadow",
+    "poster", "advertisement", "circus", "playbill", "flyer", "model", "beauty",
+}
+
+
+def _norm_ascii(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
+
+
+def _has_forbidden_word(text: str, extra_forbidden: set[str] | None = None) -> bool:
+    tokens = set(re.findall(r"[a-z]+", _norm_ascii(text)))
+    banned = SKIP_WORDS | (extra_forbidden or set())
+    return bool(tokens & banned)
+
+
+def detect_biome(topic: str, prompt_en: str = "", explicit_biome: str = "") -> str:
+    """Resolve the exact geographic biome of the documentary so visuals stay 100% in-context."""
+    clean_exp = (explicit_biome or "").strip().lower()
+    if clean_exp in BIOME_CONFIGS:
+        return clean_exp
+    # Prioritize topic geography first so a scene mentioning "sky" does not override "desert"
+    topic_norm = _norm_ascii(topic)
+    combined_norm = _norm_ascii(f"{topic} {prompt_en}")
+    priority_order = ("desert", "arctic", "ocean", "ruins", "medieval", "mountain", "urban", "forest")
+    for biome in priority_order:
+        kws = BIOME_CONFIGS[biome]["keywords"]
+        if any(kw in topic_norm for kw in kws):  # type: ignore[operator]
+            return biome
+    for biome in priority_order:
+        kws = BIOME_CONFIGS[biome]["keywords"]
+        if any(kw in combined_norm for kw in kws):  # type: ignore[operator]
+            return biome
+    return "mountain"
+
+
+@dataclass
+class VisualRunState:
+    used_urls: set[str] = field(default_factory=set)
+    attributions: list[str] = field(default_factory=list)
+    disabled_providers: set[str] = field(default_factory=set)
+    provider_failures: dict[str, int] = field(default_factory=dict)
+    source_counts: dict[str, int] = field(default_factory=dict)
+    successful_images: list[Path] = field(default_factory=list)
+    local_veo_clips: int = 0
+    local_pro_images: int = 0
+
+    def record(self, label: str) -> None:
+        self.source_counts[label] = self.source_counts.get(label, 0) + 1
+
+
+def sanitize_prompt(prompt_en: str) -> str:
+    cleaned = prompt_en
+    for bad, safe in UNSAFE_REPLACEMENTS.items():
+        cleaned = re.sub(rf"\b{re.escape(bad)}\b", safe, cleaned, flags=re.IGNORECASE)
+    return cleaned
+
+
+def prompt_seed(prompt: str) -> int:
+    return int(hashlib.md5(prompt.encode("utf-8")).hexdigest()[:8], 16)
+
+
+def find_local_scene_media(media_dir: Path | None, scene_number: int) -> list[Path]:
+    """Discover local Veo clips (.mp4) or Nano Banana / Colab images (.png/.jpg) for scene N."""
+    if media_dir is None or not media_dir.exists():
+        return []
+    prefix = f"scene_{scene_number:02d}"
+    found: list[Path] = []
+
+    for ext in VIDEO_EXTS:
+        candidate = media_dir / f"{prefix}{ext}"
+        if candidate.is_file():
+            return [candidate]
+
+    for suffix in ("_a", "_b"):
+        for ext in VIDEO_EXTS + IMAGE_EXTS:
+            candidate = media_dir / f"{prefix}{suffix}{ext}"
+            if candidate.is_file():
+                found.append(candidate)
+                break
+    if found:
+        return found
+
+    for ext in IMAGE_EXTS:
+        candidate = media_dir / f"{prefix}{ext}"
+        if candidate.is_file():
+            return [candidate]
+    return []
+
+
+def apply_visual_style(img: Image.Image, config: Config) -> Image.Image:
+    w, h = config.width, config.height
+    fitted = ImageOps.fit(img.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
+
+    if config.visual_style in {"cinematic", "real", "atlas"}:
+        styled = ImageEnhance.Contrast(fitted).enhance(1.10 if config.visual_style == "cinematic" else 1.06)
+        return ImageEnhance.Color(styled).enhance(1.06)
+
+    if config.visual_style == "pokemon":
+        grid = (270, 152) if w > h else (180, 320)
+        styled = ImageEnhance.Color(fitted).enhance(1.30)
+        styled = ImageEnhance.Contrast(styled).enhance(1.15)
+        small = styled.resize(grid, Image.Resampling.BILINEAR)
+        quant = small.quantize(colors=32, method=Image.Quantize.MEDIANCUT).convert("RGB")
+        return quant.resize((w, h), Image.Resampling.NEAREST)
+
+    grid = (480, 270) if w > h else (270, 480)
+    styled = ImageEnhance.Color(fitted).enhance(1.22)
+    styled = ImageEnhance.Contrast(styled).enhance(1.15)
+    small = styled.resize(grid, Image.Resampling.BILINEAR)
+    quant = small.quantize(colors=48, method=Image.Quantize.MEDIANCUT).convert("RGB")
+    return quant.resize((w, h), Image.Resampling.NEAREST)
+
+
+def create_atmospheric_procedural(
+    prompt_en: str, out_path: Path, config: Config, biome: str = "mountain"
+) -> Path:
+    """Biome-accurate offline atmospheric fallback (arid mesas for desert, never pines/flowers)."""
+    w, h = config.width, config.height
+    pw, ph = (320, 180) if w > h else (180, 320)
+    rng = random.Random(prompt_seed(prompt_en))
+
+    if biome == "desert":
+        sky_top, sky_bot = (18, 16, 36), (88, 46, 38)
+        ridge_col, ground_col, haze_col = (54, 30, 24), (38, 22, 18), (118, 72, 52)
+    elif config.narrative_tone == "mistico":
+        sky_top, sky_bot = (16, 12, 38), (56, 26, 62)
+        ridge_col, ground_col, haze_col = (26, 22, 40), (16, 14, 28), (95, 76, 118)
+    else:
+        sky_top, sky_bot = (10, 20, 32), (24, 52, 68)
+        ridge_col, ground_col, haze_col = (18, 36, 46), (12, 22, 30), (64, 108, 122)
+
+    img = Image.new("RGB", (pw, ph), sky_top)
+    draw = ImageDraw.Draw(img)
+    horizon = int(ph * 0.58)
+    for y in range(horizon):
+        f = y / max(1, horizon)
+        col = tuple(int(sky_top[i] * (1 - f) + sky_bot[i] * f) for i in range(3))
+        draw.line([(0, y), (pw, y)], fill=col)
+
+    for _ in range(36):
+        draw.point((rng.randint(2, pw - 3), rng.randint(4, horizon - 12)), fill=(235, 232, 220))
+
+    if biome == "desert":
+        # Flat-topped arid mesas & rolling sand dunes (zero pine trees)
+        draw.polygon(
+            [(0, horizon), (pw // 6, horizon - 26), (pw // 2, horizon - 26), (int(pw * 0.62), horizon)],
+            fill=ridge_col,
+        )
+        draw.polygon(
+            [(int(pw * 0.55), horizon), (int(pw * 0.72), horizon - 18), (pw, horizon - 18), (pw, horizon)],
+            fill=ground_col,
+        )
+    else:
+        for x in range(0, pw, 2):
+            rh = int(18 + 10 * math.sin(x * 0.035) + 6 * math.cos(x * 0.08))
+            draw.line([(x, horizon), (x, horizon - rh)], fill=ridge_col)
+            draw.line([(x + 1, horizon), (x + 1, horizon - rh)], fill=ridge_col)
+
+    for y in range(horizon, ph):
+        d = (y - horizon) / max(1, ph - horizon)
+        col = tuple(int(ground_col[i] * (1 - d * 0.35)) for i in range(3))
+        draw.line([(0, y), (pw, y)], fill=col)
+    for b in range(2):
+        by = horizon + 10 + b * 16
+        if by < ph - 4:
+            draw.line([(0, by), (pw, by)], fill=haze_col)
+
+    resample = (
+        Image.Resampling.LANCZOS
+        if config.visual_style in {"cinematic", "real", "atlas"}
+        else Image.Resampling.NEAREST
+    )
+    out = img.resize((w, h), resample)
+    if config.visual_style in {"cinematic", "real", "atlas"}:
+        out = out.filter(ImageFilter.GaussianBlur(radius=3.5))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(out_path, quality=95)
+    return out_path
+
+
+def _styled_prompt(prompt_en: str, config: Config) -> str:
+    safe = sanitize_prompt(prompt_en)
+    tone = (
+        "ethereal golden indigo spiritual aura"
+        if config.narrative_tone == "mistico"
+        else "moody archival investigative documentary lighting"
+    )
+    if config.visual_style == "pokemon":
+        return f"{safe}, Game Boy Advance Pokemon pixel art RPG environment, {tone}, no HUD, no text"
+    if config.visual_style == "retro16":
+        return f"{safe}, 16-bit SNES atmospheric pixel art illustration, {tone}, no text"
+    return f"{safe}, 35mm cinematic historical documentary still frame, {tone}, photorealistic, no text"
+
+
+def _download_img(url: str) -> Image.Image | None:
+    resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=25)
+    resp.raise_for_status()
+    if len(resp.content) < 5000 or "image/" not in resp.headers.get("Content-Type", ""):
+        return None
+    return Image.open(io.BytesIO(resp.content))
+
+
+def _fetch_cloudflare(prompt_en: str, config: Config) -> Image.Image | None:
+    if not (config.cf_account_id and config.cf_api_token):
+        return None
+    headers = {"Authorization": f"Bearer {config.cf_api_token}"}
+    styled = _styled_prompt(prompt_en, config)
+    w_cf, h_cf = (768, 512) if config.is_long else (512, 768)
+    models = [
+        ("@cf/black-forest-labs/flux-1-schnell", "json"),
+        ("@cf/stabilityai/stable-diffusion-xl-base-1.0", "json"),
+        ("@cf/black-forest-labs/flux-2-klein-9b", "multipart"),
+    ]
+    for model_id, mode in models:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{config.cf_account_id}/ai/run/{model_id}"
+        for attempt in range(2):
+            time.sleep(2.0 if attempt == 0 else 8.0)
+            if mode == "multipart":
+                resp = requests.post(
+                    url,
+                    headers=headers,
+                    files={"prompt": (None, styled), "width": (None, str(w_cf)), "height": (None, str(h_cf))},
+                    timeout=45,
+                )
+            else:
+                resp = requests.post(
+                    url,
+                    headers=headers,
+                    json={"prompt": styled, "num_steps": 4 if "schnell" in model_id else 16},
+                    timeout=45,
+                )
+            if resp.status_code == 429:
+                continue
+            if resp.status_code in {400, 404, 410}:
+                break
+            resp.raise_for_status()
+            if "application/json" in resp.headers.get("Content-Type", ""):
+                return Image.open(io.BytesIO(base64.b64decode(resp.json()["result"]["image"])))
+            return Image.open(io.BytesIO(resp.content))
+    raise RuntimeError("Cloudflare Workers AI cuota diaria 429 alcanzada")
+
+
+def _fetch_ai_horde(prompt_en: str, config: Config, biome: str = "mountain") -> Image.Image | None:
+    api_key = (config.ai_horde_api_key or "0000000000").strip() or "0000000000"
+    headers = {"apikey": api_key, "Client-Agent": "document-ai-v2:2.1"}
+    w_ai, h_ai = (640, 384) if config.is_long else (384, 640)
+    models = (
+        ["ICBINP - I Can't Believe It's Not Photography", "AbsoluteReality", "Deliberate"]
+        if config.visual_style in {"cinematic", "real", "atlas"}
+        else ["Dreamshaper", "Deliberate", "AlbedoBase XL 3.1"]
+    )
+    biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
+    neg = f"nsfw, gore, text, watermark, logo, blurry, {biome_neg}".strip(", ")
+    payload = {
+        "prompt": f"{_styled_prompt(prompt_en, config)} ### {neg}",
+        "models": models,
+        "params": {"width": w_ai, "height": h_ai, "steps": 20, "n": 1, "cfg_scale": 7.5},
+        "r2": True,
+        "nsfw": False,
+        "censor_nsfw": True,
+    }
+    init_resp = requests.post("https://aihorde.net/api/v2/generate/async", headers=headers, json=payload, timeout=20)
+    init_resp.raise_for_status()
+    job_id = init_resp.json()["id"]
+    wait_sec = 75 if api_key != "0000000000" else 55
+    deadline = time.monotonic() + wait_sec
+    while time.monotonic() < deadline:
+        time.sleep(4)
+        chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{job_id}", headers=headers, timeout=15)
+        chk.raise_for_status()
+        status = chk.json()
+        if status.get("faulted"):
+            return None
+        if status.get("done"):
+            res = requests.get(f"https://aihorde.net/api/v2/generate/status/{job_id}", headers=headers, timeout=20)
+            res.raise_for_status()
+            gens = res.json().get("generations", [])
+            if not gens or gens[0].get("censored"):
+                return None
+            ref = str(gens[0]["img"])
+            raw = requests.get(ref, timeout=25).content if ref.startswith("http") else base64.b64decode(ref)
+            return Image.open(io.BytesIO(raw))
+    raise TimeoutError(f"AI Horde excedió {wait_sec}s")
+
+
+def _fetch_biome_locked_stock(
+    search_query: str,
+    biome: str,
+    config: Config,
+    state: VisualRunState,
+) -> tuple[Image.Image | None, str]:
+    """Fetch Pixabay/Wikimedia photos strictly matching the case biome (never flowers on desert)."""
+    bcfg = BIOME_CONFIGS.get(biome, BIOME_CONFIGS["mountain"])
+    forbidden: set[str] = set(bcfg.get("forbidden_tags", set()))  # type: ignore[arg-type]
+    biome_queries: list[str] = list(bcfg.get("queries", ["night sky", "dark clouds"]))  # type: ignore[arg-type]
+
+    queries: list[str] = []
+    if search_query:
+        clean_q = sanitize_prompt(search_query).strip()
+        # Only prepend scene query if it doesn't contradict the biome
+        if clean_q and not _has_forbidden_word(clean_q, forbidden):
+            queries.append(clean_q)
+    for q in biome_queries:
+        if q not in queries:
+            queries.append(q)
+
+    if config.pixabay_api_key and "pixabay" not in state.disabled_providers:
+        preferred = "horizontal" if config.is_long else "vertical"
+        for orientation in (preferred, "all"):
+            for q in queries:
+                try:
+                    params = {
+                        "key": config.pixabay_api_key,
+                        "q": q,
+                        "image_type": "photo",
+                        "safesearch": "true",
+                        "per_page": 20,
+                    }
+                    if orientation != "all":
+                        params["orientation"] = orientation
+                    resp = requests.get("https://pixabay.com/api/", params=params, timeout=15)
+                    if not resp.ok:
+                        continue
+                    for hit in resp.json().get("hits", []):
+                        tags = str(hit.get("tags", ""))
+                        if _has_forbidden_word(tags, forbidden):
+                            continue
+                        url = hit.get("largeImageURL") or hit.get("webformatURL")
+                        if url and url not in state.used_urls:
+                            img = _download_img(url)
+                            if img is not None:
+                                state.used_urls.add(url)
+                                return img, f"Pixabay ({biome})"
+                except Exception:
+                    continue
+
+    if "wikimedia" not in state.disabled_providers:
+        for q in queries[:4]:
+            try:
+                resp = requests.get(
+                    "https://commons.wikimedia.org/w/api.php",
+                    headers={"User-Agent": USER_AGENT},
+                    params={
+                        "action": "query",
+                        "generator": "search",
+                        "gsrsearch": f"filetype:bitmap {q}",
+                        "gsrnamespace": 6,
+                        "gsrlimit": 10,
+                        "prop": "imageinfo",
+                        "iiprop": "url|mime|extmetadata",
+                        "iiurlwidth": 1080,
+                        "format": "json",
+                    },
+                    timeout=15,
+                )
+                if not resp.ok:
+                    continue
+                for page in resp.json().get("query", {}).get("pages", {}).values():
+                    title = str(page.get("title", ""))
+                    if _has_forbidden_word(title, forbidden):
+                        continue
+                    info = (page.get("imageinfo") or [{}])[0]
+                    lic = str(info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", ""))
+                    if not any(ok in lic.lower() for ok in ("public domain", "cc0", "cc by")):
+                        continue
+                    url = info.get("thumburl") or info.get("url")
+                    if url and url not in state.used_urls and info.get("mime", "").startswith("image/"):
+                        img = _download_img(url)
+                        if img is not None and img.width >= 400 and img.height >= 300:
+                            state.used_urls.add(url)
+                            if "cc by" in lic.lower():
+                                state.attributions.append(f"Wikimedia: {title.replace('File:', '')[:45]} ({lic})")
+                            return img, f"Wikimedia ({biome})"
+            except Exception:
+                continue
+    return None, ""
+
+
+def resolve_scene_visuals(
+    scene: dict,
+    scene_idx: int,
+    temp_dir: Path,
+    config: Config,
+    state: VisualRunState,
+    media_dir: Path | None = None,
+    topic: str = "",
+    explicit_biome: str = "",
+) -> list[Path]:
+    """Resolve visuals: Local Veo/Nano Banana/Colab first -> Biome-locked AI -> Biome-locked stock."""
+    scene_num = int(scene.get("index", scene_idx + 1))
+    local_files = find_local_scene_media(media_dir, scene_num)
+
+    if local_files:
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        resolved: list[Path] = []
+        for sub_i, src_path in enumerate(local_files):
+            if src_path.suffix.lower() in VIDEO_EXTS:
+                state.local_veo_clips += 1
+                state.record("Google Flow / Veo (.mp4)")
+                print(f"   🎬 Escena {scene_num:02d}: usando clip animado local {src_path.name}")
+                resolved.append(src_path)
+            else:
+                out_img = temp_dir / f"vis_{scene_idx:02d}_{sub_i}.jpg"
+                with Image.open(src_path) as im:
+                    styled = apply_visual_style(im, config)
+                    styled.save(out_img, quality=95)
+                state.local_pro_images += 1
+                state.successful_images.append(out_img)
+                state.record("Pro Studio / Colab (imagen)")
+                print(f"   🖼️ Escena {scene_num:02d}: usando imagen local {src_path.name}")
+                resolved.append(out_img)
+        return resolved
+
+    prompt_en = str(scene.get("prompt_imagen", "")).strip() or topic
+    search_query = str(scene.get("search_query", "")).strip()
+    biome = detect_biome(topic, prompt_en, explicit_biome=explicit_biome)
+    out_path = temp_dir / f"vis_{scene_idx:02d}_0.jpg"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # In 'atlas' mode (documentary PiP cards over 3D relief maps), real biome-locked photos look more authentic and render much faster.
+    if config.visual_style == "atlas" or config.visual_mode == "stock":
+        stock_img, stock_label = _fetch_biome_locked_stock(search_query, biome, config, state)
+        if stock_img is not None:
+            apply_visual_style(stock_img, config).save(out_path, quality=95)
+            state.successful_images.append(out_path)
+            state.record(stock_label)
+            print(f"   🏜️ Escena {scene_num:02d} ({biome}): visual documental vía {stock_label}")
+            return [out_path]
+
+    fetchers = [
+        ("cloudflare", "Cloudflare FLUX", lambda: _fetch_cloudflare(prompt_en, config)),
+        ("ai_horde", "AI Horde", lambda: _fetch_ai_horde(prompt_en, config, biome=biome)),
+    ]
+    for key, label, fn in fetchers:
+        if key in state.disabled_providers:
+            continue
+        try:
+            img = fn()
+            if img is not None:
+                apply_visual_style(img, config).save(out_path, quality=95)
+                state.successful_images.append(out_path)
+                state.record(label)
+                print(f"   🎨 Escena {scene_num:02d} ({biome}): visual vía {label}")
+                return [out_path]
+        except Exception as exc:
+            print(f"   ⚠️ {label} no disponible ({exc})")
+            msg = str(exc).lower()
+            if key == "cloudflare" and any(t in msg for t in ("429", "cuota", "401", "403")):
+                state.disabled_providers.add(key)
+            elif key == "ai_horde" and (isinstance(exc, TimeoutError) or "429" in msg):
+                state.provider_failures[key] = state.provider_failures.get(key, 0) + 1
+                if state.provider_failures[key] >= 2:
+                    state.disabled_providers.add(key)
+
+    stock_img, stock_label = _fetch_biome_locked_stock(search_query, biome, config, state)
+    if stock_img is not None:
+        apply_visual_style(stock_img, config).save(out_path, quality=95)
+        state.successful_images.append(out_path)
+        state.record(stock_label)
+        print(f"   🏜️ Escena {scene_num:02d} ({biome}): visual verificado vía {stock_label}")
+        return [out_path]
+
+    if state.successful_images:
+        donor = state.successful_images[scene_idx % len(state.successful_images)]
+        if donor.exists():
+            try:
+                with Image.open(donor) as prev_img:
+                    reframed = ImageEnhance.Brightness(ImageOps.mirror(prev_img.convert("RGB"))).enhance(0.92)
+                    reframed.save(out_path, quality=95)
+                state.record("Reencuadre escena previa")
+                return [out_path]
+            except Exception:
+                pass
+
+    state.record("Respaldo procedural")
+    print(f"   🕹️ Escena {scene_num:02d} ({biome}): respaldo atmosférico offline")
+    return [create_atmospheric_procedural(prompt_en, out_path, config, biome=biome)]

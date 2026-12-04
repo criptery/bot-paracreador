@@ -1,4 +1,4 @@
-"""Centralized configuration loaded from environment variables."""
+"""Centralized configuration for bot-paranormalV2 (Google AI Pro Hybrid Studio)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ def _env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-# Energetic, varied Spanish neural voice profiles (no sluggish negative rates)
+# Energetic, varied Spanish neural voice profiles for edge-tts fallback (ported from V1)
 VOICE_PROFILES: dict[str, dict[str, str]] = {
     "dinamico": {
         "voice": "es-US-AlonsoNeural",
@@ -69,11 +69,15 @@ TONE_VOICE_POOLS: dict[str, tuple[str, ...]] = {
     "mistico": ("mistica", "misterio", "mx_femenina", "rioplatense", "femenina_agil"),
 }
 
+GEMINI_TTS_POOLS: dict[str, tuple[str, ...]] = {
+    "tecnico": ("Puck", "Charon", "Fenrir", "Orus", "Kore"),
+    "mistico": ("Aoede", "Leda", "Zephyr", "Charon", "Kore"),
+}
+
 
 def resolve_voice_profile(
     voice_style: str, narrative_tone: str
 ) -> tuple[str, dict[str, str]]:
-    """Resolve a named voice profile or rotate dynamically when voice_style == 'auto'."""
     key = (voice_style or "auto").strip().lower()
     if key in VOICE_PROFILES:
         return key, VOICE_PROFILES[key]
@@ -84,42 +88,51 @@ def resolve_voice_profile(
 
 @dataclass(frozen=True)
 class Config:
-    """Runtime settings for short (9:16) and long (16:9) video pipelines."""
+    """Runtime settings for V2 documentary generation (Flow/Veo + Colab GPU + Cloud)."""
 
     # Paths
     base_dir: Path = Path(__file__).resolve().parent.parent
     temp_dir: Path = Path(_env("TEMP_DIR", "temp"))
     output_dir: Path = Path(_env("OUTPUT_DIR", "output"))
+    projects_dir: Path = Path(_env("PROJECTS_DIR", "projects"))
+    state_dir: Path = Path(_env("STATE_DIR", "state"))
     assets_music_dir: Path = Path(_env("ASSETS_MUSIC_DIR", "assets/music"))
 
-    # Format, Tone & Style
+    # Production Profile
+    production_mode: str = _env("PRODUCTION_MODE", "studio_hybrid").lower()
     video_format: str = _env("VIDEO_FORMAT", "short").lower()  # 'short' (9:16) or 'long' (16:9)
-    visual_style: str = _env("VISUAL_STYLE", "retro16").lower()  # 'retro16', 'real', 'pokemon', 'atlas'
+    visual_style: str = _env("VISUAL_STYLE", "cinematic").lower()  # 'cinematic', 'atlas', 'retro16', 'real', 'pokemon'
     narrative_tone: str = _env("NARRATIVE_TONE", "tecnico").lower()  # 'tecnico' or 'mistico'
-    voice_style: str = _env("VOICE_STYLE", "auto").lower()  # 'auto' or key in VOICE_PROFILES
+    voice_style: str = _env("VOICE_STYLE", "auto").lower()
     watermark_text: str = _env("WATERMARK_TEXT", "document_ai")
+    keep_veo_ambient_audio: bool = _env("KEEP_VEO_AMBIENT_AUDIO", "true").lower() == "true"
 
-    # Video / Shorts limits (overridden automatically when video_format == 'long')
+    # Video dimensions & pacing
     width: int = int(_env("VIDEO_WIDTH", "0"))
     height: int = int(_env("VIDEO_HEIGHT", "0"))
     fps: int = int(_env("VIDEO_FPS", "24"))
     max_seconds: int = int(_env("MAX_SHORTS_SECONDS", "0"))
     num_scenes: int = int(_env("NUM_SCENES", "0"))
+    hero_clips_budget: int = int(_env("HERO_CLIPS_BUDGET", "0"))
     words_per_scene_min: int = int(_env("WORDS_MIN", "28"))
     words_per_scene_max: int = int(_env("WORDS_MAX", "36"))
 
-    # TTS
+    # TTS Engine ('gemini' or 'edge')
+    tts_provider: str = _env("TTS_PROVIDER", "gemini").lower()
     tts_voice: str = _env("TTS_VOICE")
     tts_rate: str = _env("TTS_RATE")
     tts_pitch: str = _env("TTS_PITCH")
     voice_profile_label: str = ""
+    gemini_tts_model: str = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
+    gemini_tts_voice: str = _env("GEMINI_TTS_VOICE")
+    gemini_tts_speed: float = float(_env("GEMINI_TTS_SPEED", "1.12"))
 
-    # LLM Providers (Free tiers)
+    # LLM Providers
     groq_api_key: str = _env("GROQ_API_KEY")
     gemini_api_key: str = _env("GEMINI_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
-    # Visual Providers (Free tiers)
+    # Cloud visual fallbacks (used when a scene has no local Flow/Veo/Colab asset)
     visual_mode: str = _env("VISUAL_MODE", "hybrid").lower()
     cf_account_id: str = _env("CF_ACCOUNT_ID")
     cf_api_token: str = _env("CF_API_TOKEN")
@@ -128,10 +141,14 @@ class Config:
     pexels_api_key: str = _env("PEXELS_API_KEY")
     pixabay_api_key: str = _env("PIXABAY_API_KEY")
 
+    # Google AI Pro Weekly Safety Caps
+    weekly_flow_credits_cap: int = int(_env("WEEKLY_FLOW_CREDITS_CAP", "250"))
+    weekly_colab_cu_cap: float = float(_env("WEEKLY_COLAB_CU_CAP", "45.0"))
+    weekly_pro_sessions_cap: int = int(_env("WEEKLY_PRO_SESSIONS_CAP", "20"))
+
     # Telegram
     telegram_bot_token: str = _env("TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str = _env("TELEGRAM_CHAT_ID")
-    telegram_max_video_mb: float = 47.0
 
     # GitHub Actions runtime info
     github_run_id: str = _env("GITHUB_RUN_ID", "local")
@@ -160,10 +177,12 @@ class Config:
         if self.max_seconds <= 0:
             object.__setattr__(self, "max_seconds", 900 if is_long else 172)
         if self.num_scenes <= 0:
-            object.__setattr__(self, "num_scenes", 18 if is_long else 10)
+            object.__setattr__(self, "num_scenes", 16 if is_long else 10)
+        if self.hero_clips_budget <= 0:
+            object.__setattr__(self, "hero_clips_budget", 4 if is_long else 3)
         if is_long and self.words_per_scene_max <= 36:
-            object.__setattr__(self, "words_per_scene_min", 45)
-            object.__setattr__(self, "words_per_scene_max", 62)
+            object.__setattr__(self, "words_per_scene_min", 48)
+            object.__setattr__(self, "words_per_scene_max", 65)
 
         chosen_key, profile = resolve_voice_profile(self.voice_style, self.narrative_tone)
         if self.voice_style == "auto" or self.voice_style not in VOICE_PROFILES:
@@ -174,8 +193,18 @@ class Config:
             object.__setattr__(self, "tts_rate", profile["rate"])
         if not self.tts_pitch:
             object.__setattr__(self, "tts_pitch", profile["pitch"])
+        if not self.gemini_tts_voice:
+            g_pool = GEMINI_TTS_POOLS.get(self.narrative_tone, GEMINI_TTS_POOLS["tecnico"])
+            object.__setattr__(self, "gemini_tts_voice", random.choice(g_pool))
         if not self.voice_profile_label:
-            object.__setattr__(self, "voice_profile_label", profile["label"])
+            if self.tts_provider == "gemini" and self.gemini_api_key:
+                object.__setattr__(
+                    self,
+                    "voice_profile_label",
+                    f"Gemini TTS ({self.gemini_tts_voice} · x{self.gemini_tts_speed:.2f})",
+                )
+            else:
+                object.__setattr__(self, "voice_profile_label", profile["label"])
         if not self.ai_horde_api_key:
             object.__setattr__(self, "ai_horde_api_key", "0000000000")
 
@@ -183,12 +212,6 @@ class Config:
     def is_long(self) -> bool:
         return self.video_format == "long"
 
-    @property
-    def max_shorts_seconds(self) -> int:
-        """Backward-compatible alias for max_seconds."""
-        return self.max_seconds
-
 
 def load_config() -> Config:
-    """Return a Config instance reflecting current environment variables."""
     return Config()

@@ -1,0 +1,508 @@
+"""Dual TTS engine (normal-brisk Gemini Flash TTS + agile edge-tts) and V1-grade progressive ASS subtitles."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import os
+import re
+import subprocess
+import time
+import wave
+from dataclasses import dataclass
+from pathlib import Path
+
+import edge_tts
+import requests
+
+from .config import VOICE_PROFILES, Config
+
+SUB_STOPWORDS = {
+    "EL", "LA", "LOS", "LAS", "UN", "UNA", "UNOS", "UNAS", "DE", "DEL", "AL",
+    "Y", "O", "EN", "CON", "SIN", "POR", "PARA", "QUE", "SE", "SU", "SUS",
+    "ES", "FUE", "SON", "ERA", "COMO", "MAS", "MÁS", "PERO", "ESTE", "ESTA",
+    "ESE", "ESA", "ESTOS", "ESTAS", "TODO", "TODA", "MUY", "YA", "NO", "SI",
+}
+TRAILING_CONNECTORS = {
+    "DE", "DEL", "LA", "EL", "LOS", "LAS", "UN", "UNA", "UNOS", "UNAS",
+    "EN", "CON", "POR", "PARA", "QUE", "Y", "E", "O", "U", "A", "AL",
+    "SU", "SUS", "SE", "NO", "SIN", "MI", "TU", "ESTE", "ESTA", "ESE", "ESA",
+}
+ASS_YELLOW = "{\\c&H0047D4FF&}"
+ASS_WHITE = "{\\c&H00FFFFFF&}"
+ASS_UPCOMING = "{\\c&H00E4E4E4&}"
+
+
+@dataclass
+class WordTiming:
+    text: str
+    start: float
+    end: float
+
+
+def get_audio_duration(audio_path: Path) -> float:
+    cmd = [
+        "ffprobe", "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        str(audio_path),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+    return float(res.stdout.strip())
+
+
+def fallback_word_timings(text: str, total_duration: float) -> list[WordTiming]:
+    words = [w for w in text.split() if w.strip()]
+    if not words:
+        return []
+    weights: list[float] = []
+    for w in words:
+        clean = re.sub(r"[^A-Za-zÁÉÍÓÚáéíóúÑñÜü0-9]", "", w)
+        weight = float(max(2, len(clean)))
+        if w.endswith((".", "?", "!", "…")):
+            weight += 5.5
+        elif w.endswith((",", ";", ":")):
+            weight += 2.8
+        weights.append(weight)
+    total_w = sum(weights)
+    cursor = 0.0
+    timings: list[WordTiming] = []
+    for word, weight in zip(words, weights):
+        dur = (weight / total_w) * total_duration
+        timings.append(WordTiming(text=word, start=cursor, end=cursor + dur))
+        cursor += dur
+    return timings
+
+
+def _parse_retry_delay_seconds(resp: requests.Response) -> float | None:
+    """Parse Google's Retry-After header or JSON retryDelay (returns None if daily quota exhausted)."""
+    body_low = (resp.text or "").lower()
+    if any(tok in body_low for tok in ("perday", "per_day", "daily", "limit: 0", "billing")):
+        return None
+    ra = resp.headers.get("Retry-After", "").strip()
+    if ra.isdigit():
+        return max(5.0, min(25.0, float(ra)))
+    m = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', resp.text or "")
+    if m:
+        return max(5.0, min(25.0, float(m.group(1)) + 1.0))
+    return 18.0
+
+
+def _synthesize_gemini_tts(text: str, out_mp3: Path, config: Config) -> tuple[float, list[WordTiming]]:
+    """Use Gemini Flash TTS at a natural, crisp documentary pace with smart RPM retry."""
+    if not config.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY no configurada para Gemini TTS")
+
+    style_dir = (
+        "Lee en español latinoamericano a velocidad normal y fluida (ritmo ágil y natural, "
+        "sin pausas largas ni lentitud exagerada), con tono envolvente de misterio: "
+        if config.narrative_tone == "mistico"
+        else "Lee en español latinoamericano a velocidad normal, ágil y dinámica (ritmo vivo de "
+        "narrador de TikTok/YouTube, sin hablar lento ni hacer pausas largas): "
+    )
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{config.gemini_tts_model}:generateContent?key={config.gemini_api_key}"
+    )
+    payload = {
+        "contents": [{"parts": [{"text": f"{style_dir}{text}"}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": config.gemini_tts_voice}
+                }
+            },
+        },
+    }
+
+    resp: requests.Response | None = None
+    for attempt in range(2):
+        resp = requests.post(url, json=payload, timeout=60)
+        if resp.status_code in (429, 503) and attempt == 0:
+            delay = _parse_retry_delay_seconds(resp)
+            if delay is None:
+                resp.raise_for_status()
+            print(f"   ⏳ Gemini TTS alcanzó límite temporal ({resp.status_code}); esperando {delay:.0f}s para reintentar...")
+            time.sleep(delay)
+            continue
+        resp.raise_for_status()
+        break
+
+    assert resp is not None
+    parts = resp.json()["candidates"][0]["content"]["parts"]
+    inline = next(p["inlineData"] for p in parts if "inlineData" in p)
+    pcm_bytes = base64.b64decode(inline["data"])
+
+    wav_tmp = out_mp3.with_suffix(".wav")
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(wav_tmp), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(pcm_bytes)
+
+    speed = max(0.85, min(1.35, float(config.gemini_tts_speed)))
+    cmd = ["ffmpeg", "-y", "-i", str(wav_tmp)]
+    if abs(speed - 1.0) > 0.01:
+        cmd.extend(["-filter:a", f"atempo={speed:.3f}"])
+    cmd.extend(["-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)])
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    wav_tmp.unlink(missing_ok=True)
+
+    duration = get_audio_duration(out_mp3)
+    return duration, fallback_word_timings(text, duration)
+
+
+async def _synthesize_edge_tts(
+    text: str, out_mp3: Path, config: Config
+) -> tuple[float, list[WordTiming]]:
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        try:
+            communicate = edge_tts.Communicate(
+                text=text, voice=config.tts_voice, rate=config.tts_rate, pitch=config.tts_pitch
+            )
+            timings: list[WordTiming] = []
+            with open(out_mp3, "wb") as audio_file:
+                async for chunk in communicate.stream():
+                    ctype = chunk.get("type")
+                    if ctype == "audio":
+                        audio_file.write(chunk["data"])
+                    elif ctype == "WordBoundary":
+                        start_s = chunk["offset"] / 10_000_000.0
+                        dur_s = chunk["duration"] / 10_000_000.0
+                        word = str(chunk.get("text", "")).strip()
+                        if word:
+                            timings.append(WordTiming(text=word, start=start_s, end=start_s + dur_s))
+
+            duration = get_audio_duration(out_mp3)
+            if not timings:
+                timings = fallback_word_timings(text, duration)
+            return duration, timings
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2:
+                await asyncio.sleep(1.5 * (attempt + 1))
+    assert last_exc is not None
+    raise last_exc
+
+
+async def synthesize_scene_audio(
+    text: str, out_mp3: Path, config: Config
+) -> tuple[float, list[WordTiming]]:
+    """Single-scene helper (kept for compatibility; pipeline uses synthesize_all_scenes_consistent)."""
+    if config.tts_provider == "gemini" and config.gemini_api_key:
+        try:
+            return _synthesize_gemini_tts(text, out_mp3, config)
+        except Exception as exc:
+            print(f"   ⚠️ Gemini TTS no disponible ({exc}); usando edge-tts ({config.tts_voice})...")
+    return await _synthesize_edge_tts(text, out_mp3, config)
+
+
+async def synthesize_all_scenes_consistent(
+    texts: list[str],
+    audio_paths: list[Path],
+    config: Config,
+) -> tuple[list[tuple[float, list[WordTiming]]], str, str]:
+    """Synthesize ALL scenes guaranteeing 100% ONE single consistent voice across the entire video.
+
+    If Gemini TTS is selected and succeeds for every scene, all scenes use that single Gemini voice.
+    If Gemini TTS fails on ANY scene (e.g., 429 quota/rate limit), all scenes are cleanly synthesized
+    with ONE single edge-tts voice so two voices NEVER alternate within the same video.
+    """
+    edge_label = VOICE_PROFILES.get(config.voice_style, {}).get("label") or config.tts_voice
+    pace_sec = float(os.getenv("GEMINI_TTS_PACE_SEC", "2.0"))
+
+    if config.tts_provider == "gemini" and config.gemini_api_key:
+        gemini_results: list[tuple[float, list[WordTiming]]] = []
+        gemini_ok = True
+        for idx, (text, out_mp3) in enumerate(zip(texts, audio_paths)):
+            try:
+                res = _synthesize_gemini_tts(text, out_mp3, config)
+                gemini_results.append(res)
+                if pace_sec > 0 and idx + 1 < len(texts):
+                    await asyncio.sleep(pace_sec)
+            except Exception as exc:
+                print(
+                    f"⚠️ Gemini TTS falló en escena {idx + 1}/{len(texts)} ({exc}).\n"
+                    f"   🔄 Bloqueando UNA SOLA VOZ consistente ({edge_label}) para todas las escenas..."
+                )
+                gemini_ok = False
+                break
+
+        if gemini_ok:
+            label = f"Gemini TTS ({config.gemini_tts_voice} · x{config.gemini_tts_speed:.2f})"
+            return gemini_results, "gemini", label
+
+    # Single-voice edge-tts pass across ALL scenes (0..N-1)
+    edge_results: list[tuple[float, list[WordTiming]]] = []
+    for text, out_mp3 in zip(texts, audio_paths):
+        edge_results.append(await _synthesize_edge_tts(text, out_mp3, config))
+    return edge_results, "edge", edge_label
+
+
+def format_ass_time(seconds: float) -> str:
+    seconds = max(0.0, seconds)
+    hours = int(seconds // 3600)
+    minutes = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    centis = int(round((seconds - int(seconds)) * 100))
+    if centis >= 100:
+        secs += 1
+        centis = 0
+    return f"{hours}:{minutes:02d}:{secs:02d}.{centis:02d}"
+
+
+def _wrap_cue_lines(words: list[str], max_chars_per_line: int) -> str:
+    lines: list[str] = []
+    current = ""
+    for w in words:
+        candidate = f"{current} {w}".strip()
+        if current and len(candidate) > max_chars_per_line:
+            lines.append(current)
+            current = w
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    if len(lines) > 2:
+        lines = [lines[0], " ".join(lines[1:])]
+    return "\\N".join(lines)
+
+
+def group_words_into_cues(
+    timings: list[WordTiming],
+    words_per_cue: int = 4,
+    max_chars_per_line: int = 18,
+) -> list[tuple[float, float, str]]:
+    cues: list[tuple[float, float, str]] = []
+    i = 0
+    while i < len(timings):
+        chunk = timings[i : i + words_per_cue]
+        start = chunk[0].start
+        end = max(chunk[-1].end, start + 0.25)
+        words = [w.text.upper() for w in chunk]
+        cues.append((start, end, _wrap_cue_lines(words, max_chars_per_line)))
+        i += words_per_cue
+    return cues
+
+
+def _clean_upper_word(word: str) -> str:
+    return re.sub(r"[^A-ZÁÉÍÓÚÑÜ0-9]", "", word.upper())
+
+
+def _chunk_words_for_readability(
+    timings: list[WordTiming],
+    words_per_cue: int = 6,
+    max_chars_per_line: int = 22,
+    min_cue_seconds: float = 1.65,
+) -> list[list[WordTiming]]:
+    """Group words into natural, comfortable-to-read 2-line phrases (~1.7-2.8s dwell time)."""
+    if not timings:
+        return []
+
+    max_total_chars = max(24, max_chars_per_line * 2)
+    hard_max_words = max(words_per_cue + 1, 7)
+    chunks: list[list[WordTiming]] = []
+    buf: list[WordTiming] = []
+
+    def _buf_chars(items: list[WordTiming]) -> int:
+        return sum(len(w.text) for w in items) + max(0, len(items) - 1)
+
+    i = 0
+    while i < len(timings):
+        wt = timings[i]
+        buf.append(wt)
+        i += 1
+
+        dur = buf[-1].end - buf[0].start
+        chars = _buf_chars(buf)
+        raw_txt = wt.text.strip()
+        is_strong_punct = raw_txt.endswith((".", "?", "!", ";", "…"))
+        is_comma = raw_txt.endswith((",", ":"))
+
+        next_wt = timings[i] if i < len(timings) else None
+        next_would_overflow = (
+            next_wt is not None
+            and (len(buf) + 1 > hard_max_words or chars + 1 + len(next_wt.text) > max_total_chars)
+        )
+
+        should_flush = False
+        if next_wt is None:
+            should_flush = True
+        elif is_strong_punct and len(buf) >= 3 and dur >= 1.10:
+            should_flush = True
+        elif is_comma and len(buf) >= 4 and dur >= 1.45:
+            should_flush = True
+        elif next_would_overflow:
+            should_flush = True
+        elif len(buf) >= words_per_cue and dur >= min_cue_seconds:
+            if _clean_upper_word(raw_txt) not in TRAILING_CONNECTORS:
+                should_flush = True
+
+        if should_flush:
+            # Avoid leaving a dangling connector ('DE', 'EN', 'LA', 'QUE') alone at the end of a cue
+            if (
+                next_wt is not None
+                and len(buf) >= 4
+                and not is_strong_punct
+                and not is_comma
+                and _clean_upper_word(buf[-1].text) in TRAILING_CONNECTORS
+            ):
+                buf.pop()
+                i -= 1
+            chunks.append(buf)
+            buf = []
+
+    # Merge a tiny 1-2 word tail into the preceding chunk if it fits cleanly
+    if len(chunks) >= 2 and len(chunks[-1]) <= 2:
+        prev = chunks[-2]
+        tail = chunks[-1]
+        if (
+            not prev[-1].text.strip().endswith((".", "?", "!"))
+            and len(prev) + len(tail) <= hard_max_words + 1
+            and _buf_chars(prev + tail) <= max_total_chars + 8
+        ):
+            chunks[-2] = prev + tail
+            chunks.pop()
+
+    return chunks
+
+
+def _balance_two_lines(raw_words: list[str], max_chars_per_line: int) -> list[list[int]]:
+    """Split word indices into 1 or 2 visually balanced lines."""
+    total_len = sum(len(w) for w in raw_words) + max(0, len(raw_words) - 1)
+    if total_len <= max_chars_per_line or len(raw_words) <= 1:
+        return [list(range(len(raw_words)))]
+
+    best_split = 1
+    best_score = 10**9
+    for split in range(1, len(raw_words)):
+        l1 = sum(len(w) for w in raw_words[:split]) + (split - 1)
+        l2 = sum(len(w) for w in raw_words[split:]) + (len(raw_words) - split - 1)
+        overflow = max(0, l1 - max_chars_per_line) + max(0, l2 - max_chars_per_line)
+        score = overflow * 20 + abs(l1 - l2)
+        if score < best_score:
+            best_score = score
+            best_split = split
+    return [list(range(0, best_split)), list(range(best_split, len(raw_words)))]
+
+
+def group_words_progressive(
+    timings: list[WordTiming],
+    words_per_cue: int = 6,
+    max_chars_per_line: int = 22,
+    min_cue_seconds: float = 1.65,
+) -> list[tuple[float, float, str]]:
+    """Build comfortable, non-overlapping progressive ASS cues (~1.8-2.8s stable 2-line phrases)."""
+    chunks = _chunk_words_for_readability(
+        timings,
+        words_per_cue=words_per_cue,
+        max_chars_per_line=max_chars_per_line,
+        min_cue_seconds=min_cue_seconds,
+    )
+    cues: list[tuple[float, float, str]] = []
+    for c_idx, chunk in enumerate(chunks):
+        raw_words = [w.text.upper().replace("{", "(").replace("}", ")") for w in chunk]
+        line_indices = _balance_two_lines(raw_words, max_chars_per_line)
+        next_chunk_start = chunks[c_idx + 1][0].start if c_idx + 1 < len(chunks) else None
+
+        for active_wi, wt in enumerate(chunk):
+            start = wt.start
+            if active_wi + 1 < len(chunk):
+                end = max(start + 0.05, chunk[active_wi + 1].start)
+            else:
+                desired_end = max(start + 0.22, wt.end + 0.18)
+                if next_chunk_start is not None:
+                    end = min(desired_end, max(start + 0.05, next_chunk_start - 0.02))
+                else:
+                    end = desired_end
+
+            rendered_lines: list[str] = []
+            for line_group in line_indices:
+                parts: list[str] = []
+                for wi in line_group:
+                    w_txt = raw_words[wi]
+                    if wi == active_wi:
+                        parts.append(f"{ASS_YELLOW}{w_txt}{ASS_WHITE}")
+                    elif wi < active_wi:
+                        parts.append(f"{ASS_WHITE}{w_txt}")
+                    else:
+                        parts.append(f"{ASS_UPCOMING}{w_txt}{ASS_WHITE}")
+                rendered_lines.append(" ".join(parts))
+            cues.append((start, end, "\\N".join(rendered_lines)))
+    return cues
+
+
+def highlight_ass_cue(text: str) -> str:
+    safe = text.replace("{", "(").replace("}", ")").replace("\n", "\\N")
+    lines = safe.split("\\N")
+    all_tokens: list[tuple[int, int, str, int]] = []
+    for li, line in enumerate(lines):
+        for wi, word in enumerate(line.split()):
+            clean = re.sub(r"[^A-ZÁÉÍÓÚÑÜ0-9]", "", word.upper())
+            if not clean:
+                continue
+            has_digit = any(ch.isdigit() for ch in clean)
+            if not has_digit and (len(clean) < 4 or clean in SUB_STOPWORDS):
+                continue
+            all_tokens.append(((100 if has_digit else 0) + len(clean), li, word, wi))
+    if not all_tokens:
+        return safe
+    all_tokens.sort(key=lambda item: (-item[0], item[1], item[3]))
+    chosen = {(li, wi) for _, li, _, wi in all_tokens[:2]}
+    out_lines: list[str] = []
+    for li, line in enumerate(lines):
+        out_lines.append(
+            " ".join(
+                f"{ASS_YELLOW}{w}{ASS_WHITE}" if (li, wi) in chosen else w
+                for wi, w in enumerate(line.split())
+            )
+        )
+    return "\\N".join(out_lines)
+
+
+def build_ass_subtitles(
+    cues: list[tuple[float, float, str]],
+    ass_path: Path,
+    width: int = 1080,
+    height: int = 1920,
+    visual_style: str = "cinematic",
+    already_styled: bool = False,
+) -> Path:
+    """Write crisp ASS subtitles: upper-third in 9:16 full-frame, safe lane in atlas/16:9."""
+    is_landscape = width > height
+    if is_landscape:
+        fontsize, margin_lr, margin_v, alignment = 48, 130, 85, 2
+    elif visual_style == "atlas":
+        fontsize, margin_lr, margin_v, alignment = 45, 85, 415, 2
+    else:
+        fontsize, margin_lr, margin_v, alignment = 50, 75, 230, 8
+
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        f"PlayResX: {width}\n"
+        f"PlayResY: {height}\n"
+        "WrapStyle: 0\n"
+        "ScaledBorderAndShadow: yes\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+        "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: ModernDoc,DejaVu Sans,{fontsize},&H00FFFFFF,&H0047D4FF,&H00000000,&H96000000,"
+        f"-1,0,0,0,100,100,0,0,1,5,2,{alignment},{margin_lr},{margin_lr},{margin_v},1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+    events = []
+    for start, end, text in cues:
+        styled = text if already_styled else highlight_ass_cue(text)
+        events.append(f"Dialogue: 0,{format_ass_time(start)},{format_ass_time(end)},ModernDoc,,0,0,0,,{styled}")
+
+    out_ass = ass_path
+    out_ass.parent.mkdir(parents=True, exist_ok=True)
+    out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return out_ass

@@ -1,4 +1,4 @@
-"""CLI entrypoint for Phase 2: publish an approved video to selected platforms."""
+"""Phase 2 publisher entrypoint for bot-paranormalV2."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .publishers.tiktok import publish_tiktok
 from .publishers.youtube import publish_youtube
 from .telegram_client import send_message
 
-PLATFORM_PUBLISHERS: dict[str, Callable[[Path, dict, Config], str]] = {
+PUBLISHERS: dict[str, Callable[[Path, dict, Config], str]] = {
     "youtube": publish_youtube,
     "facebook": publish_facebook,
     "tiktok": publish_tiktok,
@@ -23,72 +23,49 @@ PLATFORM_PUBLISHERS: dict[str, Callable[[Path, dict, Config], str]] = {
 
 
 def resolve_platforms(raw: str) -> list[str]:
-    """Expand 'all' or comma-separated platform names into an ordered list."""
     cleaned = raw.strip().lower()
     if cleaned in {"all", "todas"}:
         return ["youtube", "facebook", "tiktok"]
-    selected = [p.strip() for p in cleaned.split(",") if p.strip() in PLATFORM_PUBLISHERS]
-    return selected
+    return [p.strip() for p in cleaned.split(",") if p.strip() in PUBLISHERS]
 
 
-def format_tiktok_copy_block(metadata: dict) -> str:
-    """Build a 1-tap copyable Telegram message containing TikTok caption and hashtags."""
-    tt_title, tt_desc, tt_tags = get_platform_meta(metadata, "tiktok")
-    parts = [p for p in (tt_title, tt_desc, " ".join(tt_tags)) if p]
-    raw_caption = "\n\n".join(parts)[:2200]
-    escaped = html.escape(raw_caption, quote=False)
-    return (
-        "🎵 <b>Descripción y hashtags listos para TikTok</b> "
-        "(toca el recuadro para copiar):\n"
-        f"<pre>{escaped}</pre>"
-    )
+def run_publish(platforms_arg: str, config: Config, output_dir: Path | None = None) -> dict[str, str]:
+    out = output_dir or config.output_dir
+    video_path = out / "video.mp4"
+    meta_path = out / "metadata.json"
+    if not video_path.exists() or not meta_path.exists():
+        raise FileNotFoundError(f"No se encontró {video_path} o {meta_path}.")
 
-
-def run_publish(platforms_arg: str, config: Config) -> dict[str, str]:
-    """Publish generated output/video.mp4 to all selected platforms."""
-    video_path = config.output_dir / "video.mp4"
-    metadata_path = config.output_dir / "metadata.json"
-
-    if not video_path.exists() or not metadata_path.exists():
-        raise FileNotFoundError(
-            f"No se encontró {video_path} o {metadata_path}. Ejecuta primero la generación."
-        )
-
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata = json.loads(meta_path.read_text(encoding="utf-8"))
     platforms = resolve_platforms(platforms_arg)
-    if not platforms:
-        raise ValueError(f"Plataformas inválidas: '{platforms_arg}'")
-
     results: dict[str, str] = {}
-    lines = [f"🚀 <b>Resultado de publicación</b>\n<b>Título:</b> {html.escape(str(metadata.get('titulo', '')))}\n"]
+    lines = [f"🚀 <b>Publicación V2</b>\n<b>Título:</b> {html.escape(str(metadata.get('titulo', '')))}\n"]
 
-    for platform in platforms:
-        fn = PLATFORM_PUBLISHERS[platform]
+    for plat in platforms:
         try:
-            outcome = fn(video_path, metadata, config)
-            results[platform] = f"OK: {outcome}"
-            lines.append(f"✅ <b>{platform.capitalize()}:</b> {html.escape(outcome)}")
+            outcome = PUBLISHERS[plat](video_path, metadata, config)
+            results[plat] = f"OK: {outcome}"
+            lines.append(f"✅ <b>{plat.capitalize()}:</b> {html.escape(outcome)}")
         except Exception as exc:
-            results[platform] = f"ERROR: {exc}"
-            lines.append(f"❌ <b>{platform.capitalize()}:</b> <code>{html.escape(str(exc))}</code>")
+            results[plat] = f"ERROR: {exc}"
+            lines.append(f"❌ <b>{plat.capitalize()}:</b> <code>{html.escape(str(exc))}</code>")
 
     send_message("\n".join(lines), config)
     if results.get("tiktok", "").startswith("OK:") and config.tiktok_mode.lower() != "direct":
-        send_message(format_tiktok_copy_block(metadata), config)
+        tt_t, tt_d, tt_tags = get_platform_meta(metadata, "tiktok")
+        caption = html.escape("\n\n".join(p for p in (tt_t, tt_d, " ".join(tt_tags)) if p)[:2200], quote=False)
+        send_message(f"🎵 <b>Copy para TikTok:</b>\n<pre>{caption}</pre>", config)
     return results
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Publica el video aprobado en redes sociales.")
-    parser.add_argument(
-        "--platforms",
-        default="all",
-        help="Plataformas destino: all, youtube, facebook, tiktok o lista separada por comas",
-    )
+    parser = argparse.ArgumentParser(description="Publica un video V2 aprobado.")
+    parser.add_argument("--platforms", default="all")
+    parser.add_argument("--output-dir", default="")
     args = parser.parse_args()
-
-    config = load_config()
-    run_publish(args.platforms, config)
+    cfg = load_config()
+    out = Path(args.output_dir) if args.output_dir else None
+    run_publish(args.platforms, cfg, output_dir=out)
 
 
 if __name__ == "__main__":
