@@ -19,7 +19,7 @@ on:
       count:
         description: "Cantidad de ideas (1-6)"
         required: false
-        default: "4"
+        default: "3"
         type: string
 
 permissions:
@@ -51,4 +51,4 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Generate and send daily verified ideas
-        run: python -m src.daily_ideas --count "${{ inputs.count || '4' }}" --focus "${{ inputs.focus || '' }}"
+        run: python -m src.daily_ideas --count "${{ inputs.count || '3' }}" --focus "${{ inputs.focus || '' }}"

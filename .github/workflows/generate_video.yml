@@ -21,15 +21,13 @@ on:
           - short
           - long
       visual_style:
-        description: "Estilo visual: atlas, retro16, real o pokemon"
+        description: "Estilo visual: atlas o retro16"
         required: false
         default: "atlas"
         type: choice
         options:
           - atlas
           - retro16
-          - real
-          - pokemon
       narrative_tone:
         description: "Tono narrativo: tecnico o mistico"
         required: false
