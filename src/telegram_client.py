@@ -78,7 +78,6 @@ def send_approval_video(
     sources = metadata.get("visual_sources") or {}
     src_line = " · ".join(f"{html.escape(str(k))} x{int(v)}" for k, v in sources.items()) if sources else ""
     voice_lbl = html.escape(str(metadata.get("voice_profile_label") or config.voice_profile_label))
-    biome_lbl = html.escape(str(metadata.get("active_biome") or ""))
     est_usd = float(metadata.get("estimated_google_usd") or 0.0)
     usd_line = f"<b>Crédito Google API est.:</b> ~${est_usd:.2f} USD\n" if est_usd > 0 else ""
     research_line = "<b>Investigación:</b> 🔎 Google Search en vivo\n" if metadata.get("grounded_with_search") else ""
@@ -86,9 +85,8 @@ def send_approval_video(
         f"🎬 <b>document_ai V2 — Video listo</b>\n"
         f"<b>Formato:</b> {html.escape(str(metadata.get('video_format', config.video_format)))} · "
         f"<b>Estilo:</b> {html.escape(str(metadata.get('visual_style', config.visual_style)))}\n"
-        f"<b>Voz:</b> {voice_lbl}"
-        + (f" · <b>Bioma:</b> {biome_lbl}" if biome_lbl else "")
-        + f"\n<b>Duración:</b> {mins}m {secs:02d}s · <b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
+        f"<b>Voz:</b> {voice_lbl}\n"
+        f"<b>Duración:</b> {mins}m {secs:02d}s · <b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
         + research_line
         + (f"<b>Fuentes:</b> {src_line}\n" if src_line else "")
         + usd_line

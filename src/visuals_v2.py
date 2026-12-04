@@ -126,6 +126,33 @@ def _has_forbidden_word(text: str, extra_forbidden: set[str] | None = None) -> b
     return bool(tokens & banned)
 
 
+AMERICAS_DESERT_HINTS = (
+    "mexico", "mexicano", "chihuahua", "coyame", "durango", "mapimi", "silencio",
+    "sonora", "coahuila", "baja", "atacama", "chile", "peru", "nazca",
+    "arizona", "nevada", "mojave", "utah", "roswell", "new mexico", "nuevo mexico", "texas",
+)
+OLD_WORLD_DESERT_BANNED_TAGS = {
+    "camel", "camels", "dromedary", "pyramid", "pyramids", "sphinx", "egypt",
+    "egyptian", "dubai", "sahara", "arab", "arabia", "bedouin", "caravan",
+    "mosque", "palace", "safari", "giraffe", "elephant", "lion", "kangaroo",
+}
+
+
+def _extra_regional_exclusions(topic: str, biome: str) -> tuple[set[str], str]:
+    """Block out-of-region cliches (e.g., camels/Egyptian pyramids on Mexican/American deserts)."""
+    if biome != "desert":
+        return set(), ""
+    t_norm = _norm_ascii(topic)
+    if any(h in t_norm for h in ("egypt", "egipto", "sahara", "arabia", "dubai", "marruecos", "morocco")):
+        return set(), ""
+    if any(h in t_norm for h in AMERICAS_DESERT_HINTS) or not t_norm:
+        return (
+            OLD_WORLD_DESERT_BANNED_TAGS,
+            "camels, dromedary, Egyptian pyramids, sphinx, Sahara caravan, Bedouin, palm oasis",
+        )
+    return set(), ""
+
+
 def detect_biome(topic: str, prompt_en: str = "", explicit_biome: str = "") -> str:
     """Resolve the exact geographic biome of the documentary so visuals stay 100% in-context."""
     clean_exp = (explicit_biome or "").strip().lower()
@@ -450,6 +477,7 @@ def _fetch_gemini_image(
     config: Config,
     state: VisualRunState,
     biome: str = "mountain",
+    topic: str = "",
 ) -> tuple[Image.Image | None, str]:
     """Generate a biome-locked image via Google Nano Banana / Gemini Image API ($10/mo AI Pro credits)."""
     if (
@@ -475,10 +503,12 @@ def _fetch_gemini_image(
         candidates = discovered[:3] if discovered else ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"]
 
     biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
+    _, regional_neg = _extra_regional_exclusions(topic, biome)
+    combined_neg = ", ".join(p for p in (biome_neg, regional_neg) if p)
     styled = _styled_prompt(prompt_en, config)
     full_prompt = (
-        f"{styled}. Strictly avoid: {biome_neg}, text, letters, captions, logos, watermarks, split frames."
-        if biome_neg
+        f"{styled}. Strictly avoid: {combined_neg}, text, letters, captions, logos, watermarks, split frames."
+        if combined_neg
         else f"{styled}. Strictly avoid: text, letters, captions, logos, watermarks, split frames."
     )
     aspect = "16:9" if config.is_long else "9:16"
@@ -506,13 +536,15 @@ def _fetch_gemini_image(
             if resp.status_code == 404:
                 break
             if _is_google_billing_or_quota_block(resp.status_code, resp.text):
+                err_snip = (resp.text or "").replace("\n", " ")[:180]
                 print(
-                    f"   ℹ️ Nano Banana API ({model}) no disponible en esta cuenta (HTTP {resp.status_code} — "
-                    "requiere créditos/billing de Google AI Pro activos); usando respaldo automático."
+                    f"   ℹ️ Nano Banana API ({model}) no disponible (HTTP {resp.status_code}: {err_snip}); "
+                    "usando respaldo automático."
                 )
                 state.disabled_providers.add("google_image")
                 return None, ""
             if not resp.ok:
+                print(f"   ⚠️ Nano Banana ({model}) devolvió HTTP {resp.status_code}; probando siguiente modelo...")
                 break
 
             data = resp.json()
@@ -536,12 +568,12 @@ def _fetch_veo_api_clip(
     config: Config,
     state: VisualRunState,
     biome: str = "mountain",
+    topic: str = "",
 ) -> tuple[Path | None, str]:
     """Generate an animated clip via Veo 3.1 REST API (predictLongRunning) with strict USD cap."""
     if (
         not config.gemini_api_key
         or config.google_genmedia_mode != "veo_hybrid"
-        or config.visual_style == "atlas"
         or "google_veo" in state.disabled_providers
         or state.veo_api_clips >= config.veo_api_max_clips
     ):
@@ -564,7 +596,8 @@ def _fetch_veo_api_clip(
 
     aspect = "16:9" if config.is_long else "9:16"
     biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
-    neg = f"text, captions, watermark, logo, split screen, {biome_neg}".strip(", ")
+    _, regional_neg = _extra_regional_exclusions(topic, biome)
+    neg = ", ".join(p for p in ("text, captions, watermark, logo, split screen", biome_neg, regional_neg) if p)
     clean_prompt = sanitize_prompt(prompt_veo).strip()
     headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
 
@@ -587,13 +620,15 @@ def _fetch_veo_api_clip(
             if resp.status_code == 404:
                 break
             if _is_google_billing_or_quota_block(resp.status_code, resp.text):
+                err_snip = (resp.text or "").replace("\n", " ")[:180]
                 print(
-                    f"   ℹ️ Veo API ({model}) no disponible en esta cuenta (HTTP {resp.status_code}); "
+                    f"   ℹ️ Veo API ({model}) no disponible (HTTP {resp.status_code}: {err_snip}); "
                     "continuando con imágenes Nano Banana / respaldo."
                 )
                 state.disabled_providers.add("google_veo")
                 return None, ""
             if not resp.ok:
+                print(f"   ⚠️ Veo API ({model}) devolvió HTTP {resp.status_code}; probando siguiente modelo...")
                 break
             op_name = str(resp.json().get("name", "")).strip()
             break
@@ -706,10 +741,12 @@ def _fetch_biome_locked_stock(
     biome: str,
     config: Config,
     state: VisualRunState,
+    topic: str = "",
 ) -> tuple[Image.Image | None, str]:
-    """Fetch Pixabay/Wikimedia photos strictly matching the case biome (never flowers on desert)."""
+    """Fetch Pixabay/Wikimedia photos strictly matching the case geography (no flowers or camels in Mexico)."""
     bcfg = BIOME_CONFIGS.get(biome, BIOME_CONFIGS["mountain"])
-    forbidden: set[str] = set(bcfg.get("forbidden_tags", set()))  # type: ignore[arg-type]
+    regional_banned, _ = _extra_regional_exclusions(topic, biome)
+    forbidden: set[str] = set(bcfg.get("forbidden_tags", set())) | regional_banned  # type: ignore[arg-type]
     biome_queries: list[str] = list(bcfg.get("queries", ["night sky", "dark clouds"]))  # type: ignore[arg-type]
 
     queries: list[str] = []
@@ -835,9 +872,11 @@ def resolve_scene_visuals(
     out_path = temp_dir / f"vis_{scene_idx:02d}_0.jpg"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # In 'atlas' mode (documentary PiP cards over 3D relief maps), real biome-locked photos look more authentic and render much faster.
-    if config.visual_style == "atlas" or config.visual_mode == "stock":
-        stock_img, stock_label = _fetch_biome_locked_stock(search_query, biome, config, state)
+    # Stock-first ONLY when explicitly forced via VISUAL_MODE=stock (or GenMedia disabled in atlas)
+    if config.visual_mode == "stock" or (
+        config.visual_style == "atlas" and config.google_genmedia_mode == "off"
+    ):
+        stock_img, stock_label = _fetch_biome_locked_stock(search_query, biome, config, state, topic=topic)
         if stock_img is not None:
             apply_visual_style(stock_img, config).save(out_path, quality=95)
             state.successful_images.append(out_path)
@@ -845,15 +884,17 @@ def resolve_scene_visuals(
             print(f"   🏜️ Escena {scene_num:02d} ({biome}): visual documental vía {stock_label}")
             return [out_path]
 
-    # Automated Veo 3.1 API clip on hero scene (only when GOOGLE_GENMEDIA_MODE=veo_hybrid and under USD cap)
+    # Automated Veo 3.1 API clip on hero scene (works in ALL styles including Atlas hook!)
     is_hero_scene = bool(scene.get("is_hero")) or scene_idx == 0
-    if is_hero_scene and config.google_genmedia_mode == "veo_hybrid" and config.visual_style != "atlas":
+    if is_hero_scene and config.google_genmedia_mode == "veo_hybrid":
         veo_prompt = str(scene.get("prompt_veo") or "").strip() or (
             f"Slow cinematic camera motion, {prompt_en}, documentary film style, ambient environmental sound only, no speech"
         )
         veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
         try:
-            clip_path, veo_label = _fetch_veo_api_clip(veo_prompt, veo_mp4, config, state, biome=biome)
+            clip_path, veo_label = _fetch_veo_api_clip(
+                veo_prompt, veo_mp4, config, state, biome=biome, topic=topic
+            )
             if clip_path is not None:
                 state.record(veo_label)
                 print(f"   🎬 Escena {scene_num:02d} ({biome}): clip animado vía {veo_label}")
@@ -861,10 +902,10 @@ def resolve_scene_visuals(
         except Exception as exc:
             print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
 
-    # Automated Nano Banana (Gemini Image API) using Google AI Pro $10/mo developer credits
+    # Automated Nano Banana (Gemini Image API) — runs in ALL styles (including custom archival Atlas cards!)
     if config.google_genmedia_mode in {"nano_banana", "veo_hybrid"}:
         try:
-            nb_img, nb_label = _fetch_gemini_image(prompt_en, config, state, biome=biome)
+            nb_img, nb_label = _fetch_gemini_image(prompt_en, config, state, biome=biome, topic=topic)
             if nb_img is not None:
                 apply_visual_style(nb_img, config).save(out_path, quality=95)
                 state.successful_images.append(out_path)
@@ -873,6 +914,16 @@ def resolve_scene_visuals(
                 return [out_path]
         except Exception as exc:
             print(f"   ⚠️ Nano Banana API no disponible ({exc}); usando respaldo...")
+
+    # If atlas fell through Google GenMedia (e.g., billing not enabled yet), prefer archival stock over slow AI Horde
+    if config.visual_style == "atlas":
+        stock_img, stock_label = _fetch_biome_locked_stock(search_query, biome, config, state, topic=topic)
+        if stock_img is not None:
+            apply_visual_style(stock_img, config).save(out_path, quality=95)
+            state.successful_images.append(out_path)
+            state.record(stock_label)
+            print(f"   🏜️ Escena {scene_num:02d} ({biome}): visual documental vía {stock_label}")
+            return [out_path]
 
     fetchers = [
         ("cloudflare", "Cloudflare FLUX", lambda: _fetch_cloudflare(prompt_en, config)),
@@ -899,7 +950,7 @@ def resolve_scene_visuals(
                 if state.provider_failures[key] >= 2:
                     state.disabled_providers.add(key)
 
-    stock_img, stock_label = _fetch_biome_locked_stock(search_query, biome, config, state)
+    stock_img, stock_label = _fetch_biome_locked_stock(search_query, biome, config, state, topic=topic)
     if stock_img is not None:
         apply_visual_style(stock_img, config).save(out_path, quality=95)
         state.successful_images.append(out_path)

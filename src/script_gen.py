@@ -215,12 +215,12 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
 
     research_prompt = (
         f'Investiga en fuentes reales y confiables el tema documental: "{topic}".\n'
-        "Redacta un dossier factual conciso en español (máximo 350 palabras) con:\n"
-        "1. Ubicación geográfica exacta y bioma/clima real (desierto, bosque, montaña, costa, ciudad, etc.).\n"
-        "2. Cronología y fechas verificables del caso o origen documentado de la leyenda.\n"
-        "3. Hechos confirmados por prensa, historia, ciencia o registros oficiales.\n"
+        "Redacta un dossier factual conciso en español (máximo 350 palabras) enfocado en la historia del caso:\n"
+        "1. Lugar y fecha exacta del caso (breve, sin extenderse en geografía ni clima).\n"
+        "2. Cronología verificable de los hechos o del origen documentado de la leyenda.\n"
+        "3. Datos confirmados por prensa, historia, ciencia o registros oficiales.\n"
         "4. Explicación científica/escéptica vs. versión folclórica o del misterio.\n"
-        "5. Qué afirmaciones populares NO tienen evidencia confirmada (para evitar presentarlas como hechos).\n"
+        "5. Qué afirmaciones populares NO tienen evidencia confirmada (para no presentarlas como hechos).\n"
         "Prohibido inventar datos, porcentajes o testigos."
     )
     payload = {
@@ -338,7 +338,8 @@ def create_script_v2(
 
         special_rules: list[str] = [
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
-            "RESPETA ESTRICTAMENTE EL BIOMA REAL DEL LUGAR en todos los prompts visuales (si es desierto: solo terreno árido, polvo, rocas, matorral seco; NUNCA bosques verdes, flores ni praderas).",
+            "PROHIBIDO usar la palabra 'bioma' en 'narracion' o dedicar una escena de relleno a describir el clima o el terreno; 'tipo_bioma' y 'entorno_visual' son SOLO guías internas para las imágenes. Menciona el lugar brevemente solo si aporta a la historia.",
+            "En los campos visuales en inglés ('prompt_imagen', 'prompt_veo', 'search_query'), respeta la geografía real exacta (ej. en desiertos de México/América: matorral seco, rocas, tierra rojiza; NUNCA camellos, pirámides de Egipto, flores ni bosques verdes).",
         ]
         if start == 0:
             special_rules.append(
