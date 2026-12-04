@@ -364,7 +364,9 @@ def create_script_v2(
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
             "PROHIBIDO usar la palabra 'bioma' en 'narracion' o dedicar una escena de relleno a describir el clima o el terreno; 'tipo_bioma' y 'entorno_visual' son SOLO guías internas para las imágenes. Menciona el lugar brevemente solo si aporta a la historia.",
             "GANCHO VISUAL OBLIGATORIO DEL TEMA CENTRAL: aunque el tono sea técnico o el fenómeno no esté comprobado científicamente, 'prompt_imagen' y 'prompt_veo' de la Escena 1 (y de al menos una escena clave de clímax) DEBEN mostrar explícitamente y de forma cinematográfica al PROTAGONISTA CENTRAL DEL CASO en el lugar real (ej.: si es un OVNI, una nave/disco metálico brillante o luces anómalas surcando el cielo sobre el desierto; si es el Charro Negro, un jinete oscuro con sombrero charro en un camino colonial nocturno; si es un críptido/fantasma/criatura, su silueta inquietante en la bruma; si es un barco fantasma, un velero espectral en la niebla). PROHIBIDO mostrar solo un paisaje vacío en la Escena 1 cuando el tema promete un fenómeno o entidad concreta.",
-            "En los campos visuales en inglés ('prompt_imagen', 'prompt_veo', 'search_query'), respeta la geografía real exacta (ej. en desiertos de México/América: matorral seco, rocas, tierra rojiza; NUNCA camellos, pirámides de Egipto, flores ni bosques verdes).",
+            "VARIEDAD VISUAL ESTRICTA (PROHIBIDO REPETIR ENCUADRES): CADA escena DEBE tener un sujeto principal, plano y luz TOTALMENTE DISTINTOS a la escena anterior. Alterna entre: (1) plano amplio del fenómeno en el cielo/horizonte, (2) primer plano macro de un objeto o pista (radar de época, radio antigua, brújula, restos metálicos, documento de archivo, instrumento científico), (3) interior oscuro o sala de control/investigación, (4) carretera nocturna con faros o siluetas de testigos/investigadores, (5) edificio, monumento o lugar histórico concreto. NUNCA describas dos paisajes vacíos similares seguidos.",
+            "En 'search_query' escribe en CADA escena una entidad o sujeto concreto y DIFERENTE buscable en Wikipedia/Wikimedia (ej. 'Coyame del Sotol', 'Athena RTV rocket', 'USAF radar station 1970s', 'Chihuahuan Desert', 'Cessna aircraft').",
+            "En los campos visuales en inglés ('prompt_imagen', 'prompt_veo'), respeta la geografía real exacta (ej. en desiertos de México/América: NUNCA camellos, pirámides de Egipto, flores ni bosques verdes).",
         ]
         if start == 0:
             special_rules.append(
@@ -471,11 +473,20 @@ def create_script_v2(
             is_hero = global_idx in hero_indices
             narr = strip_narration_artifacts(str(sc.get("narracion", "")))
             prompt_img = str(sc.get("prompt_imagen", "")).strip()
-            # Anchor outdoor prompts with the case biome so AI never drifts into flowers/wrong terrain
-            indoor_hints = ("indoor", "interior", "room", "office", "laboratory", "desk", "archive", "map")
-            if biome_anchor and not any(h in prompt_img.lower() for h in indoor_hints):
-                if biome_anchor.split(",")[0].lower() not in prompt_img.lower():
-                    prompt_img = f"{prompt_img}, {biome_anchor}"
+            # Only append a short location hint if the prompt is an unanchored outdoor landscape
+            # (NEVER copy-paste the full long biome_anchor onto every scene — that causes repetitive AI frames!)
+            non_landscape_hints = (
+                "indoor", "interior", "room", "office", "laboratory", "desk", "archive", "map",
+                "close-up", "closeup", "macro", "radar", "radio", "compass", "document",
+                "newspaper", "screen", "control", "cockpit", "vehicle", "truck", "jeep", "aircraft",
+            )
+            short_anchor = biome_anchor.split(",")[0].strip() if biome_anchor else ""
+            if (
+                short_anchor
+                and not any(h in prompt_img.lower() for h in non_landscape_hints)
+                and short_anchor.lower() not in prompt_img.lower()
+            ):
+                prompt_img = f"{prompt_img}, set in {short_anchor}"
             prompt_veo = str(sc.get("prompt_veo", "")).strip()
             if is_hero and not prompt_veo:
                 prompt_veo = (

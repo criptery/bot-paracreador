@@ -12,6 +12,16 @@ from .script_gen import call_llm_json
 from .telegram_client import send_message
 
 
+VALID_STYLES = {"atlas", "cinematic", "retro16", "real", "pokemon"}
+STYLE_BADGES: dict[str, str] = {
+    "atlas": "🗺️ atlas",
+    "cinematic": "🎬 cinematic",
+    "real": "📷 real",
+    "retro16": "🕹️ retro16",
+    "pokemon": "🎮 pokemon",
+}
+
+
 def build_topic_step1_keyboard() -> dict[str, Any]:
     """Inline buttons compatible with cloudflare_worker/worker.js Step 1 handler."""
     return {
@@ -42,22 +52,29 @@ def _build_ideas_prompt(count: int, focus: str = "") -> str:
         "  • Críptidos regionales, pueblos fantasma y misterios paranormales históricos verificables.\n\n"
         "PROHIBIDO (fuera de nicho):\n"
         "- Nada de cultura pop, celebridades modernas (Elon Musk, etc.), costumbres ligeras (siesta, comida), ni sondas espaciales técnicas aburridas.\n\n"
-        "REGLAS ESTRICTAS ANTI-ALUCINACIÓN:\n"
-        "1. CADA tema DEBE existir en registros reales (archivos, prensa, folclore reconocido o Wikipedia).\n"
-        "2. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
-        "3. Formato OBLIGATORIO del campo 'tema':\n"
+        "REGLAS ESTRICTAS ANTI-ALUCINACIÓN Y CALIDAD V2:\n"
+        "1. CADA tema DEBE existir en registros reales (archivos, prensa, folclore reconocido o Wikipedia en español/inglés) para que nuestra búsqueda en vivo en Google y Wikipedia encuentre datos y fotos reales.\n"
+        "2. CADA tema DEBE tener un protagonista o fenómeno visual potente para el gancho de los primeros 3 segundos (OVNI, entidad del folclore, críptido, objeto histórico, luz anómala o lugar emblemático).\n"
+        "3. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
+        "4. Formato OBLIGATORIO del campo 'tema':\n"
         "   'Nombre del Caso (Lugar exacto, época/año — Breve hecho verificable en máximo 12 palabras)'\n"
         "   Ejemplo: 'La Zona del Silencio (Mapimí, Durango, México, desde 1970 — Anomalías de radio y caída del cohete Athena)'\n"
-        "4. Evita violencia gráfica o suicidios.\n"
-        "5. Sugiere ÚNICAMENTE estilo 'atlas' o 'retro16', y prioriza formato 'short' (65-80s viral para TikTok/Shorts; recuerda subir máx 1-2 videos/día).\n\n"
+        "5. Evita violencia gráfica o suicidios.\n"
+        "6. Elige el mejor 'estilo_sugerido' entre TODOS los modos V2 disponibles (varíalos en las propuestas del día):\n"
+        "   - 'atlas': casos geográficos, OVNI o anomalías de zona con mapa 3D + fotos reales + gancho Veo/Nano Banana.\n"
+        "   - 'cinematic': expedientes de alto impacto combinando fotos reales de Wikipedia + reconstrucciones cinematográficas + gancho Veo.\n"
+        "   - 'real': casos históricos con abundante archivo fotográfico real en Wikipedia/prensa.\n"
+        "   - 'retro16': leyendas oscuras, críptidos nocturnos y folclore de México/LATAM en pixel art 16-bit SNES.\n"
+        "   - 'pokemon': críptidos, criaturas misteriosas o pueblos enigmáticos en pixel art nostálgico GBA.\n"
+        "7. Prioriza formato 'short' (85-110s viral para TikTok/Shorts/Reels; ocasionalmente puedes sugerir 'long' si el caso da para documental extenso).\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
         "    {\n"
         '      "tema": "Nombre (Lugar, época — Hecho verificable)",\n'
         '      "tono_sugerido": "tecnico o mistico",\n'
-        '      "formato_sugerido": "short",\n'
-        '      "estilo_sugerido": "atlas o retro16",\n'
+        '      "formato_sugerido": "short o long",\n'
+        '      "estilo_sugerido": "atlas, cinematic, real, retro16 o pokemon",\n'
         '      "gancho": "Pregunta o contraste brutal de 1 frase para los primeros 3 segundos"\n'
         "    }\n"
         "  ]\n"
@@ -82,9 +99,9 @@ def generate_daily_ideas(
         tema = str(item.get("tema", "")).strip()
         if not tema:
             continue
-        estilo = str(item.get("estilo_sugerido", "atlas")).strip().lower()
-        if estilo not in {"atlas", "retro16"}:
-            estilo = "atlas"
+        estilo = str(item.get("estilo_sugerido", "cinematic")).strip().lower()
+        if estilo not in VALID_STYLES:
+            estilo = "cinematic"
         cleaned.append(
             {
                 "tema": tema,
@@ -103,12 +120,13 @@ def format_idea_card(idx: int, idea: dict[str, str]) -> str:
     """Format an idea card ending with 'Tema: ...' so worker.js callbacks extract it cleanly."""
     tone = "🔮 Místico" if idea.get("tono_sugerido") == "mistico" else "🔬 Técnico"
     fmt = "Largo 16:9" if idea.get("formato_sugerido") == "long" else "Corto 9:16"
-    style = html.escape(idea.get("estilo_sugerido", "retro16"))
+    style_raw = str(idea.get("estilo_sugerido", "cinematic")).strip().lower()
+    style = html.escape(STYLE_BADGES.get(style_raw, style_raw))
     gancho = html.escape(idea.get("gancho", ""))
     tema = html.escape(idea["tema"])
     return (
         f"💡 <b>Idea diaria #{idx}</b>\n"
-        f"<b>Sugerencia:</b> {tone} · {fmt} · estilo <code>{style}</code>\n"
+        f"<b>Sugerencia:</b> {tone} · {fmt} · {style}\n"
         + (f"<i>{gancho}</i>\n" if gancho else "")
         + f"\n<b>Tema:</b> {tema}"
     )
@@ -118,7 +136,8 @@ def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[di
     """Generate daily ideas and push interactive cards to Telegram."""
     ideas = generate_daily_ideas(config, count=count, focus=focus)
     send_message(
-        f"🗞️ <b>Ideas diarias de nicho ganador ({len(ideas)} opciones · Atlas / Retro16)</b>\n"
+        f"🗞️ <b>Ideas diarias V2 — Nicho ganador ({len(ideas)} opciones · todos los estilos)</b>\n"
+        "Cada idea está pensada para <b>Google Search + fotos reales Wikipedia + gancho Veo/Nano Banana</b>.\n"
         "Elige <b>1 o 2 máximo hoy</b> (espaciados 8h para cuidar el alcance en TikTok):",
         config,
     )

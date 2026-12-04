@@ -239,11 +239,22 @@ def _synthesize_gemini_tts(text: str, out_mp3: Path, config: Config) -> tuple[fl
         wf.writeframes(pcm_bytes)
 
     speed = max(0.85, min(1.35, float(config.gemini_tts_speed)))
-    cmd = ["ffmpeg", "-y", "-i", str(wav_tmp)]
+    afilters = ["aresample=44100", "highpass=f=75", "dynaudnorm=f=150:g=15:m=6"]
     if abs(speed - 1.0) > 0.01:
-        cmd.extend(["-filter:a", f"atempo={speed:.3f}"])
-    cmd.extend(["-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)])
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        afilters.append(f"atempo={speed:.3f}")
+    cmd = [
+        "ffmpeg", "-y", "-i", str(wav_tmp),
+        "-filter:a", ",".join(afilters),
+        "-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if res.returncode != 0:
+        # Ultra-safe fallback without dynamic normalization if an FFmpeg build rejects a filter
+        fallback_cmd = ["ffmpeg", "-y", "-i", str(wav_tmp)]
+        if abs(speed - 1.0) > 0.01:
+            fallback_cmd.extend(["-filter:a", f"atempo={speed:.3f}"])
+        fallback_cmd.extend(["-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)])
+        subprocess.run(fallback_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     wav_tmp.unlink(missing_ok=True)
 
     duration = get_audio_duration(out_mp3)
@@ -349,7 +360,8 @@ async def synthesize_all_scenes_consistent(
     if config.tts_provider == "gemini" and config.gemini_api_key:
         label = f"Gemini TTS ({config.gemini_tts_voice} · x{config.gemini_tts_speed:.2f})"
 
-        # 1) Preferred path: Continuous single-take (1 take for <=12 scenes & <=480 words; 2-3 chapter takes for long videos)
+        # 1) Preferred path: Short studio takes (3 scenes / <=135 words ~30-40s per take)
+        # Prevents Gemini 2.5 preview-tts long-audio hiss buildup while avoiding per-scene tonal jumps.
         if len(texts) >= 2:
             groups: list[tuple[list[str], list[Path]]] = []
             cur_t: list[str] = []
@@ -357,7 +369,7 @@ async def synthesize_all_scenes_consistent(
             cur_w = 0
             for t, p in zip(texts, audio_paths):
                 wc = len(t.split())
-                if cur_t and (len(cur_t) >= 12 or cur_w + wc > 480):
+                if cur_t and (len(cur_t) >= 3 or cur_w + wc > 135):
                     groups.append((cur_t, cur_p))
                     cur_t, cur_p, cur_w = [], [], 0
                 cur_t.append(t)
@@ -365,6 +377,13 @@ async def synthesize_all_scenes_consistent(
                 cur_w += wc
             if cur_t:
                 groups.append((cur_t, cur_p))
+            # Avoid a lonely 1-scene tail by folding it into the previous take if total stays <=165 words
+            if len(groups) >= 2 and len(groups[-1][0]) == 1:
+                prev_w = sum(len(x.split()) for x in groups[-2][0])
+                tail_w = len(groups[-1][0][0].split())
+                if prev_w + tail_w <= 165:
+                    groups[-2] = (groups[-2][0] + groups[-1][0], groups[-2][1] + groups[-1][1])
+                    groups.pop()
 
             try:
                 take_results: list[tuple[float, list[WordTiming]]] = []
@@ -376,8 +395,8 @@ async def synthesize_all_scenes_consistent(
                     if pace_sec > 0 and g_idx + 1 < len(groups):
                         await asyncio.sleep(pace_sec)
                 print(
-                    f"🎙️ Narración continua en {len(groups)} toma(s) completada "
-                    "(tono uniforme sin cortes entre escenas)."
+                    f"🎙️ Narración limpia en {len(groups)} bloque(s) de ~30s completada "
+                    "(sin ruido acumulado y volumen normalizado)."
                 )
                 return take_results, "gemini", label
             except Exception as exc:

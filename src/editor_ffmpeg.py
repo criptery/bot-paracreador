@@ -66,11 +66,27 @@ def _input_and_filter(
 
     if is_video:
         in_args = ["-stream_loop", "-1", "-t", f"{dur:.6f}", "-i", str(visual_path)]
-        chain = (
-            f"[{input_idx}:v]"
-            f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
-            f"crop={w}:{h},fps={fps},setsar=1,format=yuv420p"
-        )
+        if config.visual_style in {"retro16", "pokemon"}:
+            # Match animated Veo hook clip seamlessly to the crisp pixel-art grid of retro16/pokemon scenes
+            px_w, px_h = (
+                ((270, 152) if w > h else (180, 320))
+                if config.visual_style == "pokemon"
+                else ((480, 270) if w > h else (270, 480))
+            )
+            chain = (
+                f"[{input_idx}:v]"
+                f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop={w}:{h},"
+                f"scale={px_w}:{px_h}:flags=bilinear,"
+                f"scale={w}:{h}:flags=neighbor,"
+                f"fps={fps},setsar=1,format=yuv420p"
+            )
+        else:
+            chain = (
+                f"[{input_idx}:v]"
+                f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop={w}:{h},fps={fps},setsar=1,format=yuv420p"
+            )
         return in_args, chain, True
 
     if config.visual_style == "atlas" or visual_path.name.startswith("map_ctx_"):

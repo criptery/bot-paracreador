@@ -106,6 +106,35 @@ BIOME_CONFIGS: dict[str, dict[str, object]] = {
     },
 }
 
+WIKI_BAD_FILE_TOKENS = {
+    "logo", "icon", "flag", "bandera", "escudo", "coat", "arms", "seal", "sello",
+    "map", "mapa", "locator", "location", "diagram", "chart", "graph", "svg",
+    "signature", "firma", "commons", "wikipedia", "wikinews", "stub", "ambox",
+    "padlock", "question", "disambig", "folder", "nuvola", "crystal", "emblem",
+    "portrait", "mugshot", "headshot", "selfie", "cartoon", "drawing", "poster",
+}
+
+SHOT_VARIETY_CUES: tuple[str, ...] = (
+    "dramatic low-angle wide establishing shot focusing on the central mystery phenomenon, twilight sky",
+    "tight macro close-up of a period investigative artifact or physical clue, shallow depth of field, moody rim lighting",
+    "atmospheric dimly lit archival interior or vintage monitoring station, warm tungsten desk lamp light, shadows",
+    "nocturnal medium shot along a remote road or field with dramatic beam of headlights or flashlight cutting through dusk",
+    "striking wide climax visual reconstruction of the central phenomenon in the sky or horizon, dramatic contrast",
+    "high-altitude angled aerial documentary perspective showing distinct terrain geometry at golden hour",
+    "over-the-shoulder silhouetted investigator examining mysterious evidence, cinematic 35mm film grain",
+    "moody atmospheric dawn shot with strong foreground framing object and distant horizon",
+)
+
+PIXEL_SHOT_VARIETY_CUES: tuple[str, ...] = (
+    "dramatic wide pixel-art establishing scene showcasing the central mystery entity or glowing phenomenon in the twilight sky",
+    "close-up pixel-art cut-in of an eerie clue, vintage radio, relic, or glowing tracks in crisp pixel sprites",
+    "moody interior pixel-art room with flickering desk lamp, maps on the wall, and deep shadows",
+    "nocturnal pixel-art side-view road or trail with dramatic headlight beams or lantern glow cutting through mist",
+    "epic climax wide pixel-art confrontation or sighting scene with vivid contrast and glowing highlights",
+    "angled top-down RPG exploration perspective of the mysterious location and terrain landmarks",
+    "silhouetted pixel-art explorer facing the unknown horizon at night under starry pixel skies",
+    "atmospheric dawn pixel-art vista with foreground tree/rock framing and eerie distant silhouette",
+)
 SKIP_WORDS = {
     "portrait", "selfie", "person", "people", "woman", "women", "man", "men",
     "girl", "boy", "face", "smile", "youtuber", "celebrity", "logo", "icon",
@@ -332,9 +361,11 @@ def _styled_prompt(prompt_en: str, config: Config) -> str:
         else "moody archival investigative documentary lighting"
     )
     if config.visual_style == "pokemon":
-        return f"{safe}, Game Boy Advance Pokemon pixel art RPG environment, {tone}, no HUD, no text"
+        return f"{safe}, Game Boy Advance Pokemon FireRed/Emerald pixel art RPG scene, crisp 16-bit pixel sprites, {tone}, no HUD, no dialogue box, no text"
     if config.visual_style == "retro16":
-        return f"{safe}, 16-bit SNES atmospheric pixel art illustration, {tone}, no text"
+        return f"{safe}, 16-bit SNES atmospheric dark pixel art illustration, crisp retro pixel shading, {tone}, no HUD, no text"
+    if config.visual_style == "real":
+        return f"{safe}, authentic archival historical documentary photograph, natural period film grain, candid realism, {tone}, no text"
     return f"{safe}, 35mm cinematic historical documentary still frame, {tone}, photorealistic, no text"
 
 
@@ -480,8 +511,9 @@ def _fetch_gemini_image(
     state: VisualRunState,
     biome: str = "mountain",
     topic: str = "",
+    scene_idx: int = 0,
 ) -> tuple[Image.Image | None, str]:
-    """Generate a biome-locked image via Nano Banana API (with Image Search Grounding on 3.1 models)."""
+    """Generate a visually distinct, biome-safe image via Nano Banana API (with Image Search Grounding)."""
     if (
         not config.gemini_api_key
         or config.google_genmedia_mode not in {"nano_banana", "veo_hybrid"}
@@ -494,7 +526,6 @@ def _fetch_gemini_image(
     else:
         discovered = _get_google_models(config, state).get("image") or []
         if config.enable_image_search_grounding:
-            # Prefer Gemini 3.1 image models (support live Google Image Search Grounding) then 2.5 Flash Image
             grounded_first = [m for m in discovered if "3.1" in m or "3-pro" in m]
             rest = [m for m in discovered if m not in grounded_first]
             candidates = (grounded_first + rest)[:3] or [
@@ -508,10 +539,16 @@ def _fetch_gemini_image(
     _, regional_neg = _extra_regional_exclusions(topic, biome)
     combined_neg = ", ".join(p for p in (biome_neg, regional_neg) if p)
     styled = _styled_prompt(prompt_en, config)
+    cue_pool = PIXEL_SHOT_VARIETY_CUES if config.visual_style in {"retro16", "pokemon"} else SHOT_VARIETY_CUES
+    shot_cue = cue_pool[scene_idx % len(cue_pool)]
     full_prompt = (
-        f"{styled}. Strictly avoid: {combined_neg}, text, letters, captions, logos, watermarks, split frames."
-        if combined_neg
-        else f"{styled}. Strictly avoid: text, letters, captions, logos, watermarks, split frames."
+        f"{styled}. Composition & lighting variety: {shot_cue}. "
+        f"Make this composition clearly distinct from generic empty landscapes. "
+        + (
+            f"Strictly avoid: {combined_neg}, text, letters, captions, logos, watermarks, split frames."
+            if combined_neg
+            else "Strictly avoid: text, letters, captions, logos, watermarks, split frames."
+        )
     )
     aspect = "16:9" if config.is_long else "9:16"
     headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
@@ -874,25 +911,148 @@ def _fetch_biome_locked_stock(
     return None, ""
 
 
-def _fetch_wikimedia_entity_photo(
-    archive_entities: list[str],
+def _is_valid_wiki_file_title(title: str, forbidden: set[str]) -> bool:
+    low = title.lower()
+    if not any(low.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp")):
+        return False
+    tokens = set(re.findall(r"[a-z]+", _norm_ascii(title)))
+    if tokens & (WIKI_BAD_FILE_TOKENS | forbidden):
+        return False
+    return True
+
+
+def _validate_and_download_wiki_imageinfo(
+    pages: dict,
+    forbidden: set[str],
+    state: VisualRunState,
+    source_tag: str,
+) -> tuple[Image.Image | None, str]:
+    for page in pages.values():
+        title = str(page.get("title", ""))
+        if not _is_valid_wiki_file_title(title, forbidden):
+            continue
+        info = (page.get("imageinfo") or [{}])[0]
+        mime = str(info.get("mime", ""))
+        if not mime.startswith("image/") or any(b in mime for b in ("svg", "gif", "tiff")):
+            continue
+        w_px = int(info.get("width") or 0)
+        h_px = int(info.get("height") or 0)
+        if w_px < 500 or h_px < 350:
+            continue
+        aspect = max(w_px, h_px) / max(1, min(w_px, h_px))
+        if aspect > 3.0:
+            continue
+        extmeta = info.get("extmetadata") or {}
+        lic = str(extmeta.get("LicenseShortName", {}).get("value", ""))
+        desc = str(extmeta.get("ImageDescription", {}).get("value", ""))[:200]
+        if desc and _has_forbidden_word(desc, forbidden):
+            continue
+        lic_low = lic.lower()
+        if any(bad in lic_low for bad in ("non-commercial", "nc", "fair use", "non-free", "copyrighted")):
+            continue
+        if not any(ok in lic_low for ok in ("public domain", "pd", "cc0", "cc by")):
+            continue
+        url = info.get("thumburl") or info.get("url")
+        if url and url not in state.used_urls:
+            img = _download_img(url)
+            if img is not None and img.width >= 500 and img.height >= 350:
+                state.used_urls.add(url)
+                state.archive_entity_hits += 1
+                if "cc by" in lic_low:
+                    clean_fn = re.sub(r"^(?:File|Archivo):", "", title, flags=re.IGNORECASE).strip()
+                    state.attributions.append(f"Wikimedia: {clean_fn[:45]} ({lic})")
+                return img, source_tag
+    return None, ""
+
+
+def _fetch_wikipedia_real_photo(
+    queries: list[str],
     biome: str,
     topic: str,
     state: VisualRunState,
 ) -> tuple[Image.Image | None, str]:
-    """Fetch a verified free-license (PD/CC0/CC-BY) historical/location photo from Wikimedia for Google Search entities."""
-    if not archive_entities or "wikimedia" in state.disabled_providers:
+    """Search Spanish & English Wikipedia articles + Wikimedia Commons for verified free-license real photos."""
+    if not queries or "wikimedia" in state.disabled_providers:
         return None, ""
 
     bcfg = BIOME_CONFIGS.get(biome, BIOME_CONFIGS["mountain"])
     regional_banned, _ = _extra_regional_exclusions(topic, biome)
     forbidden: set[str] = set(bcfg.get("forbidden_tags", set())) | regional_banned  # type: ignore[arg-type]
 
-    for entity in archive_entities:
-        key = _norm_ascii(entity)
-        if not key or key in state.used_archive_entities:
-            continue
-        state.used_archive_entities.add(key)
+    seen_q: set[str] = set()
+    clean_queries: list[str] = []
+    for raw_q in queries:
+        q = str(raw_q or "").strip()
+        k = _norm_ascii(q)
+        if len(k) >= 3 and k not in seen_q:
+            seen_q.add(k)
+            clean_queries.append(q)
+
+    # 1) Direct Wikipedia article search (es.wikipedia.org & en.wikipedia.org) -> pageimages + embedded article photos
+    for q in clean_queries[:4]:
+        for lang in ("es", "en"):
+            api_url = f"https://{lang}.wikipedia.org/w/api.php"
+            try:
+                resp = requests.get(
+                    api_url,
+                    headers={"User-Agent": USER_AGENT},
+                    params={
+                        "action": "query",
+                        "generator": "search",
+                        "gsrsearch": q,
+                        "gsrlimit": 4,
+                        "prop": "pageimages|images",
+                        "piprop": "name",
+                        "imlimit": 10,
+                        "format": "json",
+                    },
+                    timeout=12,
+                )
+                if not resp.ok:
+                    continue
+                pages = resp.json().get("query", {}).get("pages", {})
+                file_titles: list[str] = []
+                for p in sorted(pages.values(), key=lambda x: int(x.get("index", 99))):
+                    pimg = str(p.get("pageimage") or "").strip()
+                    if pimg:
+                        ft = pimg if ":" in pimg else f"File:{pimg}"
+                        if _is_valid_wiki_file_title(ft, forbidden) and ft not in file_titles:
+                            file_titles.append(ft)
+                    for im in p.get("images") or []:
+                        ft = str(im.get("title") or "").strip()
+                        if ft and _is_valid_wiki_file_title(ft, forbidden) and ft not in file_titles:
+                            file_titles.append(ft)
+                if not file_titles:
+                    continue
+
+                info_resp = requests.get(
+                    api_url,
+                    headers={"User-Agent": USER_AGENT},
+                    params={
+                        "action": "query",
+                        "titles": "|".join(file_titles[:10]),
+                        "prop": "imageinfo",
+                        "iiprop": "url|mime|extmetadata|size",
+                        "iiurlwidth": 1280,
+                        "format": "json",
+                    },
+                    timeout=15,
+                )
+                if not info_resp.ok:
+                    continue
+                img, lbl = _validate_and_download_wiki_imageinfo(
+                    info_resp.json().get("query", {}).get("pages", {}),
+                    forbidden,
+                    state,
+                    f"Wikipedia {lang.upper()} ({q[:20]})",
+                )
+                if img is not None:
+                    return img, lbl
+            except Exception:
+                continue
+
+    # 2) Direct Wikimedia Commons bitmap search fallback
+    for q in clean_queries[:3]:
         try:
             resp = requests.get(
                 "https://commons.wikimedia.org/w/api.php",
@@ -900,49 +1060,39 @@ def _fetch_wikimedia_entity_photo(
                 params={
                     "action": "query",
                     "generator": "search",
-                    "gsrsearch": f"filetype:bitmap {entity}",
+                    "gsrsearch": f"filetype:bitmap {q}",
                     "gsrnamespace": 6,
                     "gsrlimit": 10,
                     "prop": "imageinfo",
                     "iiprop": "url|mime|extmetadata|size",
-                    "iiurlwidth": 1200,
+                    "iiurlwidth": 1280,
                     "format": "json",
                 },
                 timeout=15,
             )
             if not resp.ok:
                 continue
-            pages = resp.json().get("query", {}).get("pages", {})
-            for page in pages.values():
-                title = str(page.get("title", ""))
-                if _has_forbidden_word(title, forbidden):
-                    continue
-                info = (page.get("imageinfo") or [{}])[0]
-                mime = str(info.get("mime", ""))
-                if not mime.startswith("image/") or "svg" in mime or "gif" in mime:
-                    continue
-                if int(info.get("width") or 0) < 600 or int(info.get("height") or 0) < 400:
-                    continue
-                lic = str(info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", ""))
-                lic_low = lic.lower()
-                if "non-commercial" in lic_low or "nc" in lic_low:
-                    continue
-                if not any(ok in lic_low for ok in ("public domain", "cc0", "cc by")):
-                    continue
-                url = info.get("thumburl") or info.get("url")
-                if url and url not in state.used_urls:
-                    img = _download_img(url)
-                    if img is not None and img.width >= 600 and img.height >= 400:
-                        state.used_urls.add(url)
-                        state.archive_entity_hits += 1
-                        if "cc by" in lic_low:
-                            state.attributions.append(
-                                f"Wikimedia: {title.replace('File:', '')[:45]} ({lic})"
-                            )
-                        return img, f"Wikimedia Archivo ({entity[:24]})"
+            img, lbl = _validate_and_download_wiki_imageinfo(
+                resp.json().get("query", {}).get("pages", {}),
+                forbidden,
+                state,
+                f"Wikimedia Archivo ({q[:22]})",
+            )
+            if img is not None:
+                return img, lbl
         except Exception:
             continue
     return None, ""
+
+
+def _fetch_wikimedia_entity_photo(
+    archive_entities: list[str],
+    biome: str,
+    topic: str,
+    state: VisualRunState,
+) -> tuple[Image.Image | None, str]:
+    """Backward-compatible wrapper around _fetch_wikipedia_real_photo."""
+    return _fetch_wikipedia_real_photo(archive_entities, biome, topic, state)
 
 
 def resolve_scene_visuals(
@@ -956,7 +1106,7 @@ def resolve_scene_visuals(
     explicit_biome: str = "",
     archive_entities: list[str] | None = None,
 ) -> list[Path]:
-    """Resolve visuals: Local -> Hook Veo/Nano Banana+Search -> Verified Wikimedia entities -> AI/Stock."""
+    """Resolve visuals: Local -> Scene 1 Hook (Veo/Nano Banana) -> Real Wikipedia ES/EN first -> Varied AI/Stock."""
     scene_num = int(scene.get("index", scene_idx + 1))
     local_files = find_local_scene_media(media_dir, scene_num)
 
@@ -983,6 +1133,7 @@ def resolve_scene_visuals(
 
     prompt_en = str(scene.get("prompt_imagen", "")).strip() or topic
     search_query = str(scene.get("search_query", "")).strip()
+    scene_place = str(scene.get("ubicacion_mapa", "")).strip()
     biome = detect_biome(topic, prompt_en, explicit_biome=explicit_biome)
     out_path = temp_dir / f"vis_{scene_idx:02d}_0.jpg"
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -999,12 +1150,21 @@ def resolve_scene_visuals(
             print(f"   🏜️ Escena {scene_num:02d} ({biome}): visual documental vía {stock_label}")
             return [out_path]
 
-    # Automated Veo 3.1 API clip on hero scene (Scene 1 visual hook depicts the central mystery subject!)
-    is_hero_scene = bool(scene.get("is_hero")) or scene_idx == 0
-    if is_hero_scene and config.google_genmedia_mode == "veo_hybrid":
-        veo_prompt = str(scene.get("prompt_veo") or "").strip() or (
-            f"Slow cinematic camera motion, {prompt_en}, documentary film style, ambient environmental sound only, no speech"
-        )
+    # Scene 1 Hook (scene_idx == 0): ALWAYS try Veo 3.1 -> Nano Banana so the central mystery subject hooks viewers!
+    is_hook_scene = scene_idx == 0
+    is_hero_scene = bool(scene.get("is_hero")) or is_hook_scene
+    if is_hook_scene and config.google_genmedia_mode == "veo_hybrid":
+        raw_veo = str(scene.get("prompt_veo") or "").strip() or prompt_en
+        if config.visual_style == "pokemon":
+            veo_prompt = f"Game Boy Advance Pokemon FireRed pixel art RPG animated cutscene, crisp sprites, subtle motion, {raw_veo}, no HUD, no text, ambient retro atmosphere"
+        elif config.visual_style == "retro16":
+            veo_prompt = f"16-bit SNES atmospheric pixel art animated cutscene, crisp pixel art motion, {raw_veo}, no HUD, no text, ambient environmental sound"
+        elif config.visual_style == "real":
+            veo_prompt = f"Authentic archival historical documentary footage, subtle natural camera motion, {raw_veo}, realistic period grain, ambient sound only, no speech"
+        else:
+            veo_prompt = raw_veo if scene.get("prompt_veo") else (
+                f"Slow cinematic camera motion, {prompt_en}, documentary film style, ambient environmental sound only, no speech"
+            )
         veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
         try:
             clip_path, veo_label = _fetch_veo_api_clip(
@@ -1017,27 +1177,51 @@ def resolve_scene_visuals(
         except Exception as exc:
             print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
 
-    # Combine Google Search archival entities -> verified free-license Wikimedia photos on factual middle scenes
-    # (NEVER on Scene 1 hook or hero climax scenes, so those always showcase the central phenomenon via Veo/Nano Banana!)
-    if (
-        not is_hero_scene
-        and scene_idx > 0
-        and config.visual_style in {"atlas", "real"}
-        and archive_entities
-        and state.archive_entity_hits < (3 if config.is_long else 2)
-    ):
-        wm_img, wm_label = _fetch_wikimedia_entity_photo(archive_entities, biome, topic, state)
+    # Scenes 2..N in photographic styles ('cinematic', 'atlas', 'real'):
+    # PRIORITIZE real verified Wikipedia ES/EN & Wikimedia archival photos BEFORE AI generation!
+    if not is_hook_scene and config.visual_style in {"cinematic", "atlas", "real"}:
+        wiki_queries: list[str] = []
+        if search_query:
+            wiki_queries.append(search_query)
+        if scene_place:
+            wiki_queries.append(scene_place)
+        if archive_entities:
+            # Rotate archive entities across scenes so each scene tries a fresh entity first
+            rot = scene_idx % len(archive_entities)
+            wiki_queries.extend(archive_entities[rot:] + archive_entities[:rot])
+        topic_core = topic.split("(")[0].strip()
+        if topic_core and scene_idx <= 2:
+            wiki_queries.append(topic_core)
+
+        wm_img, wm_label = _fetch_wikipedia_real_photo(wiki_queries, biome, topic, state)
         if wm_img is not None:
             apply_visual_style(wm_img, config).save(out_path, quality=95)
             state.successful_images.append(out_path)
             state.record(wm_label)
-            print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real de archivo vía {wm_label}")
+            print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")
             return [out_path]
 
-    # Automated Nano Banana (Gemini Image API + Image Search Grounding on 3.1 models)
+    # Optional Veo clip on later hero scene only if Scene 1 Veo didn't already use the cap
+    if is_hero_scene and not is_hook_scene and config.google_genmedia_mode == "veo_hybrid":
+        veo_prompt = str(scene.get("prompt_veo") or "").strip() or prompt_en
+        veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
+        try:
+            clip_path, veo_label = _fetch_veo_api_clip(
+                veo_prompt, veo_mp4, config, state, biome=biome, topic=topic
+            )
+            if clip_path is not None:
+                state.record(veo_label)
+                print(f"   🎬 Escena {scene_num:02d} ({biome}): clip animado vía {veo_label}")
+                return [clip_path]
+        except Exception as exc:
+            print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
+
+    # Automated Nano Banana (with distinct shot framing + Image Search Grounding on 3.1 models)
     if config.google_genmedia_mode in {"nano_banana", "veo_hybrid"}:
         try:
-            nb_img, nb_label = _fetch_gemini_image(prompt_en, config, state, biome=biome, topic=topic)
+            nb_img, nb_label = _fetch_gemini_image(
+                prompt_en, config, state, biome=biome, topic=topic, scene_idx=scene_idx
+            )
             if nb_img is not None:
                 apply_visual_style(nb_img, config).save(out_path, quality=95)
                 state.successful_images.append(out_path)
