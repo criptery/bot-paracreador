@@ -1,9 +1,10 @@
 /**
- * Cloudflare Worker (Free Tier) bridging Telegram Bot <-> GitHub Actions,
- * interactive style/format selector, plus TikTok verification & privacy pages.
+ * Cloudflare Worker (Free Tier) for bot-paranormalV2:
+ * Bridges Telegram Bot <-> GitHub Actions (v2_generate.yml, v2_publish.yml, v2_daily_ideas.yml)
+ * 100% automated flow (no manual Veo/media steps), plus TikTok verification & privacy pages.
  */
 
-const APP_NAME = "document_ai - Retro Shorts Studio";
+const APP_NAME = "document_ai V2 - Documentary Studio";
 
 function htmlPage(title, bodyHtml) {
   const html = `<!doctype html>
@@ -84,11 +85,11 @@ function handleGet(url) {
 
   return htmlPage(
     APP_NAME,
-    `<p>Herramienta automatizada de creación y publicación de videos documentales cortos (9:16) y largos (16:9).</p>
+    `<p>Herramienta automatizada V2 de creación y publicación de videos documentales cortos (9:16) y largos (16:9).</p>
     <ul>
-      <li>Estilos: Fotos reales verificadas, Pixel Art Retro 16-bit y Pixel Art RPG estilo Pokémon.</li>
-      <li>Aprobación manual previa mediante bot privado.</li>
-      <li>Distribución automatizada en cuentas autorizadas del propietario.</li>
+      <li>Estilos: Cinemático, Atlas 3D / Expediente, Pixel Art Retro 16-bit, Fotos Reales y Pixel Art Pokémon.</li>
+      <li>Aprobación manual previa mediante bot privado de Telegram.</li>
+      <li>Distribución automatizada en YouTube, Facebook y TikTok del propietario.</li>
     </ul>`
   );
 }
@@ -110,7 +111,7 @@ async function dispatchWorkflow(env, workflowFile, inputs) {
     headers: {
       Authorization: `Bearer ${env.GITHUB_TOKEN}`,
       Accept: "application/vnd.github+json",
-      "User-Agent": "telegram-video-bot-worker",
+      "User-Agent": "telegram-video-bot-v2-worker",
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ ref: branch, inputs }),
@@ -136,22 +137,27 @@ async function handleMessage(env, message) {
       chat_id: chatId,
       parse_mode: "HTML",
       text:
-        "🎬 <b>document_ai Bot</b>\n\n" +
+        "🎬 <b>document_ai V2 — Bot Automatizado</b>\n\n" +
         "Envía el tema directamente o usa:\n" +
-        "<code>/crear El misterio de Krampus</code>\n" +
-        "<code>/ideas</code> — Recibe 4 temas verificados listos para generar con 1 toque\n\n" +
-        "Te mostraré botones para elegir <b>Corto (9:16)</b> o <b>Largo (16:9)</b> y el estilo visual (Atlas/Expediente, Retro 16-bit, Fotos reales o Pixel Art Pokémon).",
+        "<code>/crear La Zona del Silencio (Mapimí, Durango, desde 1970)</code>\n" +
+        "<code>/ideas</code> — Recibe 3 temas verificados de tu nicho listos para generar con 1 toque\n\n" +
+        "El bot crea el guion, la voz única, los visuales bloqueados por bioma, mapas 3D Atlas, subtítulos y portada automáticamente, y te envía la vista previa para aprobar y publicar.",
     });
     return;
   }
 
   if (text.startsWith("/ideas")) {
+    const focus = text.replace(/^\/ideas(@\w+)?/i, "").trim();
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
       parse_mode: "HTML",
-      text: "💡 Generando ideas diarias verificadas (anti-alucinación)... te llegarán en unos segundos.",
+      text: "💡 Generando ideas diarias verificadas de tu nicho... te llegarán en unos segundos.",
     });
-    await dispatchWorkflow(env, "daily_ideas.yml", { chat_id: chatId });
+    await dispatchWorkflow(env, "v2_daily_ideas.yml", {
+      chat_id: chatId,
+      focus,
+      count: "3",
+    });
     return;
   }
 
@@ -159,7 +165,7 @@ async function handleMessage(env, message) {
   if (!topic) {
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
-      text: "Escribe un tema después de /crear. Ejemplo: /crear El misterio de Krampus",
+      text: "Escribe un tema después de /crear. Ejemplo: /crear El Charro Negro en el México colonial",
     });
     return;
   }
@@ -167,7 +173,7 @@ async function handleMessage(env, message) {
   await tgApi(env, "sendMessage", {
     chat_id: chatId,
     parse_mode: "HTML",
-    text: `📝 <b>Paso 1/2 — Elige tono y formato</b>\n<b>Tema:</b> ${topic}`,
+    text: `📝 <b>Paso 1/2 — Elige tono y formato (V2)</b>\n<b>Tema:</b> ${topic}`,
     reply_markup: {
       inline_keyboard: [
         [
@@ -223,7 +229,7 @@ async function handleCallback(env, callback) {
       chat_id: chatId,
       message_id: messageId,
       parse_mode: "HTML",
-      text: `🎨 <b>Paso 2/2 — Elige estilo visual</b>\n<b>Config:</b> ${toneLabel} · ${fmtLabel}\n<b>Tema:</b> ${topic}`,
+      text: `🎨 <b>Paso 2/2 — Elige estilo visual (V2)</b>\n<b>Config:</b> ${toneLabel} · ${fmtLabel}\n<b>Tema:</b> ${topic}`,
       reply_markup: {
         inline_keyboard: [
           [
@@ -231,17 +237,20 @@ async function handleCallback(env, callback) {
             { text: "🕹️ Retro 16-bit", callback_data: `go:${narrativeTone}:${videoFormat}:retro16` },
           ],
           [
-            { text: "📷 Fotos/Videos Reales", callback_data: `go:${narrativeTone}:${videoFormat}:real` },
-            { text: "🎮 Pixel Art Pokémon", callback_data: `go:${narrativeTone}:${videoFormat}:pokemon` },
+            { text: "🎬 Cinemático", callback_data: `go:${narrativeTone}:${videoFormat}:cinematic` },
+            { text: "📷 Fotos Reales", callback_data: `go:${narrativeTone}:${videoFormat}:real` },
           ],
-          [{ text: "❌ Cancelar", callback_data: "tone:cancel:0" }],
+          [
+            { text: "🎮 Pixel Art Pokémon", callback_data: `go:${narrativeTone}:${videoFormat}:pokemon` },
+            { text: "❌ Cancelar", callback_data: "tone:cancel:0" },
+          ],
         ],
       },
     });
     return;
   }
 
-  // Step 2: dispatch workflow (supports both new 'go:tone:fmt:style' and legacy 'gen:fmt:style')
+  // Step 2: dispatch V2 cloud build workflow (100% automated)
   if ((parts.length === 4 && parts[0] === "go") || (parts.length === 3 && parts[0] === "gen")) {
     const narrativeTone = parts[0] === "go" ? parts[1] : "tecnico";
     const videoFormat = parts[0] === "go" ? parts[2] : parts[1];
@@ -266,25 +275,28 @@ async function handleCallback(env, callback) {
       return;
     }
 
+    const ttsProvider = (env.DEFAULT_TTS_PROVIDER || "gemini").trim().toLowerCase();
+
     await tgApi(env, "answerCallbackQuery", {
       callback_query_id: callback.id,
-      text: `Iniciando ${narrativeTone} / ${videoFormat} (${visualStyle})...`,
+      text: `Iniciando V2 (${visualStyle} · ${videoFormat})...`,
     });
 
     await tgApi(env, "editMessageText", {
       chat_id: chatId,
       message_id: messageId,
       parse_mode: "HTML",
-      text: `🚀 <b>Enviado a GitHub Actions</b>\n<b>Tema:</b> <i>${topic}</i>\n<b>Tono:</b> ${narrativeTone} · <b>Formato:</b> ${videoFormat} · <b>Estilo:</b> ${visualStyle}\nTe avisaré con la vista previa.`,
+      text: `🚀 <b>Enviado a GitHub Actions V2</b>\n<b>Tema:</b> <i>${topic}</i>\n<b>Tono:</b> ${narrativeTone} · <b>Formato:</b> ${videoFormat} · <b>Estilo:</b> ${visualStyle}\nTe avisaré con la vista previa y el copy completo para aprobar.`,
       reply_markup: { inline_keyboard: [] },
     });
 
-    await dispatchWorkflow(env, "generate_video.yml", {
+    await dispatchWorkflow(env, "v2_generate.yml", {
       topic,
       chat_id: chatId,
       video_format: videoFormat,
       visual_style: visualStyle,
       narrative_tone: narrativeTone,
+      tts_provider: ttsProvider,
     });
     return;
   }
@@ -305,7 +317,7 @@ async function handleCallback(env, callback) {
     await tgApi(env, "editMessageCaption", {
       chat_id: chatId,
       message_id: messageId,
-      caption: `🗑️ Video descartado (Run ID: ${runId}). No se publicó en redes.`,
+      caption: `🗑️ Video V2 descartado (Run ID: ${runId}). No se publicó en redes.`,
       reply_markup: { inline_keyboard: [] },
     });
     return;
@@ -314,11 +326,11 @@ async function handleCallback(env, callback) {
   await tgApi(env, "editMessageCaption", {
     chat_id: chatId,
     message_id: messageId,
-    caption: `⏳ Publicación aprobada para: ${platforms} (Run ID: ${runId})...`,
+    caption: `⏳ Publicación V2 aprobada para: ${platforms} (Run ID: ${runId})...`,
     reply_markup: { inline_keyboard: [] },
   });
 
-  await dispatchWorkflow(env, "publish_video.yml", {
+  await dispatchWorkflow(env, "v2_publish.yml", {
     run_id: runId,
     platforms,
     chat_id: chatId,
@@ -349,7 +361,7 @@ export default {
         await handleCallback(env, update.callback_query);
       }
     } catch (err) {
-      console.error("Worker error:", err);
+      console.error("Worker V2 error:", err);
     }
 
     return new Response("OK", { status: 200 });
