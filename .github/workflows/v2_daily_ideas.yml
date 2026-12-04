@@ -23,7 +23,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   ideas:
@@ -55,3 +55,12 @@ jobs:
           IDEAS_COUNT: ${{ inputs.count || '3' }}
           IDEAS_FOCUS: ${{ inputs.focus || '' }}
         run: python -m src.daily_ideas --count "$IDEAS_COUNT" --focus "$IDEAS_FOCUS"
+
+      - name: Persist ideas history (prevent repeats)
+        run: |
+          if [ -f state/ideas_history.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -f state/ideas_history.json
+            git diff --staged --quiet || (git commit -m "chore: update V2 ideas history [skip ci]" && git pull --rebase origin main && git push)
+          fi
