@@ -68,7 +68,8 @@ jobs:
       VEO_API_MODEL: ${{ vars.VEO_API_MODEL || 'auto' }}
       VEO_API_MAX_CLIPS: ${{ vars.VEO_API_MAX_CLIPS || '1' }}
       VEO_API_DURATION_SEC: ${{ vars.VEO_API_DURATION_SEC || '4' }}
-      GOOGLE_API_MAX_USD_PER_VIDEO: ${{ vars.GOOGLE_API_MAX_USD_PER_VIDEO || '0.85' }}
+      GOOGLE_API_MAX_USD_PER_VIDEO: ${{ vars.GOOGLE_API_MAX_USD_PER_VIDEO || '1.10' }}
+      ENABLE_IMAGE_SEARCH_GROUNDING: ${{ vars.ENABLE_IMAGE_SEARCH_GROUNDING || 'true' }}
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -80,7 +81,7 @@ jobs:
       NARRATIVE_TONE: ${{ inputs.narrative_tone }}
       TTS_PROVIDER: ${{ inputs.tts_provider }}
       GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || '' }}
-      GEMINI_TTS_SPEED: ${{ vars.GEMINI_TTS_SPEED || '1.12' }}
+      GEMINI_TTS_SPEED: ${{ vars.GEMINI_TTS_SPEED || '1.05' }}
       VOICE_STYLE: ${{ vars.VOICE_STYLE || 'auto' }}
       WATERMARK_TEXT: ${{ vars.WATERMARK_TEXT || 'document_ai' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
