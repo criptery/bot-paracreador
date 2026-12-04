@@ -21,6 +21,7 @@ from .atlas_gfx import (
 from .branding import generate_cover_flash_clip, generate_outro_clip, generate_thumbnail
 from .budget_guard import format_budget_report, record_video_usage
 from .config import Config, load_config
+from .daily_ideas import record_topics_in_history
 from .editor_ffmpeg import (
     assemble_final_video,
     extract_frame_for_thumbnail,
@@ -335,6 +336,12 @@ async def run_build(
             src_f = out_dir / fname
             if src_f.exists():
                 shutil.copy2(src_f, config.output_dir / fname)
+
+    if topic:
+        try:
+            record_topics_in_history(config.state_dir, [topic])
+        except Exception:
+            pass
 
     record_video_usage(
         config,

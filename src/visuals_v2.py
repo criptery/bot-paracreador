@@ -112,7 +112,19 @@ WIKI_BAD_FILE_TOKENS = {
     "signature", "firma", "commons", "wikipedia", "wikinews", "stub", "ambox",
     "padlock", "question", "disambig", "folder", "nuvola", "crystal", "emblem",
     "portrait", "mugshot", "headshot", "selfie", "cartoon", "drawing", "poster",
+    "utc", "timezone", "timezones", "time", "zone", "zones", "world", "billboard",
+    "beach", "swimsuit", "bikini", "jaws", "amity", "mi6", "sis", "thames",
+    "london", "actor", "actress", "premiere", "festival", "award", "carpet",
+    "smiling", "celebrity", "singer", "politician", "closeup",
 }
+
+WIKI_BANNED_ARTICLE_DESCRIPTIONS = (
+    "actor", "actress", "singer", "musician", "politician", "film", "movie",
+    "television", "tv series", "episode", "novel", "album", "football", "soccer",
+    "basketball", "athlete", "intelligence service", "secret intelligence", "mi6",
+    "time zone", "coordinated universal time", "video game", "comic", "actriz",
+    "cantante", "pelicula", "serie de television", "huso horario", "novela",
+)
 
 SHOT_VARIETY_CUES: tuple[str, ...] = (
     "dramatic low-angle wide establishing shot focusing on the central mystery phenomenon, twilight sky",
@@ -427,17 +439,16 @@ DEFAULT_NANO_BANANA_MODELS = [
 ]
 
 DEFAULT_VEO_API_MODELS = [
-    "veo-3.1-lite-generate-preview",
-    "veo-3.1-fast-generate-preview",
+    "gemini-omni-1.2-flash",
     "veo-3.1-fast-generate-001",
     "veo-3.0-fast-generate-001",
-    "veo-3.1-generate-preview",
+    "veo-3.1-generate-001",
     "veo-3.0-generate-001",
 ]
 
 
 def discover_google_genmedia_models(api_key: str) -> dict[str, list[str]]:
-    """Query /v1beta/models to auto-discover active Nano Banana, Veo, TTS, and Flash text models."""
+    """Query /v1beta/models to auto-discover active Nano Banana, Gemini Omni/Veo Video, TTS, and Flash models."""
     catalog: dict[str, list[str]] = {"image": [], "video": [], "tts": [], "text": []}
     if not api_key:
         return catalog
@@ -464,7 +475,9 @@ def discover_google_genmedia_models(api_key: str) -> dict[str, list[str]]:
         methods = set(item.get("supportedGenerationMethods") or [])
         if "image" in low and ("gemini" in low or "nano" in low) and (not methods or "generateContent" in methods):
             raw_image.append(mid)
-        elif low.startswith("veo-") and (not methods or "predictLongRunning" in methods):
+        elif "omni" in low and "flash" in low:
+            raw_video.append(mid)
+        elif low.startswith("veo-") and (not methods or "predictLongRunning" in methods or "generateVideos" in methods):
             raw_video.append(mid)
         elif "tts" in low:
             catalog["tts"].append(mid)
@@ -476,7 +489,6 @@ def discover_google_genmedia_models(api_key: str) -> dict[str, list[str]]:
         for pref in preferred:
             if pref in items and pref not in ordered:
                 ordered.append(pref)
-        # Prefer lite/fast economy variants before heavier pro variants
         rest = sorted(
             (m for m in items if m not in ordered),
             key=lambda m: (0 if any(tok in m.lower() for tok in economy_tokens) else 1, m),
@@ -484,7 +496,7 @@ def discover_google_genmedia_models(api_key: str) -> dict[str, list[str]]:
         return ordered + rest
 
     catalog["image"] = _rank(raw_image, DEFAULT_NANO_BANANA_MODELS, ("lite", "2.5-flash", "fast"))
-    catalog["video"] = _rank(raw_video, DEFAULT_VEO_API_MODELS, ("lite", "fast"))
+    catalog["video"] = _rank(raw_video, DEFAULT_VEO_API_MODELS, ("omni", "lite", "fast"))
     return catalog
 
 
@@ -543,11 +555,13 @@ def _fetch_gemini_image(
     shot_cue = cue_pool[scene_idx % len(cue_pool)]
     full_prompt = (
         f"{styled}. Composition & lighting variety: {shot_cue}. "
-        f"Make this composition clearly distinct from generic empty landscapes. "
+        "Render ONE single uninterrupted full-bleed photograph filling the entire frame edge-to-edge. "
         + (
-            f"Strictly avoid: {combined_neg}, text, letters, captions, logos, watermarks, split frames."
+            f"Strictly avoid: {combined_neg}, collage, triptych, split-screen, multi-panel grid, "
+            "storyboard panels, stacked frames, black horizontal bars, filmstrip borders, text, letters, captions, logos, watermarks."
             if combined_neg
-            else "Strictly avoid: text, letters, captions, logos, watermarks, split frames."
+            else "Strictly avoid: collage, triptych, split-screen, multi-panel grid, storyboard panels, "
+            "stacked frames, black horizontal bars, filmstrip borders, text, letters, captions, logos, watermarks."
         )
     )
     aspect = "16:9" if config.is_long else "9:16"
@@ -642,6 +656,166 @@ def _fetch_gemini_image(
     return None, ""
 
 
+def _extract_interaction_video_ref(obj: object) -> tuple[str, str]:
+    """Recursively locate a video download URI or inline base64 payload in an Interactions API response."""
+    if isinstance(obj, dict):
+        # Direct video dict
+        uri = obj.get("uri")
+        mime = str(obj.get("mime_type") or obj.get("mimeType") or "").lower()
+        otype = str(obj.get("type") or "").lower()
+        if isinstance(uri, str) and uri.strip() and (
+            "video" in mime or "video" in otype or "/files/" in uri or uri.endswith(".mp4")
+        ):
+            return uri.strip(), ""
+        data_b64 = obj.get("data") or obj.get("bytesBase64Encoded")
+        if isinstance(data_b64, str) and len(data_b64) > 5000 and ("video" in mime or "video" in otype):
+            return "", data_b64.strip()
+        for val in obj.values():
+            u, b = _extract_interaction_video_ref(val)
+            if u or b:
+                return u, b
+    elif isinstance(obj, list):
+        for item in obj:
+            u, b = _extract_interaction_video_ref(item)
+            if u or b:
+                return u, b
+    return "", ""
+
+
+def _download_google_video_asset(
+    video_uri: str,
+    video_b64: str,
+    out_mp4: Path,
+    api_key: str,
+) -> bool:
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    if video_b64:
+        out_mp4.write_bytes(base64.b64decode(video_b64))
+        return out_mp4.exists() and out_mp4.stat().st_size > 10_000
+    if not video_uri:
+        return False
+
+    headers = {"x-goog-api-key": api_key}
+    # If Files API URI, briefly wait for file state ACTIVE if needed
+    m_file = re.search(r"(files/[A-Za-z0-9_-]+)", video_uri)
+    if m_file:
+        meta_url = f"https://generativelanguage.googleapis.com/v1beta/{m_file.group(1)}"
+        for _ in range(4):
+            try:
+                f_resp = requests.get(meta_url, headers=headers, timeout=15)
+                if f_resp.ok and str(f_resp.json().get("state", "")).upper() in {"ACTIVE", ""}:
+                    break
+            except Exception:
+                break
+            time.sleep(3)
+
+    dl = requests.get(video_uri, headers=headers, allow_redirects=True, timeout=120)
+    dl.raise_for_status()
+    out_mp4.write_bytes(dl.content)
+    return out_mp4.exists() and out_mp4.stat().st_size > 10_000
+
+
+def _fetch_omni_video_clip(
+    model: str,
+    clean_prompt: str,
+    out_mp4: Path,
+    aspect: str,
+    dur_sec: int,
+    config: Config,
+    state: VisualRunState,
+    est_cost: float,
+) -> tuple[Path | None, str]:
+    """Generate video clip via Gemini Omni Interactions API (POST /v1beta/interactions)."""
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
+    payload_variants = [
+        {
+            "model": model,
+            "input": [{"type": "text", "text": clean_prompt}],
+            "response_format": [
+                {"type": "video", "resolution": "720p", "duration": f"{dur_sec}s", "aspect_ratio": aspect}
+            ],
+            "generation_config": {"video_config": {"task": "text_to_video"}},
+            "delivery": "uri",
+            "background": True,
+        },
+        {
+            "model": model,
+            "input": clean_prompt,
+            "response_format": {"type": "video", "resolution": "720p", "duration": f"{dur_sec}s", "aspect_ratio": aspect},
+            "delivery": "uri",
+            "background": True,
+        },
+    ]
+
+    init_data: dict = {}
+    for p_idx, payload in enumerate(payload_variants):
+        resp = requests.post(url, headers=headers, json=payload, timeout=60)
+        if resp.status_code == 400 and p_idx + 1 < len(payload_variants):
+            continue
+        if resp.status_code == 404:
+            print(f"   ℹ️ Video API ({model}): HTTP 404 en /v1beta/interactions.")
+            return None, ""
+        if _is_google_billing_or_quota_block(resp.status_code, resp.text):
+            err_snip = (resp.text or "").replace("\n", " ")[:180]
+            print(f"   ℹ️ Video API ({model}) no disponible (HTTP {resp.status_code}: {err_snip}).")
+            state.disabled_providers.add("google_veo")
+            return None, ""
+        if not resp.ok:
+            err_snip = (resp.text or "").replace("\n", " ")[:180]
+            print(f"   ⚠️ Video API ({model}) devolvió HTTP {resp.status_code}: {err_snip}")
+            return None, ""
+        init_data = resp.json()
+        break
+
+    if not init_data:
+        return None, ""
+
+    # Check if already completed synchronously
+    v_uri, v_b64 = _extract_interaction_video_ref(init_data)
+    if v_uri or v_b64:
+        if _download_google_video_asset(v_uri, v_b64, out_mp4, config.gemini_api_key):
+            state.veo_api_clips += 1
+            state.estimated_google_usd += est_cost
+            return out_mp4, f"Gemini Video ({model})"
+
+    inter_id = str(init_data.get("id") or init_data.get("name") or "").strip()
+    if not inter_id:
+        return None, ""
+
+    print(f"   🎬 Gemini Omni Video ({model}) generando clip de {dur_sec}s...")
+    poll_url = (
+        inter_id
+        if inter_id.startswith("http")
+        else (
+            f"https://generativelanguage.googleapis.com/v1beta/{inter_id.lstrip('/')}"
+            if inter_id.startswith("interactions/")
+            else f"https://generativelanguage.googleapis.com/v1beta/interactions/{inter_id}"
+        )
+    )
+    deadline = time.monotonic() + 210
+    poll_data: dict = {}
+    while time.monotonic() < deadline:
+        time.sleep(8)
+        p_resp = requests.get(poll_url, headers={"x-goog-api-key": config.gemini_api_key}, timeout=30)
+        if not p_resp.ok:
+            break
+        poll_data = p_resp.json()
+        st = str(poll_data.get("status") or "").lower()
+        if st in {"completed", "succeeded", "done"} or poll_data.get("done"):
+            break
+        if st in {"failed", "cancelled", "error"} or poll_data.get("error"):
+            print(f"   ⚠️ Video API ({model}) terminó con estado: {st or poll_data.get('error')}")
+            return None, ""
+
+    v_uri, v_b64 = _extract_interaction_video_ref(poll_data)
+    if _download_google_video_asset(v_uri, v_b64, out_mp4, config.gemini_api_key):
+        state.veo_api_clips += 1
+        state.estimated_google_usd += est_cost
+        return out_mp4, f"Gemini Video ({model})"
+    return None, ""
+
+
 def _fetch_veo_api_clip(
     prompt_veo: str,
     out_mp4: Path,
@@ -650,7 +824,7 @@ def _fetch_veo_api_clip(
     biome: str = "mountain",
     topic: str = "",
 ) -> tuple[Path | None, str]:
-    """Generate an animated clip via Veo 3.1 REST API (predictLongRunning) with strict USD cap."""
+    """Generate an animated hook clip via Gemini Omni 1.2 Flash Interactions API (or Veo predictLongRunning)."""
     if (
         not config.gemini_api_key
         or config.google_genmedia_mode != "veo_hybrid"
@@ -659,11 +833,11 @@ def _fetch_veo_api_clip(
     ):
         return None, ""
 
-    dur_sec = config.veo_api_duration_sec if config.veo_api_duration_sec in {4, 6, 8} else 4
-    est_cost = round(0.08 * dur_sec, 3)
+    dur_sec = config.veo_api_duration_sec if config.veo_api_duration_sec in {4, 5, 6, 8} else 4
+    est_cost = round(0.10 * dur_sec, 3)
     if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
         print(
-            f"   💰 Veo API omitido por tope de costo (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f})."
+            f"   💰 Video API omitido por tope de costo (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f})."
         )
         state.disabled_providers.add("google_veo")
         return None, ""
@@ -672,7 +846,11 @@ def _fetch_veo_api_clip(
         candidates = [config.veo_api_model.strip()]
     else:
         discovered = _get_google_models(config, state).get("video") or []
-        candidates = discovered[:3] if discovered else ["veo-3.1-fast-generate-preview", "veo-3.0-fast-generate-001"]
+        candidates = list(discovered[:3])
+        if "gemini-omni-1.2-flash" not in candidates:
+            candidates.insert(0, "gemini-omni-1.2-flash")
+        if not discovered:
+            candidates.append("veo-3.1-fast-generate-001")
 
     aspect = "16:9" if config.is_long else "9:16"
     biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
@@ -682,10 +860,19 @@ def _fetch_veo_api_clip(
     headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
 
     for model in candidates:
+        if "omni" in model.lower():
+            clip, lbl = _fetch_omni_video_clip(
+                model, f"{clean_prompt}. Avoid: {neg}.", out_mp4, aspect, dur_sec, config, state, est_cost
+            )
+            if clip is not None or "google_veo" in state.disabled_providers:
+                return clip, lbl
+            continue
+
         init_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:predictLongRunning"
+        veo_dur = dur_sec if dur_sec in {4, 6, 8} else 4
         param_variants = [
-            {"aspectRatio": aspect, "resolution": "720p", "durationSeconds": dur_sec, "negativePrompt": neg},
-            {"aspectRatio": aspect, "durationSeconds": dur_sec},
+            {"aspectRatio": aspect, "resolution": "720p", "durationSeconds": veo_dur, "negativePrompt": neg},
+            {"aspectRatio": aspect, "durationSeconds": veo_dur},
         ]
         op_name = ""
         for p_idx, params in enumerate(param_variants):
@@ -698,6 +885,7 @@ def _fetch_veo_api_clip(
             if resp.status_code == 400 and p_idx == 0:
                 continue
             if resp.status_code == 404:
+                print(f"   ℹ️ Veo API ({model}): modelo no activo en este endpoint (HTTP 404).")
                 break
             if _is_google_billing_or_quota_block(resp.status_code, resp.text):
                 err_snip = (resp.text or "").replace("\n", " ")[:180]
@@ -716,7 +904,7 @@ def _fetch_veo_api_clip(
         if not op_name:
             continue
 
-        print(f"   🎬 Veo API ({model}) generando clip de {dur_sec}s...")
+        print(f"   🎬 Veo API ({model}) generando clip de {veo_dur}s...")
         poll_url = (
             op_name
             if op_name.startswith("http")
@@ -750,22 +938,7 @@ def _fetch_veo_api_clip(
         video_uri = str(first_vid.get("uri") or "").strip()
         video_b64 = str(first_vid.get("bytesBase64Encoded") or "").strip()
 
-        out_mp4.parent.mkdir(parents=True, exist_ok=True)
-        if video_b64:
-            out_mp4.write_bytes(base64.b64decode(video_b64))
-        elif video_uri:
-            dl = requests.get(
-                video_uri,
-                headers={"x-goog-api-key": config.gemini_api_key},
-                allow_redirects=True,
-                timeout=120,
-            )
-            dl.raise_for_status()
-            out_mp4.write_bytes(dl.content)
-        else:
-            continue
-
-        if out_mp4.exists() and out_mp4.stat().st_size > 10_000:
+        if _download_google_video_asset(video_uri, video_b64, out_mp4, config.gemini_api_key):
             state.veo_api_clips += 1
             state.estimated_google_usd += est_cost
             return out_mp4, f"Veo API ({model})"
@@ -965,13 +1138,31 @@ def _validate_and_download_wiki_imageinfo(
     return None, ""
 
 
+def _is_relevant_wiki_article(page: dict, query: str, topic: str) -> bool:
+    """Reject irrelevant Wikipedia articles (actors, movies, MI6 London, UTC time zones, etc.)."""
+    title_norm = _norm_ascii(str(page.get("title") or ""))
+    desc_norm = _norm_ascii(str(page.get("description") or ""))
+    topic_norm = _norm_ascii(topic)
+
+    # Reject actors/films/TV/MI6/time zones unless explicitly requested by the topic itself
+    for banned in WIKI_BANNED_ARTICLE_DESCRIPTIONS:
+        if banned in desc_norm and banned not in topic_norm:
+            return False
+
+    q_tokens = [t for t in re.findall(r"[a-z]{4,}", _norm_ascii(query)) if t not in {"sobre", "entre", "desde", "hacia"}]
+    if q_tokens and title_norm:
+        if not any(tok in title_norm for tok in q_tokens):
+            return False
+    return True
+
+
 def _fetch_wikipedia_real_photo(
     queries: list[str],
     biome: str,
     topic: str,
     state: VisualRunState,
 ) -> tuple[Image.Image | None, str]:
-    """Search Spanish & English Wikipedia articles + Wikimedia Commons for verified free-license real photos."""
+    """Search Spanish & English Wikipedia articles for strictly relevant, free-license real photos."""
     if not queries or "wikimedia" in state.disabled_providers:
         return None, ""
 
@@ -984,12 +1175,12 @@ def _fetch_wikipedia_real_photo(
     for raw_q in queries:
         q = str(raw_q or "").strip()
         k = _norm_ascii(q)
-        if len(k) >= 3 and k not in seen_q:
+        if len(k) >= 4 and k not in seen_q:
             seen_q.add(k)
             clean_queries.append(q)
 
-    # 1) Direct Wikipedia article search (es.wikipedia.org & en.wikipedia.org) -> pageimages + embedded article photos
-    for q in clean_queries[:4]:
+    # 1) Direct Wikipedia article search (es.wikipedia.org & en.wikipedia.org) with strict article-relevance gate
+    for q in clean_queries[:3]:
         for lang in ("es", "en"):
             api_url = f"https://{lang}.wikipedia.org/w/api.php"
             try:
@@ -1000,10 +1191,10 @@ def _fetch_wikipedia_real_photo(
                         "action": "query",
                         "generator": "search",
                         "gsrsearch": q,
-                        "gsrlimit": 4,
-                        "prop": "pageimages|images",
+                        "gsrlimit": 3,
+                        "prop": "pageimages|images|description",
                         "piprop": "name",
-                        "imlimit": 10,
+                        "imlimit": 8,
                         "format": "json",
                     },
                     timeout=12,
@@ -1013,6 +1204,8 @@ def _fetch_wikipedia_real_photo(
                 pages = resp.json().get("query", {}).get("pages", {})
                 file_titles: list[str] = []
                 for p in sorted(pages.values(), key=lambda x: int(x.get("index", 99))):
+                    if not _is_relevant_wiki_article(p, q, topic):
+                        continue
                     pimg = str(p.get("pageimage") or "").strip()
                     if pimg:
                         ft = pimg if ":" in pimg else f"File:{pimg}"
@@ -1030,7 +1223,7 @@ def _fetch_wikipedia_real_photo(
                     headers={"User-Agent": USER_AGENT},
                     params={
                         "action": "query",
-                        "titles": "|".join(file_titles[:10]),
+                        "titles": "|".join(file_titles[:8]),
                         "prop": "imageinfo",
                         "iiprop": "url|mime|extmetadata|size",
                         "iiurlwidth": 1280,
@@ -1050,38 +1243,6 @@ def _fetch_wikipedia_real_photo(
                     return img, lbl
             except Exception:
                 continue
-
-    # 2) Direct Wikimedia Commons bitmap search fallback
-    for q in clean_queries[:3]:
-        try:
-            resp = requests.get(
-                "https://commons.wikimedia.org/w/api.php",
-                headers={"User-Agent": USER_AGENT},
-                params={
-                    "action": "query",
-                    "generator": "search",
-                    "gsrsearch": f"filetype:bitmap {q}",
-                    "gsrnamespace": 6,
-                    "gsrlimit": 10,
-                    "prop": "imageinfo",
-                    "iiprop": "url|mime|extmetadata|size",
-                    "iiurlwidth": 1280,
-                    "format": "json",
-                },
-                timeout=15,
-            )
-            if not resp.ok:
-                continue
-            img, lbl = _validate_and_download_wiki_imageinfo(
-                resp.json().get("query", {}).get("pages", {}),
-                forbidden,
-                state,
-                f"Wikimedia Archivo ({q[:22]})",
-            )
-            if img is not None:
-                return img, lbl
-        except Exception:
-            continue
     return None, ""
 
 
@@ -1178,28 +1339,32 @@ def resolve_scene_visuals(
             print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
 
     # Scenes 2..N in photographic styles ('cinematic', 'atlas', 'real'):
-    # PRIORITIZE real verified Wikipedia ES/EN & Wikimedia archival photos BEFORE AI generation!
-    if not is_hook_scene and config.visual_style in {"cinematic", "atlas", "real"}:
+    # Prioritize strictly relevant real Wikipedia ES/EN photos for verified concrete archive entities FIRST
+    # (capped cleanly at 3 per Short / 6 per Long so generic scenes never pull off-context actors/maps/billboards!).
+    max_wiki_real = 6 if config.is_long else 3
+    if (
+        not is_hook_scene
+        and config.visual_style in {"cinematic", "atlas", "real"}
+        and state.archive_entity_hits < max_wiki_real
+    ):
+        # Only use verified concrete Google Search entities (and explicit scene place) — NEVER abstract phrases
         wiki_queries: list[str] = []
-        if search_query:
-            wiki_queries.append(search_query)
-        if scene_place:
-            wiki_queries.append(scene_place)
         if archive_entities:
-            # Rotate archive entities across scenes so each scene tries a fresh entity first
-            rot = scene_idx % len(archive_entities)
-            wiki_queries.extend(archive_entities[rot:] + archive_entities[:rot])
-        topic_core = topic.split("(")[0].strip()
-        if topic_core and scene_idx <= 2:
-            wiki_queries.append(topic_core)
+            unused_entities = [e for e in archive_entities if _norm_ascii(e) not in state.used_archive_entities]
+            wiki_queries.extend(unused_entities[:2])
+        if not wiki_queries and scene_place and _norm_ascii(scene_place) not in state.used_archive_entities:
+            wiki_queries.append(scene_place)
 
-        wm_img, wm_label = _fetch_wikipedia_real_photo(wiki_queries, biome, topic, state)
-        if wm_img is not None:
-            apply_visual_style(wm_img, config).save(out_path, quality=95)
-            state.successful_images.append(out_path)
-            state.record(wm_label)
-            print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")
-            return [out_path]
+        if wiki_queries:
+            wm_img, wm_label = _fetch_wikipedia_real_photo(wiki_queries, biome, topic, state)
+            if wm_img is not None:
+                state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
+                apply_visual_style(wm_img, config).save(out_path, quality=95)
+                state.successful_images.append(out_path)
+                state.record(wm_label)
+                print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")
+                return [out_path]
+            state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
 
     # Optional Veo clip on later hero scene only if Scene 1 Veo didn't already use the cap
     if is_hero_scene and not is_hook_scene and config.google_genmedia_mode == "veo_hybrid":

@@ -1,16 +1,20 @@
-"""Generate daily anti-hallucination documentary topic ideas and send them to Telegram."""
+"""Generate fresh, non-repeating anti-hallucination documentary ideas with persistent history."""
 
 from __future__ import annotations
 
 import argparse
 import datetime
 import html
+import json
+import random
+import re
+import unicodedata
+from pathlib import Path
 from typing import Any
 
 from .config import Config, load_config
 from .script_gen import call_llm_json
 from .telegram_client import send_message
-
 
 VALID_STYLES = {"atlas", "cinematic", "retro16", "real", "pokemon"}
 STYLE_BADGES: dict[str, str] = {
@@ -20,6 +24,91 @@ STYLE_BADGES: dict[str, str] = {
     "retro16": "🕹️ retro16",
     "pokemon": "🎮 pokemon",
 }
+
+SUB_NICHE_POOL: tuple[str, ...] = (
+    "Leyendas coloniales o espectrales menos trilladas de México (estados distintos a Durango/Chihuahua)",
+    "Folclore oscuro y mitología inquietante de Argentina, Chile o Uruguay",
+    "Leyendas paranormales o seres míticos de Colombia, Perú, Ecuador o Bolivia",
+    "Folclore nocturno y misterios tradicionales de Centroamérica o el Caribe",
+    "Incidentes OVNI o avistamientos aéreos documentados en prensa latinoamericana (1950-2005)",
+    "Casos OVNI o luces anómalas documentados en Europa, Asia o Norteamérica con registros oficiales",
+    "Críptidos regionales documentados en hemeroteca o tradición rural verificable",
+    "Pueblos fantasma, islas malditas o fortalezas históricas con leyendas verificables",
+    "Anomalías marítimas, barcos fantasma o desapariciones navales documentadas",
+    "Fenómenos lumínicos o acústicos inexplicables en montañas, valles o lagos del mundo",
+    "Expedientes militares, de radar o aeronáuticos desclasificados de alto impacto",
+    "Enigmas arqueológicos, túneles antiguos o sitios megalíticos con misterios reales",
+    "Desapariciones históricas documentadas y sin resolver (sin violencia gráfica ni suicidios)",
+    "Objetos imposibles, manuscritos cifrados o anomalías científicas históricas reales",
+)
+
+STOPWORDS_KEY = {
+    "el", "la", "los", "las", "un", "una", "de", "del", "en", "y", "o", "a",
+    "al", "por", "para", "con", "sin", "sobre", "caso", "misterio", "leyenda",
+    "enigma", "historia", "ovni", "incidente", "fenomeno", "supuesto", "supuesta",
+}
+
+
+def _norm_key(text: str) -> str:
+    core = (text or "").split("(")[0].strip()
+    decomposed = unicodedata.normalize("NFKD", core)
+    ascii_low = "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
+    tokens = [t for t in re.findall(r"[a-z0-9]+", ascii_low) if len(t) >= 3 and t not in STOPWORDS_KEY]
+    return " ".join(tokens[:5]) or re.sub(r"[^a-z0-9]+", "", ascii_low)[:32]
+
+
+def _is_topic_seen(candidate: str, history: list[str]) -> bool:
+    cand_key = _norm_key(candidate)
+    if not cand_key:
+        return False
+    cand_tokens = set(cand_key.split())
+    for prev in history:
+        prev_key = _norm_key(prev)
+        if not prev_key:
+            continue
+        if cand_key == prev_key or cand_key in prev_key or prev_key in cand_key:
+            return True
+        prev_tokens = set(prev_key.split())
+        if len(cand_tokens) >= 2 and len(cand_tokens & prev_tokens) >= max(2, min(len(cand_tokens), len(prev_tokens))):
+            return True
+    return False
+
+
+def history_file_path(state_dir: Path) -> Path:
+    return state_dir / "ideas_history.json"
+
+
+def load_ideas_history(state_dir: Path) -> list[str]:
+    path = history_file_path(state_dir)
+    if not path.exists():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("topics"), list):
+            return [str(t).strip() for t in raw["topics"] if str(t).strip()]
+        if isinstance(raw, list):
+            return [str(t).strip() for t in raw if str(t).strip()]
+    except Exception:
+        pass
+    return []
+
+
+def record_topics_in_history(state_dir: Path, topics: list[str], max_items: int = 120) -> Path:
+    """Persist suggested, generated, or discarded topics so /ideas never repeats them."""
+    path = history_file_path(state_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = load_ideas_history(state_dir)
+    for topic in topics:
+        clean = str(topic or "").strip()
+        if clean and not _is_topic_seen(clean, existing):
+            existing.append(clean)
+    trimmed = existing[-max_items:]
+    payload = {
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "topics": trimmed,
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
 
 
 def build_topic_step1_keyboard() -> dict[str, Any]:
@@ -39,34 +128,51 @@ def build_topic_step1_keyboard() -> dict[str, Any]:
     }
 
 
-def _build_ideas_prompt(count: int, focus: str = "") -> str:
+def _build_ideas_prompt(
+    count: int,
+    focus: str = "",
+    avoid_topics: list[str] | None = None,
+    chosen_subniches: list[str] | None = None,
+) -> str:
     today = datetime.date.today().isoformat()
     focus_line = f"Enfoque adicional pedido hoy: {focus}.\n" if focus else ""
+    subniches = chosen_subniches or random.sample(list(SUB_NICHE_POOL), k=min(count, len(SUB_NICHE_POOL)))
+    subniche_lines = "\n".join(f"  {i + 1}. {sn}" for i, sn in enumerate(subniches))
+
+    blacklist_block = ""
+    if avoid_topics:
+        recent = avoid_topics[-60:]
+        blacklist_block = (
+            "\nLISTA NEGRA ABSOLUTA (ESTOS TEMAS YA SE PROPUSIERON, CREARON O DESCARTARON — "
+            "ESTÁ TERMINANTEMENTE PROHIBIDO REPETIRLOS O PROPONER VARIANTES SUYAS):\n"
+            + "\n".join(f"  - {t}" for t in recent)
+            + "\n"
+        )
+
     return (
-        f"Eres el director editorial del canal '@document_ai7' (hoy es {today}).\n"
+        f"Eres el director editorial del canal '@document_ai7' (hoy es {today}, semilla creativa #{random.randint(1000, 9999)}).\n"
         f"{focus_line}"
-        f"Genera exactamente {count} propuestas de temas REALES, documentados o de folclore clásico, "
-        "ENFOCADOS EXCLUSIVAMENTE en nuestro nicho ganador de mayor alcance en Latinoamérica:\n"
-        "  • Leyendas oscuras y folclore inquietante de México y Latinoamérica (ej. Charro Negro, Nahuales, Cadejo, Silbón, Chupacabras, Luz Mala, Caleuche).\n"
-        "  • Casos OVNI, luces inexplicables y anomalías aéreas o subterráneas documentadas en México, Argentina, Chile, Perú, Colombia o casos clásicos mundiales de alto impacto (ej. Córdoba 1995, Zona del Silencio, Cerro Uritorco, Operación Prato, Colares, Ovni de Coyame).\n"
-        "  • Críptidos regionales, pueblos fantasma y misterios paranormales históricos verificables.\n\n"
+        f"Genera exactamente {count} propuestas TOTALMENTE FRESCAS, DIFERENTES ENTRE SÍ Y VERIFICABLES, "
+        "asignando UNA propuesta a cada uno de estos sub-nichos rotativos de hoy:\n"
+        f"{subniche_lines}\n"
+        f"{blacklist_block}\n"
         "PROHIBIDO (fuera de nicho):\n"
-        "- Nada de cultura pop, celebridades modernas (Elon Musk, etc.), costumbres ligeras (siesta, comida), ni sondas espaciales técnicas aburridas.\n\n"
+        "- Nada de cultura pop, celebridades modernas, costumbres ligeras (siesta, comida), ni temas ya incluidos en la lista negra.\n"
+        "- Evita repetir siempre los mismos 3 clichés ultra-explotados si existen decenas de casos documentados fascinantes.\n\n"
         "REGLAS ESTRICTAS ANTI-ALUCINACIÓN Y CALIDAD V2:\n"
         "1. CADA tema DEBE existir en registros reales (archivos, prensa, folclore reconocido o Wikipedia en español/inglés) para que nuestra búsqueda en vivo en Google y Wikipedia encuentre datos y fotos reales.\n"
         "2. CADA tema DEBE tener un protagonista o fenómeno visual potente para el gancho de los primeros 3 segundos (OVNI, entidad del folclore, críptido, objeto histórico, luz anómala o lugar emblemático).\n"
         "3. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
         "4. Formato OBLIGATORIO del campo 'tema':\n"
         "   'Nombre del Caso (Lugar exacto, época/año — Breve hecho verificable en máximo 12 palabras)'\n"
-        "   Ejemplo: 'La Zona del Silencio (Mapimí, Durango, México, desde 1970 — Anomalías de radio y caída del cohete Athena)'\n"
         "5. Evita violencia gráfica o suicidios.\n"
-        "6. Elige el mejor 'estilo_sugerido' entre TODOS los modos V2 disponibles (varíalos en las propuestas del día):\n"
-        "   - 'atlas': casos geográficos, OVNI o anomalías de zona con mapa 3D + fotos reales + gancho Veo/Nano Banana.\n"
-        "   - 'cinematic': expedientes de alto impacto combinando fotos reales de Wikipedia + reconstrucciones cinematográficas + gancho Veo.\n"
+        "6. Elige el mejor 'estilo_sugerido' entre TODOS los modos V2 disponibles (varíalos en las propuestas de hoy):\n"
+        "   - 'atlas': casos geográficos, OVNI o anomalías de zona con mapa 3D + fotos reales + gancho animado.\n"
+        "   - 'cinematic': expedientes de alto impacto combinando fotos reales de Wikipedia + reconstrucciones cinematográficas.\n"
         "   - 'real': casos históricos con abundante archivo fotográfico real en Wikipedia/prensa.\n"
-        "   - 'retro16': leyendas oscuras, críptidos nocturnos y folclore de México/LATAM en pixel art 16-bit SNES.\n"
+        "   - 'retro16': leyendas oscuras, críptidos nocturnos y folclore en pixel art 16-bit SNES.\n"
         "   - 'pokemon': críptidos, criaturas misteriosas o pueblos enigmáticos en pixel art nostálgico GBA.\n"
-        "7. Prioriza formato 'short' (85-110s viral para TikTok/Shorts/Reels; ocasionalmente puedes sugerir 'long' si el caso da para documental extenso).\n\n"
+        "7. Prioriza formato 'short' (90-110s viral para TikTok/Shorts/Reels; ocasionalmente sugiere 'long' si el caso da para documental extenso).\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
@@ -83,37 +189,62 @@ def _build_ideas_prompt(count: int, focus: str = "") -> str:
 
 
 def generate_daily_ideas(
-    config: Config, count: int = 4, focus: str = ""
+    config: Config,
+    count: int = 3,
+    focus: str = "",
+    avoid_topics: list[str] | None = None,
 ) -> list[dict[str, str]]:
-    """Call Gemini/Groq to produce verified documentary topic proposals."""
-    prompt = _build_ideas_prompt(count=count, focus=focus)
-    data = call_llm_json(prompt, config, prefer_gemini=bool(config.gemini_api_key))
-    raw_ideas = data.get("ideas")
-    if not isinstance(raw_ideas, list) or not raw_ideas:
-        raise ValueError("El LLM no devolvió la lista 'ideas'.")
+    """Call Gemini/Groq at creative temperature to produce fresh, non-repeating verified proposals."""
+    history = list(avoid_topics) if avoid_topics is not None else load_ideas_history(config.state_dir)
+    collected: list[dict[str, str]] = []
+    seen_now: list[str] = list(history)
 
-    cleaned: list[dict[str, str]] = []
-    for item in raw_ideas[:count]:
-        if not isinstance(item, dict):
-            continue
-        tema = str(item.get("tema", "")).strip()
-        if not tema:
-            continue
-        estilo = str(item.get("estilo_sugerido", "cinematic")).strip().lower()
-        if estilo not in VALID_STYLES:
-            estilo = "cinematic"
-        cleaned.append(
-            {
-                "tema": tema,
-                "tono_sugerido": str(item.get("tono_sugerido", "tecnico")).strip().lower(),
-                "formato_sugerido": str(item.get("formato_sugerido", "short")).strip().lower(),
-                "estilo_sugerido": estilo,
-                "gancho": str(item.get("gancho", "")).strip(),
-            }
+    for attempt in range(2):
+        needed = count - len(collected)
+        if needed <= 0:
+            break
+        subniches = random.sample(list(SUB_NICHE_POOL), k=min(max(needed, 3), len(SUB_NICHE_POOL)))
+        prompt = _build_ideas_prompt(
+            count=max(needed, count),
+            focus=focus,
+            avoid_topics=seen_now,
+            chosen_subniches=subniches,
         )
-    if not cleaned:
-        raise ValueError("No se obtuvieron ideas válidas.")
-    return cleaned
+        data = call_llm_json(
+            prompt,
+            config,
+            prefer_gemini=bool(config.gemini_api_key),
+            temperature=0.92 if attempt == 0 else 1.0,
+        )
+        raw_ideas = data.get("ideas")
+        if not isinstance(raw_ideas, list) or not raw_ideas:
+            continue
+
+        for item in raw_ideas:
+            if len(collected) >= count:
+                break
+            if not isinstance(item, dict):
+                continue
+            tema = str(item.get("tema", "")).strip()
+            if not tema or _is_topic_seen(tema, seen_now):
+                continue
+            estilo = str(item.get("estilo_sugerido", "cinematic")).strip().lower()
+            if estilo not in VALID_STYLES:
+                estilo = "cinematic"
+            collected.append(
+                {
+                    "tema": tema,
+                    "tono_sugerido": str(item.get("tono_sugerido", "tecnico")).strip().lower(),
+                    "formato_sugerido": str(item.get("formato_sugerido", "short")).strip().lower(),
+                    "estilo_sugerido": estilo,
+                    "gancho": str(item.get("gancho", "")).strip(),
+                }
+            )
+            seen_now.append(tema)
+
+    if not collected:
+        raise ValueError("No se obtuvieron ideas nuevas válidas.")
+    return collected
 
 
 def format_idea_card(idx: int, idea: dict[str, str]) -> str:
@@ -133,23 +264,24 @@ def format_idea_card(idx: int, idea: dict[str, str]) -> str:
 
 
 def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[dict[str, str]]:
-    """Generate daily ideas and push interactive cards to Telegram."""
+    """Generate fresh non-repeating ideas, persist them to history, and push interactive cards to Telegram."""
     ideas = generate_daily_ideas(config, count=count, focus=focus)
+    record_topics_in_history(config.state_dir, [i["tema"] for i in ideas])
     send_message(
-        f"🗞️ <b>Ideas diarias V2 — Nicho ganador ({len(ideas)} opciones · todos los estilos)</b>\n"
-        "Cada idea está pensada para <b>Google Search + fotos reales Wikipedia + gancho Veo/Nano Banana</b>.\n"
+        f"🗞️ <b>Ideas diarias V2 — {len(ideas)} casos nuevos sin repetir</b>\n"
+        "Cada idea se guarda en el historial para no volver a repetirse (la elijas o la descartes).\n"
         "Elige <b>1 o 2 máximo hoy</b> (espaciados 8h para cuidar el alcance en TikTok):",
         config,
     )
     keyboard = build_topic_step1_keyboard()
     for idx, idea in enumerate(ideas, start=1):
         send_message(format_idea_card(idx, idea), config, reply_markup=keyboard)
-    print(f"✅ {len(ideas)} ideas diarias enviadas correctamente.")
+    print(f"✅ {len(ideas)} ideas diarias nuevas enviadas y registradas en historial.")
     return ideas
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Genera y envía ideas diarias verificadas a Telegram.")
+    parser = argparse.ArgumentParser(description="Genera y envía ideas diarias verificadas sin repetir a Telegram.")
     parser.add_argument("--count", type=int, default=3, help="Cantidad de ideas (1-6)")
     parser.add_argument("--focus", default="", help="Enfoque opcional (ej. folclore mexicano, ovnis)")
     args = parser.parse_args()

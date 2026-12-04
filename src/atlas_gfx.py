@@ -474,6 +474,21 @@ _LOC_STOPWORDS = {
 }
 
 
+def _place_overlaps_used(candidate: str, used_locations: set[str]) -> bool:
+    """Prevent duplicate maps for aliases of the same place (e.g., 'Coyame, Chihuahua' vs 'Coyame del Sotol')."""
+    cand_key = _norm_ascii(candidate)
+    if not cand_key:
+        return True
+    if cand_key in used_locations:
+        return True
+    cand_tokens = {t for t in re.findall(r"[a-z]{4,}", cand_key) if t not in _LOC_STOPWORDS}
+    for prev in used_locations:
+        prev_tokens = {t for t in re.findall(r"[a-z]{4,}", prev) if t not in _LOC_STOPWORDS}
+        if cand_tokens and prev_tokens and (cand_tokens & prev_tokens):
+            return True
+    return False
+
+
 def detect_scene_location_for_map(
     scene: dict[str, str],
     scene_idx: int,
@@ -481,29 +496,24 @@ def detect_scene_location_for_map(
     used_locations: set[str],
     max_maps: int = 2,
 ) -> tuple[str, str] | None:
-    """Detect whether a scene mentions a location warranting a contextual Atlas map visual."""
+    """Detect whether a scene mentions a NEW distinct location warranting a contextual Atlas map."""
     if len(used_locations) >= max_maps:
         return None
 
     narr_norm = _norm_ascii(scene.get("narracion", ""))
 
-    # 1. Explicit per-scene location emitted by script_gen
+    # 1. Explicit per-scene location emitted by script_gen (skip if alias of already-mapped location!)
     explicit_loc = str(scene.get("ubicacion_mapa", "")).strip()
-    if explicit_loc:
-        key = _norm_ascii(explicit_loc)
-        if key and key not in used_locations:
-            return explicit_loc, explicit_loc.upper()[:26]
+    if explicit_loc and not _place_overlaps_used(explicit_loc, used_locations):
+        return explicit_loc, explicit_loc.upper()[:26]
 
     # 2. Match main case location tokens in scene narration (or fallback on Scene 2 / origin)
     main_place = str(script_data.get("ubicacion_lugar") or "").strip()
     main_label = str(script_data.get("ubicacion_etiqueta") or main_place).strip().upper()[:26]
-    if not main_place:
+    if not main_place or _place_overlaps_used(main_place, used_locations):
         return None
 
     main_key = _norm_ascii(main_place)
-    if main_key in used_locations:
-        return None
-
     tokens = [
         t for t in re.findall(r"[a-z]{4,}", f"{main_key} {_norm_ascii(main_label)}")
         if t not in _LOC_STOPWORDS

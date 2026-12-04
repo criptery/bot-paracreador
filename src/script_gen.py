@@ -87,13 +87,13 @@ def detect_groq_models(client: Groq) -> list[str]:
     return ordered or ["llama-3.3-70b-versatile", "openai/gpt-oss-20b"]
 
 
-def _call_groq(prompt: str, api_key: str, model: str) -> str:
+def _call_groq(prompt: str, api_key: str, model: str, temperature: float = 0.35) -> str:
     client = Groq(api_key=api_key)
     kwargs: dict[str, Any] = {
         "messages": [{"role": "user", "content": prompt}],
         "model": model,
         "max_completion_tokens": 8192,
-        "temperature": 0.35,
+        "temperature": temperature,
         "response_format": {"type": "json_object"},
     }
     try:
@@ -104,22 +104,27 @@ def _call_groq(prompt: str, api_key: str, model: str) -> str:
     return resp.choices[0].message.content or ""
 
 
-def _call_gemini(prompt: str, api_key: str, model: str) -> str:
+def _call_gemini(prompt: str, api_key: str, model: str, temperature: float = 0.35) -> str:
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={api_key}"
     )
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.35, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": temperature, "responseMimeType": "application/json"},
     }
-    resp = requests.post(url, json=payload, timeout=60)
+    resp = requests.post(url, json=payload, timeout=75)
     resp.raise_for_status()
     data = resp.json()
     return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
-def call_llm_json(prompt: str, config: Config, prefer_gemini: bool = True) -> dict[str, Any]:
+def call_llm_json(
+    prompt: str,
+    config: Config,
+    prefer_gemini: bool = True,
+    temperature: float = 0.35,
+) -> dict[str, Any]:
     """Call Gemini (Flash/Pro) or Groq with retries and strict JSON extraction."""
     groq_providers: list[tuple[str, str]] = []
     gemini_providers: list[tuple[str, str]] = []
@@ -141,9 +146,9 @@ def call_llm_json(prompt: str, config: Config, prefer_gemini: bool = True) -> di
         for attempt in range(3):
             try:
                 raw = (
-                    _call_gemini(prompt, config.gemini_api_key, model)
+                    _call_gemini(prompt, config.gemini_api_key, model, temperature=temperature)
                     if provider == "gemini"
-                    else _call_groq(prompt, config.groq_api_key, model)
+                    else _call_groq(prompt, config.groq_api_key, model, temperature=temperature)
                 )
                 parsed = json.loads(strip_json_fences(raw))
                 if isinstance(parsed, dict):
@@ -323,15 +328,16 @@ def create_script_v2(
 
     all_scenes: list[dict[str, Any]] = []
     metadata: dict[str, Any] = {}
-    batch_size = 5
     total = config.num_scenes
+    # Shorts (<=10 scenes) run in ONE cohesive call so there is zero repetition or premature conclusion between batches!
+    batch_size = total if total <= 10 else 8
 
     for start in range(0, total, batch_size):
         count = min(batch_size, total - start)
         end = start + count
         need_meta = start == 0
         history = "\n".join(
-            f"Escena {i + 1}: {s['narracion']}" for i, s in enumerate(all_scenes[-4:])
+            f"Escena {i + 1}: {s['narracion']}" for i, s in enumerate(all_scenes[-5:])
         )
         batch_heroes = [i + 1 for i in range(start, end) if i in hero_indices]
         biome_anchor = str(metadata.get("entorno_visual") or "").strip()
@@ -339,7 +345,7 @@ def create_script_v2(
         meta_schema = (
             '  "titulo": "Título principal atractivo (máx 65 chars)",\n'
             '  "tipo_bioma": "EXACTAMENTE uno de: desert, forest, mountain, ocean, urban, medieval, ruins, arctic",\n'
-            '  "entorno_visual": "Ancla geográfica exacta en inglés (ej. arid Mexican Chihuahuan desert, dry red dirt, scrubland, rocky mesa, no green forests or flowers)",\n'
+            '  "entorno_visual": "Ancla geográfica breve en inglés (ej. arid Mexican Chihuahuan desert)",\n'
             '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Mapimí, Durango, Mexico)",\n'
             '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. DURANGO, MÉXICO)",\n'
             '  "pregunta_gancho": "Titular corto de portada (máx 42 chars, ej. ¿Qué oculta la Zona del Silencio?)",\n'
@@ -360,18 +366,26 @@ def create_script_v2(
             else ""
         )
 
+        mid_end = max(3, int(total * 0.55))
+        turn_start = mid_end + 1
+        turn_end = max(turn_start, total - 2)
+        arc_guide = (
+            f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (SUSPENSO Y PROFUNDIDAD — PROHIBIDO ARRUINAR EL MISTERIO AL INICIO):\n"
+            f"  • ACTO 1 — Escena 1 (GANCHO): arranca directo en el segundo 0 con el momento más magnético o una pregunta intrigante del caso. PROHIBIDO saludar, presentarse o decir 'no hay pruebas' aquí.\n"
+            f"  • ACTO 2 — Escenas 2 a {mid_end} (LA HISTORIA, RELATOS Y TEORÍAS): sumerge al espectador paso a paso en lo que cuenta la historia o el expediente: los eventos cronológicos, testimonios/relatos populares, detalles inquietantes, cómo escaló el suceso y las teorías principales (usando verbos rigurosos como 'según los relatos', 'el expediente afirma', 'testigos describieron'). ESTRICTAMENTE PROHIBIDO concluir o decir 'no hay pruebas', 'es falso' o 'leyenda urbana' antes de la escena {turn_start}.\n"
+            f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (EL GIRO INVESTIGATIVO Y CONTRASTE): recién aquí revela qué encontraron los archivos oficiales, la prensa de la época, la ciencia o la cronología real (ej. cómo surgió realmente el documento o qué explicaciones alternativas existen). Aporta datos nuevos en cada escena sin repetir ideas previas.\n"
+            f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (VEREDICTO ABIERTO Y CIERRE): sintetiza el choque entre evidencia y misterio sin repetir frases anteriores y cierra con una pregunta binaria que invite a comentar."
+        )
+
         special_rules: list[str] = [
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
-            "PROHIBIDO usar la palabra 'bioma' en 'narracion' o dedicar una escena de relleno a describir el clima o el terreno; 'tipo_bioma' y 'entorno_visual' son SOLO guías internas para las imágenes. Menciona el lugar brevemente solo si aporta a la historia.",
-            "GANCHO VISUAL OBLIGATORIO DEL TEMA CENTRAL: aunque el tono sea técnico o el fenómeno no esté comprobado científicamente, 'prompt_imagen' y 'prompt_veo' de la Escena 1 (y de al menos una escena clave de clímax) DEBEN mostrar explícitamente y de forma cinematográfica al PROTAGONISTA CENTRAL DEL CASO en el lugar real (ej.: si es un OVNI, una nave/disco metálico brillante o luces anómalas surcando el cielo sobre el desierto; si es el Charro Negro, un jinete oscuro con sombrero charro en un camino colonial nocturno; si es un críptido/fantasma/criatura, su silueta inquietante en la bruma; si es un barco fantasma, un velero espectral en la niebla). PROHIBIDO mostrar solo un paisaje vacío en la Escena 1 cuando el tema promete un fenómeno o entidad concreta.",
-            "VARIEDAD VISUAL ESTRICTA (PROHIBIDO REPETIR ENCUADRES): CADA escena DEBE tener un sujeto principal, plano y luz TOTALMENTE DISTINTOS a la escena anterior. Alterna entre: (1) plano amplio del fenómeno en el cielo/horizonte, (2) primer plano macro de un objeto o pista (radar de época, radio antigua, brújula, restos metálicos, documento de archivo, instrumento científico), (3) interior oscuro o sala de control/investigación, (4) carretera nocturna con faros o siluetas de testigos/investigadores, (5) edificio, monumento o lugar histórico concreto. NUNCA describas dos paisajes vacíos similares seguidos.",
-            "En 'search_query' escribe en CADA escena una entidad o sujeto concreto y DIFERENTE buscable en Wikipedia/Wikimedia (ej. 'Coyame del Sotol', 'Athena RTV rocket', 'USAF radar station 1970s', 'Chihuahuan Desert', 'Cessna aircraft').",
-            "En los campos visuales en inglés ('prompt_imagen', 'prompt_veo'), respeta la geografía real exacta (ej. en desiertos de México/América: NUNCA camellos, pirámides de Egipto, flores ni bosques verdes).",
+            "PROHIBIDO repetir la misma idea o conclusión en dos escenas distintas; cada escena DEBE avanzar la historia con un dato, teoría o giro nuevo.",
+            "PROHIBIDO usar la palabra 'bioma' en 'narracion' o dedicar escenas de relleno a describir el terreno; menciona el lugar brevemente solo cuando sirva a la trama.",
+            "GANCHO VISUAL OBLIGATORIO DEL TEMA CENTRAL: aunque el tono sea técnico o el fenómeno no esté comprobado científicamente, 'prompt_imagen' y 'prompt_veo' de la Escena 1 (y del clímax) DEBEN mostrar explícitamente al PROTAGONISTA CENTRAL DEL CASO en el lugar real (ej.: OVNI metálico/luces sobre el desierto, jinete oscuro del Charro Negro, silueta del críptido en la bruma, barco espectral). PROHIBIDO mostrar solo un paisaje vacío en la Escena 1.",
+            "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE tener un sujeto, plano y luz distintos a la escena anterior (alternando cielo/fenómeno, primer plano macro de pista/radar/radio/documento, interior oscuro, carretera nocturna, edificio/lugar histórico). Cada 'prompt_imagen' debe describir UNA ÚNICA fotografía vertical continua sin divisiones ni collages.",
+            "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica el caso (y en otra escena únicamente si la historia se traslada a OTRA ciudad/país distinto; NUNCA repitas el mismo pueblo o municipio con otro nombre).",
+            "En 'search_query': escribe el nombre real del lugar u objeto histórico concreto de esa escena (o vacío si es una escena puramente dramática/especulativa).",
         ]
-        if start == 0:
-            special_rules.append(
-                "Escena 1: arranca DIRECTO en el segundo 0 con un gancho impactante o pregunta del caso (prohibido presentarse o saludar)."
-            )
         if end == total:
             if config.is_long:
                 special_rules.append(
@@ -379,38 +393,39 @@ def create_script_v2(
                 )
             else:
                 special_rules.append(
-                    f"Escena {total} (FINAL): remata el enigma y lanza una pregunta binaria corta para comentarios (ej. '¿Fenómeno natural o algo más? Te leo'). PROHIBIDO decir 'suscríbete' en formato corto."
+                    f"Escena {total} (FINAL): remata el enigma y lanza una pregunta binaria corta para comentarios. PROHIBIDO decir 'suscríbete' en formato corto."
                 )
         if batch_heroes:
             special_rules.append(
-                f"Para las escenas {batch_heroes}, rellena el campo 'prompt_veo' (NO modifiques 'narracion'!) con una toma cinematográfica en inglés (máx 45 palabras) "
-                f"con movimiento de cámara ({aspect}, slow dolly/tracking/aerial), bioma real exacto y sonido ambiente sutil sin diálogos."
+                f"Para las escenas {batch_heroes}, rellena 'prompt_veo' (sin tocar 'narracion') con una toma en inglés (máx 45 palabras) "
+                f"con movimiento cinematográfico ({aspect}), protagonista central del misterio y sonido ambiente sutil sin diálogos."
             )
 
-        biome_line = f"BIOMA OBLIGATORIO PARA TODAS LAS ESCENAS: {biome_anchor}\n" if biome_anchor else ""
+        biome_line = f"ENTORNO INTERNO DE REFERENCIA (NO MENCIONAR 'BIOMA' EN VOZ): {biome_anchor}\n" if biome_anchor else ""
         base_prompt = (
-            f'Guion documental V2 sobre: "{topic}".\n'
+            f'Guion documental profesional V2 sobre: "{topic}".\n'
             f"Lote: escenas {start + 1} a {end} de {total} totales.\n"
             f"CANTIDAD OBLIGATORIA: el array 'escenas' DEBE contener EXACTAMENTE {count} objetos (ni más ni menos).\n"
+            f"{arc_guide}\n\n"
             f"{tone_dir}\n"
             f"ESTILO VISUAL ({aspect}): {style_dir}\n"
             f"{biome_line}"
             "SEGURIDAD PG-13: sin sangre, violencia gráfica ni contenido explícito.\n"
             f"{dossier_block}\n"
-            + (f"CONTINUIDAD PREVIA:\n{history}\n\n" if history else "")
-            + f"Cada escena debe tener {config.words_per_scene_min}-{config.words_per_scene_max} palabras en español natural y ágil.\n"
+            + (f"ESCENAS YA NARRADAS (PROHIBIDO REPETIR ESTAS IDEAS):\n{history}\n\n" if history else "")
+            + f"Cada escena debe tener {config.words_per_scene_min}-{config.words_per_scene_max} palabras en español rico, envolvente y cinematográfico.\n"
             + "\n".join(f"- {r}" for r in special_rules)
             + "\n\nDevuelve ÚNICAMENTE JSON válido:\n{\n"
             + meta_schema
             + '  "escenas": [\n'
             "    {\n"
-            '      "narracion": "Texto narrado limpio en español (sin prefijos ni etiquetas)",\n'
-            '      "prompt_imagen": "Prompt visual en inglés fiel al bioma real (sin texto ni marcas)",\n'
-            '      "prompt_veo": "Prompt cinematográfico en inglés para Veo 3.1 (o vacío si no es escena héroe)",\n'
-            '      "search_query": "2-4 palabras en inglés precisas del lugar/bioma real",\n'
+            '      "narracion": "Texto narrado envolvente en español (sin prefijos ni etiquetas)",\n'
+            '      "prompt_imagen": "Single full-bleed photograph prompt in English (no collage, no split panels, no text)",\n'
+            '      "prompt_veo": "Cinematic motion video prompt in English (or empty if not hero scene)",\n'
+            '      "search_query": "Concrete real place or historical object name (or empty)",\n'
             '      "capitulo": "RÓTULO BREVE EN MAYÚSCULAS",\n'
-            '      "pie_foto": "Pie de foto documental breve en español",\n'
-            '      "ubicacion_mapa": "Lugar concreto solo si esta escena menciona una ubicación para mapa, si no deja vacío"\n'
+            '      "pie_foto": "",\n'
+            '      "ubicacion_mapa": "Solo si esta escena introduce un lugar geográfico NUEVO, si no deja vacío"\n'
             "    }\n"
             "  ]\n}"
         )
