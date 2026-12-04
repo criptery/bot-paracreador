@@ -94,7 +94,7 @@ class Config:
 
     # Format, Tone & Style
     video_format: str = _env("VIDEO_FORMAT", "short").lower()  # 'short' (9:16) or 'long' (16:9)
-    visual_style: str = _env("VISUAL_STYLE", "atlas").lower()  # 'atlas' or 'retro16'
+    visual_style: str = _env("VISUAL_STYLE", "retro16").lower()  # 'retro16', 'real', 'pokemon', 'atlas'
     narrative_tone: str = _env("NARRATIVE_TONE", "tecnico").lower()  # 'tecnico' or 'mistico'
     voice_style: str = _env("VOICE_STYLE", "auto").lower()  # 'auto' or key in VOICE_PROFILES
     watermark_text: str = _env("WATERMARK_TEXT", "document_ai")
@@ -105,8 +105,8 @@ class Config:
     fps: int = int(_env("VIDEO_FPS", "24"))
     max_seconds: int = int(_env("MAX_SHORTS_SECONDS", "0"))
     num_scenes: int = int(_env("NUM_SCENES", "0"))
-    words_per_scene_min: int = int(_env("WORDS_MIN", "24"))
-    words_per_scene_max: int = int(_env("WORDS_MAX", "30"))
+    words_per_scene_min: int = int(_env("WORDS_MIN", "28"))
+    words_per_scene_max: int = int(_env("WORDS_MAX", "36"))
 
     # TTS
     tts_voice: str = _env("TTS_VOICE")
@@ -158,9 +158,9 @@ class Config:
         if self.height <= 0:
             object.__setattr__(self, "height", 1080 if is_long else 1920)
         if self.max_seconds <= 0:
-            object.__setattr__(self, "max_seconds", 900 if is_long else 88)
+            object.__setattr__(self, "max_seconds", 900 if is_long else 172)
         if self.num_scenes <= 0:
-            object.__setattr__(self, "num_scenes", 18 if is_long else 6)
+            object.__setattr__(self, "num_scenes", 18 if is_long else 10)
         if is_long and self.words_per_scene_max <= 36:
             object.__setattr__(self, "words_per_scene_min", 45)
             object.__setattr__(self, "words_per_scene_max", 62)

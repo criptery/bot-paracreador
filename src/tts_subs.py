@@ -204,7 +204,6 @@ def group_words_progressive(
             w.text.upper().replace("{", "(").replace("}", ")")
             for w in chunk
         ]
-        # Compute balanced 1-2 line layout once for the whole chunk
         line_indices: list[list[int]] = []
         cur_idx: list[int] = []
         cur_len = 0
@@ -253,14 +252,13 @@ def build_ass_subtitles(
     visual_style: str = "retro16",
     already_styled: bool = False,
 ) -> Path:
-    """Write crisp ASS subtitles: upper-third in 9:16 full-frame (retro16), safe lane in atlas/16:9."""
+    """Write crisp ASS subtitles: upper-third in 9:16 full-frame, safe lane in atlas/16:9."""
     is_landscape = width > height
     if is_landscape:
         fontsize, margin_lr, margin_v, alignment = 50, 140, 85, 2
     elif visual_style == "atlas":
         fontsize, margin_lr, margin_v, alignment = 48, 95, 415, 2
     else:
-        # Upper-third vertical placement (like @emptymind63 & @ungirocurioso): 100% clear of TikTok UI
         fontsize, margin_lr, margin_v, alignment = 56, 85, 235, 8
 
     header = f"""[Script Info]

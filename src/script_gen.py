@@ -139,23 +139,13 @@ def call_llm_json(prompt: str, config: Config, prefer_gemini: bool = False) -> d
     raise RuntimeError(f"Error generando respuesta JSON: {last_error}")
 
 
-def _trim_words(text: str, max_len: int) -> str:
-    """Trim text cleanly at word boundaries without cutting words in half."""
-    cleaned = " ".join(str(text).split()).strip()
-    if len(cleaned) <= max_len:
-        return cleaned
-    cut = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-")
-    return cut or cleaned[:max_len]
-
-
 def strip_channel_intro(narration: str) -> str:
-    """Remove accidental 'Hoy en document_ai...' / academic openers from Scene 1."""
+    """Remove accidental 'Hoy en document_ai...' / 'Bienvenidos a...' channel intros from Scene 1."""
     cleaned = narration.strip()
     patterns = [
         r"^(?:hola[\s,!¡.]*)?(?:bienvenidos|bienvenido|hoy|en\s+este\s+(?:video|episodio|documental))\s+(?:a|en)\s+['\"“”]?document[_\s-]?ai['\"“”]?[\s,:;.!\-—]*",
         r"^(?:hola[\s,!¡.]*)?en\s+['\"“”]?document[_\s-]?ai['\"“”]?[\s,:;.!\-—]*",
         r"^bienvenidos\s+(?:a\s+un\s+nuevo\s+video|al\s+canal)[\s,:;.!\-—]*",
-        r"^en\s+apenas\s+(?:un|dos|tres)\s+minutos[\s,:;.!\-—]*",
     ]
     for pat in patterns:
         updated = re.sub(pat, "", cleaned, flags=re.IGNORECASE).strip()
@@ -187,7 +177,7 @@ def validate_batch(
         search_query_2 = str(scene.get("search_query_2", "")).strip()
         capitulo = str(scene.get("capitulo", "")).strip()
         pie_foto = str(scene.get("pie_foto", "")).strip()
-        dato_clave = str(scene.get("dato_clave", "")).strip()
+        ubicacion_mapa = str(scene.get("ubicacion_mapa", "")).strip()
         if not narracion or not prompt_imagen:
             raise ValueError("Cada escena requiere 'narracion' y 'prompt_imagen'.")
         item = {"narracion": narracion, "prompt_imagen": prompt_imagen}
@@ -201,8 +191,8 @@ def validate_batch(
             item["capitulo"] = capitulo[:34]
         if pie_foto:
             item["pie_foto"] = pie_foto[:48]
-        if dato_clave:
-            item["dato_clave"] = dato_clave.upper()[:28]
+        if ubicacion_mapa:
+            item["ubicacion_mapa"] = ubicacion_mapa[:44]
         normalized.append(item)
     return normalized
 
@@ -288,7 +278,7 @@ def _generate_platform_metadata(
         else "Cierra cada descripción con una pregunta específica y concreta sobre el caso que motive a comentar experiencias o teorías."
     )
     prompt = f"""
-Genera metadatos completos y atractivos por red social sobre: "{topic}".
+Genera metadatos optimizados por red social sobre el tema: "{topic}".
 Título base: "{title}". {shorts_note} {tone_hint}
 {q_hint}
 Resumen inicial: "{summary}"
@@ -296,19 +286,19 @@ Resumen inicial: "{summary}"
 Devuelve ÚNICAMENTE un objeto JSON válido:
 {{
   "youtube": {{
-    "titulo": "Título SEO intrigante en formato pregunta o dato fuerte (máx 85 caracteres)",
-    "descripcion": "Descripción de 3 líneas contando el gancho del caso + pregunta de debate al final.",
-    "hashtags": ["#document_ai", "#Misterio", "#HistoriasReales", "#Latinoamerica"]
+    "titulo": "Título SEO atractivo en formato pregunta o dato fuerte (máx 85 caracteres)",
+    "descripcion": "Descripción informativa SEO de 3-4 líneas cerrando con pregunta específica para generar comentarios.",
+    "hashtags": ["#document_ai", "#Misterio", "#Historia"]
   }},
   "tiktok": {{
-    "titulo": "Gancho emocional o pregunta impactante (máx 110 caracteres, frase completa sin cortar)",
-    "descripcion": "2 frases directas con un dato sorprendente del caso + pregunta binaria de máx 8 palabras fácil de responder.",
-    "hashtags": ["#historiasreales", "#curiosidadesenespañol", "#misterio", "#leyendas", "#document_ai"]
+    "titulo": "Gancho corto + dato concreto (máx 110 caracteres)",
+    "descripcion": "2 frases directas + pregunta específica y personal que dispare comentarios.",
+    "hashtags": ["#document_ai", "#misterio", "#datoscuriosos", "#historia"]
   }},
   "facebook": {{
     "titulo": "Título intrigante para Facebook Watch (máx 90 caracteres)",
-    "descripcion": "2-3 líneas atrapantes cerrando con la pregunta de debate.",
-    "hashtags": ["#document_ai", "#HistoriasReales", "#Misterios"]
+    "descripcion": "Texto conversacional de 2-3 líneas cerrando con pregunta concreta sobre el caso.",
+    "hashtags": ["#document_ai", "#Documental", "#Misterios"]
   }}
 }}
 """.strip()
@@ -320,18 +310,13 @@ Devuelve ÚNICAMENTE un objeto JSON válido:
             if isinstance(block, dict):
                 tags = [
                     t if str(t).startswith("#") else f"#{t}"
-                    for t in (block.get("hashtags") or ["#document_ai"])[:6]
+                    for t in (block.get("hashtags") or ["#document_ai"])[:7]
                 ]
                 if net == "youtube" and not config.is_long and "#shorts" not in [t.lower() for t in tags]:
                     tags.insert(0, "#Shorts")
-                max_t = 135 if net == "tiktok" else 95
-                t_val = _trim_words(str(block.get("titulo") or title), max_t)
-                d_val = str(block.get("descripcion") or "").strip()
-                if debate_question and "?" not in d_val and "¿" not in d_val:
-                    d_val = f"{d_val}\n{debate_question}".strip()
                 result[net] = {
-                    "titulo": t_val,
-                    "descripcion": d_val or title,
+                    "titulo": str(block.get("titulo") or title).strip()[:95],
+                    "descripcion": str(block.get("descripcion") or title).strip(),
                     "hashtags": tags,
                 }
         if len(result) == 3:
@@ -339,21 +324,16 @@ Devuelve ÚNICAMENTE un objeto JSON válido:
     except Exception as exc:
         print(f"⚠️ Error generando metadatos por plataforma ({exc}); usando respaldo.")
 
-    default_tag = "#Espiritualidad" if is_mistico else "#HistoriasReales"
-    q_tail = debate_question or "¿Crees que fue real o leyenda? Te leo."
+    default_tag = "#Espiritualidad" if is_mistico else "#Investigacion"
     base_tags = (
         ["#Shorts", "#document_ai", default_tag, "#Misterio"]
         if not config.is_long
         else ["#document_ai", "#Documental", default_tag, "#Misterio"]
     )
     return {
-        "youtube": {"titulo": _trim_words(title, 95), "descripcion": f"{title}\n\n{q_tail}", "hashtags": base_tags},
-        "tiktok": {
-            "titulo": _trim_words(title, 130),
-            "descripcion": f"Uno de los casos más inquietantes documentados.\n{q_tail}",
-            "hashtags": ["#historiasreales", "#curiosidadesenespañol", "#misterio", "#leyendas", "#document_ai"],
-        },
-        "facebook": {"titulo": _trim_words(title, 95), "descripcion": f"{title}\n\n{q_tail}", "hashtags": ["#document_ai", default_tag, "#Misterio"]},
+        "youtube": {"titulo": title, "descripcion": f"Contenido de document_ai sobre {topic}.", "hashtags": base_tags},
+        "tiktok": {"titulo": f"{title} ¿Tú qué opinas?", "descripcion": f"Tema: {topic}", "hashtags": ["#document_ai", default_tag.lower(), "#misterio", "#historia"]},
+        "facebook": {"titulo": title, "descripcion": f"Descubre más sobre {topic}. Comparte tu experiencia en comentarios.", "hashtags": ["#document_ai", default_tag, "#Misterio"]},
     }
 
 
@@ -392,14 +372,14 @@ def create_script(topic: str, config: Config) -> dict[str, Any]:
     prefer_gemini = bool(config.gemini_api_key and config.is_long)
 
     persona = (
-        "Eres un narrador de relatos virales de misterio y folclore: cuentas historias vívidas que atrapan desde el primer segundo, jamás suenas como ensayo escolar ni noticiero."
+        "Eres un narrador ágil, magnético y respetuoso de las tradiciones ancestrales y misterios inexplicables."
         if is_mistico
-        else "Eres un narrador viral de historias reales y enigmas (estilo Empty / Un Giro Curioso / CartoVerso): ritmo rápido, escenas sensoriales concretas y datos impactantes."
+        else "Eres un periodista documentalista ágil y directo (estilo CartoVerso / Vox) especializado en archivos históricos y enigmas."
     )
     tone_rules = (
-        "- STORYTELLING SENSORIAL MÍSTICO: describe lo que la gente vio, oyó y sintió en la oscuridad. Frases cortas con tensión creciente. PROHIBIDO usar muletillas académicas ('analizaremos', 'exploraremos', 'descubriremos', 'en apenas dos minutos')."
+        "- Estilo narrativo MÍSTICO Y DINÁMICO: frases claras con ritmo vivo (nada de relleno lento). Narra desde la vivencia espiritual, energías, señales, tradiciones sagradas y testimonios vívidos."
         if is_mistico
-        else "- STORYTELLING SENSORIAL REAL: cuenta la historia como relato cinematográfico con hechos físicos tangibles (años, lugares, lo que sintieron los testigos). PROHIBIDO sonar a tarea escolar ('analizaremos', 'exploraremos', 'investigadores señalan que', 'en apenas dos minutos'). NO inventes datos falsos."
+        else "- Estilo narrativo INVESTIGACIÓN ÁGIL: ritmo rápido y directo, frases cortas y concretas con fechas, lugares reales, cifras, archivos e hipótesis enfrentadas. NO inventes datos ni nombres falsos."
     )
     grounding_rule = (
         "- CONTROL ESTRICTO DE ALUCINACIONES (NOMBRES Y CASOS): Si el tema incluye el nombre de una persona (ej. 'Ann Hodges', 'Bob Lazar'), cíñete EXCLUSIVAMENTE al caso histórico/documentado real y verificado de esa persona (lugar, fecha y hechos reales). Si algún detalle no es seguro, NO inventes biografías, fechas ni testigos ficticios."
@@ -422,38 +402,24 @@ def create_script(topic: str, config: Config) -> dict[str, Any]:
                 f"{history}"
             )
 
-        closing_cta = (
-            "  * ÚLTIMA escena (OBLIGATORIA - Remate + pregunta binaria): Cierra con un dato o giro final memorable y lanza UNA pregunta binaria corta fácil de responder en comentarios (ej. '¿Real o montaje? Te leo'). PROHIBIDO decir 'suscríbete', 'document_ai' o pedir likes largos."
-            if not config.is_long
-            else "  * ÚLTIMA escena (OBLIGATORIA - Cierre + pregunta de debate): Cierra con el enigma abierto, una pregunta específica para comentarios y una invitación breve a suscribirse y guardar el video."
-        )
-        if include_meta and is_final_batch:
-            batch_structure = (
-                "- ESTRUCTURA COMPLETA DE ESTE RELATO CORTO VIRAL:\n"
-                "  * Escena 1 (GANCHO 0-3s): PROHIBIDO saludar, mencionar 'document_ai' o decir 'analizaremos/exploraremos'. Arranca en seco con un contraste humano o pregunta brutal (ej. '¿Te imaginas vivir encima de un fuego?' o 'En 1995, un pueblo entero en Córdoba vio bajar una luz...').\n"
-                "  * Escena 2: Escena cotidiana / línea base real (lugar, año y detonante físico).\n"
-                "  * Escenas 3-4: Escalada sensorial de tensión (qué vieron, sintieron o registraron los testigos).\n"
-                "  * Penúltima escena: El giro o contraste entre la explicación oficial y lo inexplicable.\n"
-                f"{closing_cta}"
-            )
-        elif include_meta:
+        if include_meta:
             batch_structure = (
                 "- ESTRUCTURA DE ESTE PRIMER LOTE:\n"
-                "  * Escena 1 (OBLIGATORIA - GANCHO 0-3s): PROHIBIDO saludar, presentarte o mencionar 'document_ai', 'hoy en', 'bienvenidos', 'analizaremos' o 'exploraremos'. Arranca INMEDIATAMENTE con un contraste humano impactante o una pregunta imposible de ignorar.\n"
-                "  * Escena 2: Línea base real (lugar exacto, año y detonante concreto).\n"
-                "  * Escenas 3-4: Escalada física/sensorial con testimonios y consecuencias reales.\n"
-                "  * Escena 5: Primer giro inquietante o evidencia clave."
+                "  * Escena 1 (OBLIGATORIA - GANCHO DIRECTO EN EL SEGUNDO 0): PROHIBIDO saludar, presentarte o mencionar 'document_ai', 'hoy en', 'bienvenidos' o 'en este video'. Arranca INMEDIATAMENTE en la primera frase con una pregunta poderosa, cifra o hecho insólito del caso (ej. '¿Por qué un valle en Noruega registra esferas de luz desde 1981?' o 'En pleno siglo XII, dos niños de piel verde aparecieron...').\n"
+                "  * Escena 2: Origen exacto (lugar geográfico, época/año y detonante).\n"
+                "  * Escenas 3-4: Contexto histórico o testimonios clave.\n"
+                "  * Escena 5: Primeras evidencias, hallazgos o señales."
             )
         elif is_final_batch:
             batch_structure = (
                 "- ESTRUCTURA DE ESTE LOTE FINAL:\n"
                 "  * Penúltima escena: balance directo entre evidencia/ciencia e incógnita abierta.\n"
-                f"{closing_cta}"
+                "  * ÚLTIMA escena (OBLIGATORIA - Pregunta de debate + CTA breve): Lanza una pregunta concreta sobre el caso que invite al espectador a debatir en comentarios y despídete con un llamado breve a suscribirse y guardar el video (sin mencionar 'document_ai' al inicio)."
             )
         else:
             batch_structure = (
                 "- ESTRUCTURA DE ESTE LOTE INTERMEDIO:\n"
-                "  * Mantén tensión viva con 1 revelación o detalle físico sorprendente por escena sin repetir ni cerrar el relato."
+                "  * Profundiza en evidencias, testimonios, registros o simbolismo manteniendo ritmo ágil y sin cerrar aún el relato."
             )
 
         meta_fields = (
@@ -475,7 +441,7 @@ def create_script(topic: str, config: Config) -> dict[str, Any]:
             else ""
         )
 
-        duration_target = "8 a 12 minutos" if config.is_long else "65 a 80 segundos (TikTok/Shorts viral)"
+        duration_target = "8 a 12 minutos" if config.is_long else "2m15s a 2m45s (Shorts < 3 min)"
         prompt = f"""
 {persona}
 Tema: "{topic}".
@@ -491,15 +457,15 @@ Reglas estrictas:
 - Duración objetivo total del video: {duration_target}.
 - SEGURIDAD PG-13: Prohibido sangre, cadáveres, heridas, desnudos o violencia gráfica.
 {batch_structure}
-- Cada "narracion" debe tener entre {config.words_per_scene_min} y {config.words_per_scene_max} palabras en español directo, sensorial y ágil.
+- Cada "narracion" debe tener entre {config.words_per_scene_min} y {config.words_per_scene_max} palabras en español ágil y conversacional.
 - {visual_guidance}
 - Para dar ritmo dinámico, CADA escena lleva DOS visuales distintos (primera mitad y segunda mitad de esa narración):
   * "prompt_imagen" (20-28 palabras en inglés): plano general/ambiente de la primera mitad.
   * "prompt_imagen_2" (20-28 palabras en inglés): plano detalle o acción de la segunda mitad.
   * "search_query" y "search_query_2" (2-4 palabras clave en inglés concretas y distintas entre sí para fotos/videos reales del tema).
   * "capitulo": rótulo breve en MAYÚSCULAS del bloque (2-3 palabras, ej. "EL HALLAZGO", "LOS TESTIGOS").
-  * "dato_clave": etiqueta de impacto de 2-4 palabras en MAYÚSCULAS con año, cifra o hecho impactante (ej. "1962 · 1,000 PERSONAS", "EL PISO QUEMABA", "CÓRDOBA · 1995").
   * "pie_foto": pie de foto documental breve en español (3-6 palabras, ej. "Crónica medieval de Suffolk").
+  * "ubicacion_mapa": lugar geográfico concreto SOLO si esta escena menciona una ubicación específica para ubicar en mapa (ej. "Durango, México"); si no menciona lugar, deja "".
 - No uses comillas dobles sin escapar dentro de los valores.
 
 Formato JSON exacto:
@@ -512,8 +478,8 @@ Formato JSON exacto:
       "search_query": "exact topic keywords part 1",
       "search_query_2": "exact topic keywords part 2",
       "capitulo": "EL HALLAZGO",
-      "dato_clave": "1981 · 20 LUCES POR SEMANA",
-      "pie_foto": "Archivo histórico del lugar"
+      "pie_foto": "Archivo histórico del lugar",
+      "ubicacion_mapa": ""
     }}
   ]
 }}

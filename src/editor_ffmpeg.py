@@ -67,7 +67,11 @@ def _input_and_filter_for_visual(
         chain = f"[{input_idx}:v]scale={w}:{h}:flags=lanczos,setsar=1,format=yuv420p"
         return in_args, chain
 
-    scale_flag = "lanczos" if config.visual_style in {"real", "atlas"} else "neighbor"
+    scale_flag = (
+        "lanczos"
+        if (config.visual_style in {"real", "atlas"} or visual_path.name.startswith("map_ctx_"))
+        else "neighbor"
+    )
     if pan_dir % 2 == 0:
         x_expr = f"(iw-{w})*t/{max(0.5, dur):.4f}"
         y_expr = f"(ih-{h})*0.5"

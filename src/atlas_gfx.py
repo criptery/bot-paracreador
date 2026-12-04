@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import textwrap
+import unicodedata
 from pathlib import Path
 
 import requests
@@ -464,6 +466,151 @@ def compose_atlas_comparison_card(
             ty += 46
 
     final = Image.alpha_composite(rgba, layer).convert("RGB")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    final.save(out_path, quality=95)
+    return out_path
+
+
+def _norm_ascii(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
+
+
+_LOC_STOPWORDS = {
+    "caso", "misterio", "leyenda", "historia", "pueblo", "ciudad", "region",
+    "valle", "zona", "cerro", "monte", "rio", "lago", "isla", "siglo", "norte",
+    "sur", "este", "oeste", "entre", "sobre", "desde", "hasta", "para", "como",
+}
+
+
+def detect_scene_location_for_map(
+    scene: dict[str, str],
+    scene_idx: int,
+    script_data: dict,
+    used_locations: set[str],
+    max_maps: int = 2,
+) -> tuple[str, str] | None:
+    """Detect whether a scene mentions a location warranting a contextual Atlas map visual."""
+    if len(used_locations) >= max_maps:
+        return None
+
+    narr_norm = _norm_ascii(scene.get("narracion", ""))
+
+    # 1. Explicit per-scene location emitted by script_gen
+    explicit_loc = str(scene.get("ubicacion_mapa", "")).strip()
+    if explicit_loc:
+        key = _norm_ascii(explicit_loc)
+        if key and key not in used_locations:
+            return explicit_loc, explicit_loc.upper()[:26]
+
+    # 2. Match main case location tokens in scene narration (or fallback on Scene 2 / origin)
+    main_place = str(script_data.get("ubicacion_lugar") or "").strip()
+    main_label = str(script_data.get("ubicacion_etiqueta") or main_place).strip().upper()[:26]
+    if not main_place:
+        return None
+
+    main_key = _norm_ascii(main_place)
+    if main_key in used_locations:
+        return None
+
+    tokens = [
+        t for t in re.findall(r"[a-z]{4,}", f"{main_key} {_norm_ascii(main_label)}")
+        if t not in _LOC_STOPWORDS
+    ]
+    if any(re.search(rf"\b{re.escape(tok)}\b", narr_norm) for tok in tokens):
+        return main_place, main_label
+
+    if scene_idx == 1 and not used_locations:
+        return main_place, main_label
+
+    return None
+
+
+def build_location_context_map(
+    place_query: str,
+    location_label: str,
+    out_path: Path,
+    config: Config,
+    epoca_o_dato: str = "",
+    allow_network: bool = True,
+) -> Path:
+    """Render a full-frame centered 3D relief context map safe for upper-third subtitles."""
+    w, h = config.width, config.height
+    coords = geocode_location(place_query) if allow_network else None
+    pin_x = w // 2
+    pin_y = int(h * (0.48 if config.is_long else 0.52))
+
+    map_img: Image.Image | None = None
+    if coords is not None and allow_network:
+        lat, lon = coords
+        map_img = _fetch_viewport_map(
+            lat, lon, w, h, pin_x, pin_y, zoom=5 if config.is_long else 6
+        )
+    if map_img is None:
+        map_img = _render_vector_fallback_map(w, h)
+
+    map_img = _apply_vignette(map_img)
+    rgba = map_img.convert("RGBA")
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+
+    # Radar rings + golden locator beacon centered safely between upper subtitles & bottom UI
+    for radius, alpha in ((110, 26), (72, 48), (42, 90), (22, 155)):
+        od.ellipse(
+            [pin_x - radius, pin_y - radius, pin_x + radius, pin_y + radius],
+            fill=(255, 196, 54, alpha),
+        )
+    od.ellipse(
+        [pin_x - 12, pin_y - 12, pin_x + 12, pin_y + 12],
+        fill=(255, 226, 108, 255),
+        outline=(255, 255, 255, 255),
+        width=3,
+    )
+    for dx1, dy1, dx2, dy2 in (
+        (-54, 0, -18, 0), (18, 0, 54, 0), (0, -54, 0, -18), (0, 18, 0, 54)
+    ):
+        od.line([(pin_x + dx1, pin_y + dy1), (pin_x + dx2, pin_y + dy2)], fill=(255, 212, 71, 190), width=2)
+
+    # Floating location card cleanly below the center beacon
+    title_txt = (location_label or place_query).upper()[:28]
+    coord_txt = (
+        f"{abs(coords[0]):.1f}°{'N' if coords[0] >= 0 else 'S'} · "
+        f"{abs(coords[1]):.1f}°{'E' if coords[1] >= 0 else 'W'}"
+        if coords is not None
+        else "UBICACIÓN DEL CASO"
+    )
+    sub_txt = f"{coord_txt}  •  {epoca_o_dato.upper()}" if epoca_o_dato else coord_txt
+
+    t_font = _load_font(38 if config.is_long else 42, bold=True)
+    s_font = _load_font(24 if config.is_long else 26, bold=False)
+    tb = od.textbbox((0, 0), title_txt, font=t_font)
+    sb = od.textbbox((0, 0), sub_txt, font=s_font)
+    card_w = max(tb[2] - tb[0], sb[2] - sb[0]) + 64
+    card_h = (tb[3] - tb[1]) + (sb[3] - sb[1]) + 46
+    cx = (w - card_w) // 2
+    cy = min(h - card_h - (160 if config.is_long else 440), pin_y + 62)
+
+    od.rounded_rectangle(
+        [cx, cy, cx + card_w, cy + card_h],
+        radius=16,
+        fill=(8, 18, 32, 228),
+        outline=(255, 212, 71, 230),
+        width=3,
+    )
+    od.text(
+        (cx + (card_w - (tb[2] - tb[0])) // 2, cy + 14 - tb[1]),
+        title_txt,
+        font=t_font,
+        fill=(255, 220, 88, 255),
+    )
+    od.text(
+        (cx + (card_w - (sb[2] - sb[0])) // 2, cy + 26 + (tb[3] - tb[1]) - sb[1]),
+        sub_txt,
+        font=s_font,
+        fill=(216, 234, 248, 245),
+    )
+
+    final = Image.alpha_composite(rgba, overlay).convert("RGB")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     final.save(out_path, quality=95)
     return out_path

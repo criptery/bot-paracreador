@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import Callable
 
 from .config import Config, load_config
+from .publishers import get_platform_meta
 from .publishers.facebook import publish_facebook
 from .publishers.tiktok import publish_tiktok
 from .publishers.youtube import publish_youtube
-from .telegram_client import format_tiktok_copy_block, send_message
+from .telegram_client import send_message
 
 PLATFORM_PUBLISHERS: dict[str, Callable[[Path, dict, Config], str]] = {
     "youtube": publish_youtube,
@@ -28,6 +29,19 @@ def resolve_platforms(raw: str) -> list[str]:
         return ["youtube", "facebook", "tiktok"]
     selected = [p.strip() for p in cleaned.split(",") if p.strip() in PLATFORM_PUBLISHERS]
     return selected
+
+
+def format_tiktok_copy_block(metadata: dict) -> str:
+    """Build a 1-tap copyable Telegram message containing TikTok caption and hashtags."""
+    tt_title, tt_desc, tt_tags = get_platform_meta(metadata, "tiktok")
+    parts = [p for p in (tt_title, tt_desc, " ".join(tt_tags)) if p]
+    raw_caption = "\n\n".join(parts)[:2200]
+    escaped = html.escape(raw_caption, quote=False)
+    return (
+        "🎵 <b>Descripción y hashtags listos para TikTok</b> "
+        "(toca el recuadro para copiar):\n"
+        f"<pre>{escaped}</pre>"
+    )
 
 
 def run_publish(platforms_arg: str, config: Config) -> dict[str, str]:

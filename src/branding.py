@@ -51,54 +51,6 @@ def generate_watermark_png(text: str, out_path: Path) -> Path:
     return out_path
 
 
-def overlay_impact_badge(
-    image_path: Path, badge_text: str, out_path: Path, config: Config
-) -> Path:
-    """Stamp a punchy @emptymind63-style red/amber data callout badge in the safe middle-lower area."""
-    clean = " ".join(str(badge_text).upper().split()).strip()[:30]
-    if not clean:
-        return image_path
-    with Image.open(image_path) as src:
-        base = src.convert("RGBA")
-    w, h = base.size
-    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-
-    font = _load_font(40 if not config.is_long else 38)
-    bbox = draw.textbbox((0, 0), clean, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    pad_x, pad_y = 28, 16
-    box_w, box_h = tw + pad_x * 2, th + pad_y * 2
-    bx = (w - box_w) // 2
-    by = int(h * (0.64 if not config.is_long else 0.78))
-
-    # Drop shadow + dark crimson callout pill with bold red/amber border
-    draw.rounded_rectangle(
-        [bx + 5, by + 6, bx + box_w + 5, by + box_h + 6],
-        radius=14,
-        fill=(0, 0, 0, 165),
-    )
-    draw.rounded_rectangle(
-        [bx, by, bx + box_w, by + box_h],
-        radius=14,
-        fill=(150, 22, 32, 232),
-        outline=(255, 212, 71, 240),
-        width=3,
-    )
-    draw.text(
-        (bx + pad_x, by + pad_y - bbox[1]),
-        clean,
-        font=font,
-        fill=(255, 255, 255, 255),
-        stroke_width=2,
-        stroke_fill=(0, 0, 0, 200),
-    )
-    final = Image.alpha_composite(base, layer).convert("RGB")
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    final.save(out_path, quality=95)
-    return out_path
-
-
 def generate_cover_flash_clip(
     thumb_path: Path, out_clip: Path, config: Config, duration: float = 0.25
 ) -> tuple[Path, float]:
@@ -138,7 +90,6 @@ def generate_thumbnail(
             alpha = int(220 * ((y - band_top) / max(1, th - band_top)))
             draw_ov.line([(0, y), (tw, y)], fill=(8, 10, 20, alpha))
     else:
-        # Dark top vignette so the giant viral cover headline pops like @ungirocurioso
         band_h = int(th * 0.44)
         for y in range(band_h):
             alpha = int(220 * (1.0 - y / max(1, band_h)))
@@ -147,7 +98,6 @@ def generate_thumbnail(
     img = Image.alpha_composite(base.convert("RGBA"), overlay)
     draw = ImageDraw.Draw(img)
 
-    # Viral 2-tone giant headline (line 1 crisp white, lines 2-3 bright golden yellow)
     title_font = _load_font(68 if config.is_long else 86)
     wrap_width = 22 if config.is_long else 14
     wrapped_lines = textwrap.wrap(title.upper(), width=wrap_width)[:3]
