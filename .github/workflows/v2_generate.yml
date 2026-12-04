@@ -59,6 +59,8 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       PRODUCTION_MODE: "auto_cloud"
+      RENDER_ENGINE: ${{ vars.RENDER_ENGINE || 'auto' }}
+      REMOTION_LICENSE_KEY: ${{ secrets.REMOTION_LICENSE_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
@@ -107,6 +109,21 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      - name: Set up Node.js for Remotion Atlas pilot
+        if: inputs.visual_style == 'atlas' && vars.RENDER_ENGINE != 'ffmpeg'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Remotion studio dependencies & browser (Atlas pilot)
+        if: inputs.visual_style == 'atlas' && vars.RENDER_ENGINE != 'ffmpeg'
+        continue-on-error: true
+        working-directory: studio_remotion
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npx remotion browser ensure
 
       - name: Build V2 video
         env:
