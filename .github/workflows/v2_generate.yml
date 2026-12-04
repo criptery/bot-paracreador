@@ -79,6 +79,9 @@ jobs:
       VIDEO_FORMAT: ${{ inputs.video_format }}
       VISUAL_STYLE: ${{ inputs.visual_style }}
       NARRATIVE_TONE: ${{ inputs.narrative_tone }}
+      NUM_SCENES: ${{ vars.NUM_SCENES || '0' }}
+      WORDS_MIN: ${{ vars.WORDS_MIN || '28' }}
+      WORDS_MAX: ${{ vars.WORDS_MAX || '36' }}
       TTS_PROVIDER: ${{ inputs.tts_provider }}
       GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || '' }}
       GEMINI_TTS_SPEED: ${{ vars.GEMINI_TTS_SPEED || '1.05' }}
