@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -9,23 +10,14 @@ from ..config import Config
 from . import get_platform_meta
 
 
-def publish_youtube(
-    video_path: Path, metadata: dict[str, Any], config: Config
-) -> str:
-    """Upload video (and optional custom thumbnail) to YouTube via OAuth2."""
+def publish_youtube(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
 
-    if not (
-        config.youtube_client_id
-        and config.youtube_client_secret
-        and config.youtube_refresh_token
-    ):
-        raise RuntimeError(
-            "Faltan credenciales YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN."
-        )
+    if not (config.youtube_client_id and config.youtube_client_secret and config.youtube_refresh_token):
+        raise RuntimeError("Faltan credenciales de YouTube OAuth2.")
 
     creds = Credentials(
         token=None,
@@ -43,15 +35,12 @@ def publish_youtube(
     if not is_long and "#shorts" not in title.lower():
         title = f"{title[:88]} #Shorts"
 
-    hashtags_str = " ".join(tags_list)
-    description = f"{desc}\n\n{hashtags_str}".strip()
-    tags = [t.lstrip("#") for t in tags_list][:15]
-
+    description = f"{desc}\n\n{' '.join(tags_list)}".strip()
     body = {
         "snippet": {
             "title": title[:100],
             "description": description[:5000],
-            "tags": tags,
+            "tags": [t.lstrip("#") for t in tags_list][:15],
             "categoryId": "27" if is_long else "24",
             "defaultLanguage": "es",
         },
@@ -60,31 +49,25 @@ def publish_youtube(
             "selfDeclaredMadeForKids": False,
         },
     }
-
-    media = MediaFileUpload(
-        str(video_path), chunksize=4 * 1024 * 1024, resumable=True, mimetype="video/mp4"
-    )
+    media = MediaFileUpload(str(video_path), chunksize=4 * 1024 * 1024, resumable=True, mimetype="video/mp4")
     request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
-
     response = None
     while response is None:
         _, response = request.next_chunk()
 
     video_id = response["id"]
+    url = f"https://www.youtube.com/watch?v={video_id}" if is_long else f"https://youtube.com/shorts/{video_id}"
 
-    # Attempt custom thumbnail upload (requires phone-verified YouTube channel)
     thumb_path = video_path.with_name("thumbnail.jpg")
+    thumb_note = ""
     if thumb_path.exists():
+        time.sleep(2)
         try:
             youtube.thumbnails().set(
                 videoId=video_id,
                 media_body=MediaFileUpload(str(thumb_path), mimetype="image/jpeg"),
             ).execute()
+            thumb_note = " (miniatura aplicada)"
         except Exception as exc:
-            print(f"⚠️ No se pudo subir miniatura a YouTube (verifica tu canal por teléfono): {exc}")
-
-    return (
-        f"https://www.youtube.com/watch?v={video_id}"
-        if is_long
-        else f"https://youtube.com/shorts/{video_id}"
-    )
+            thumb_note = f" (⚠️ miniatura no aplicada: {str(exc)[:120]})"
+    return f"{url}{thumb_note}"

@@ -6,7 +6,6 @@ from typing import Any
 
 
 def get_platform_meta(metadata: dict[str, Any], platform: str) -> tuple[str, str, list[str]]:
-    """Return (title, description, hashtags) tailored for a specific platform."""
     plat_block = (metadata.get("plataformas") or {}).get(platform, {})
     title = str(plat_block.get("titulo") or metadata.get("titulo") or "Documental").strip()
     desc = str(plat_block.get("descripcion") or metadata.get("descripcion") or "").strip()
