@@ -131,6 +131,7 @@ class Config:
     groq_api_key: str = _env("GROQ_API_KEY")
     gemini_api_key: str = _env("GEMINI_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    enable_google_search_research: bool = _env("ENABLE_GOOGLE_SEARCH_RESEARCH", "true").lower() == "true"
 
     # Google AI Pro Automated GenMedia API (uses your $10/mo Gemini API developer credits)
     # Modes: 'off', 'nano_banana' (images only, ~$0.25/video), 'veo_hybrid' (1 Veo hook + Nano Banana, ~$0.60/video)

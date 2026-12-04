@@ -35,7 +35,14 @@ from .tts_engine import (
     group_words_progressive,
     synthesize_all_scenes_consistent,
 )
-from .visuals_v2 import VisualRunState, detect_biome, find_local_scene_media, resolve_scene_visuals
+from .visuals_v2 import (
+    VisualRunState,
+    _fetch_gemini_image,
+    detect_biome,
+    discover_google_genmedia_models,
+    find_local_scene_media,
+    resolve_scene_visuals,
+)
 
 
 def _reset_dir(path: Path) -> None:
@@ -117,6 +124,12 @@ async def run_build(
         groq_api_key=config.groq_api_key,
         gemini_api_key=config.gemini_api_key,
         gemini_model=config.gemini_model,
+        google_genmedia_mode=config.google_genmedia_mode,
+        gemini_image_model=config.gemini_image_model,
+        veo_api_model=config.veo_api_model,
+        veo_api_max_clips=config.veo_api_max_clips,
+        veo_api_duration_sec=config.veo_api_duration_sec,
+        google_api_max_usd_per_video=config.google_api_max_usd_per_video,
         visual_mode=config.visual_mode,
         cf_account_id=config.cf_account_id,
         cf_api_token=config.cf_api_token,
@@ -306,6 +319,10 @@ async def run_build(
     script_data["duration_seconds"] = round(final_dur, 2)
     script_data["visual_sources"] = state.source_counts
     script_data["active_biome"] = active_biome
+    script_data["google_genmedia_mode"] = work_cfg.google_genmedia_mode
+    script_data["google_image_calls"] = state.google_image_calls
+    script_data["veo_api_clips"] = state.veo_api_clips
+    script_data["estimated_google_usd"] = round(state.estimated_google_usd, 3)
     if state.attributions:
         script_data["attributions"] = state.attributions
     meta_path = out_dir / "metadata.json"
@@ -354,11 +371,51 @@ def main() -> None:
 
     sub.add_parser("budget", help="Muestra tu consumo semanal de Google AI Pro y modo recomendado")
 
+    p_chk = sub.add_parser("check-google", help="Verifica modelos Nano Banana / Veo / TTS activos en tu GEMINI_API_KEY")
+    p_chk.add_argument("--test-image", action="store_true", help="Genera 1 imagen de prueba con Nano Banana (~$0.035 USD)")
+
     args = parser.parse_args()
     cfg = load_config()
 
     if args.cmd == "budget":
         print(format_budget_report(cfg))
+        return
+
+    if args.cmd == "check-google":
+        if not cfg.gemini_api_key:
+            print("❌ GEMINI_API_KEY no configurada en tu entorno.")
+            return
+        cat = discover_google_genmedia_models(cfg.gemini_api_key)
+        print("🔎 Modelos disponibles en tu GEMINI_API_KEY:")
+        print(f"   • Texto Flash: {', '.join(cat['text'][:5]) or 'ninguno detectado'}")
+        print(f"   • Voz TTS:     {', '.join(cat['tts'][:5]) or 'ninguno detectado'}")
+        print(f"   • Nano Banana: {', '.join(cat['image'][:5]) or 'ninguno detectado'}")
+        print(f"   • Veo Video:   {', '.join(cat['video'][:5]) or 'ninguno detectado'}")
+        print(
+            f"   • Config activa: GOOGLE_GENMEDIA_MODE={cfg.google_genmedia_mode} · "
+            f"VEO_API_MAX_CLIPS={cfg.veo_api_max_clips} · tope=${cfg.google_api_max_usd_per_video:.2f}/video"
+        )
+        if args.test_image:
+            st = VisualRunState(google_models_cache=cat)
+            test_cfg = Config(
+                gemini_api_key=cfg.gemini_api_key,
+                google_genmedia_mode="nano_banana",
+                gemini_image_model=cfg.gemini_image_model,
+                google_api_max_usd_per_video=1.0,
+            )
+            img, lbl = _fetch_gemini_image(
+                "Arid Mexican Chihuahuan desert mesa at twilight, cinematic 35mm documentary photo, zero text",
+                test_cfg,
+                st,
+                biome="desert",
+            )
+            if img is not None:
+                out_probe = cfg.output_dir / "nano_banana_test.jpg"
+                out_probe.parent.mkdir(parents=True, exist_ok=True)
+                img.convert("RGB").save(out_probe, quality=92)
+                print(f"✅ ¡Créditos/Billing Google AI activos! Imagen generada vía {lbl} -> {out_probe}")
+            else:
+                print("⚠️ Nano Banana no generó imagen todavía (verifica que reclamaste tus $10/mes en AI Studio Billing).")
         return
 
     if args.cmd == "plan":

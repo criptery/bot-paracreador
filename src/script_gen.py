@@ -125,7 +125,7 @@ def call_llm_json(prompt: str, config: Config, prefer_gemini: bool = True) -> di
     gemini_providers: list[tuple[str, str]] = []
 
     if config.gemini_api_key:
-        for gm in (config.gemini_model, "gemini-3.8-flash"):
+        for gm in (config.gemini_model, "gemini-3.8-flash", "gemini-2.5-flash"):
             if ("gemini", gm) not in gemini_providers:
                 gemini_providers.append(("gemini", gm))
     if config.groq_api_key:
@@ -208,20 +208,84 @@ def _tone_instructions(narrative_tone: str) -> str:
     )
 
 
+def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, list[str]]:
+    """Run live Google Search Grounding via Gemini to build a verified factual dossier before scripting."""
+    if not (config.gemini_api_key and config.enable_google_search_research):
+        return "", []
+
+    research_prompt = (
+        f'Investiga en fuentes reales y confiables el tema documental: "{topic}".\n'
+        "Redacta un dossier factual conciso en español (máximo 350 palabras) con:\n"
+        "1. Ubicación geográfica exacta y bioma/clima real (desierto, bosque, montaña, costa, ciudad, etc.).\n"
+        "2. Cronología y fechas verificables del caso o origen documentado de la leyenda.\n"
+        "3. Hechos confirmados por prensa, historia, ciencia o registros oficiales.\n"
+        "4. Explicación científica/escéptica vs. versión folclórica o del misterio.\n"
+        "5. Qué afirmaciones populares NO tienen evidencia confirmada (para evitar presentarlas como hechos).\n"
+        "Prohibido inventar datos, porcentajes o testigos."
+    )
+    payload = {
+        "contents": [{"parts": [{"text": research_prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": {"temperature": 0.2},
+    }
+    headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
+
+    models_to_try: list[str] = []
+    for gm in (config.gemini_model, "gemini-3.8-flash", "gemini-2.5-flash"):
+        if gm and gm not in models_to_try:
+            models_to_try.append(gm)
+
+    for model in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=45)
+            if resp.status_code in {400, 404}:
+                continue
+            if resp.status_code in {401, 403, 429}:
+                break
+            resp.raise_for_status()
+            data = resp.json()
+            cand = (data.get("candidates") or [{}])[0]
+            parts = cand.get("content", {}).get("parts") or []
+            brief = "\n".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
+            if not brief or len(brief) < 80:
+                continue
+
+            sources: list[str] = []
+            chunks = (cand.get("groundingMetadata") or {}).get("groundingChunks") or []
+            for ch in chunks:
+                web = ch.get("web") or {}
+                label = str(web.get("title") or web.get("uri") or "").strip()
+                if label and label not in sources:
+                    sources.append(label[:70])
+            print(f"🔎 Investigación en vivo con Google Search ({model}): {len(sources)} fuentes verificadas.")
+            return brief[:4500], sources[:6]
+        except Exception:
+            continue
+    return "", []
+
+
 def create_script_v2(
     topic: str,
     config: Config,
     dossier_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Generate a V2 documentary script with biome lock, Atlas metadata, and Veo hero prompts."""
+    """Generate a V2 documentary script with live Google Search research, biome lock, and resilient batches."""
     dossier = load_dossier_text(dossier_path)
+    search_sources: list[str] = []
+    if not dossier:
+        dossier, search_sources = research_topic_with_google_search(topic, config)
+
     hero_indices = select_hero_scene_indices(config.num_scenes, config.hero_clips_budget)
     style_dir = _style_visual_direction(config.visual_style)
     tone_dir = _tone_instructions(config.narrative_tone)
     aspect = "16:9 widescreen" if config.is_long else "9:16 vertical"
 
+    dossier_source_label = (
+        "Google Search Grounding en vivo" if search_sources else "Gemini Deep Research / NotebookLM"
+    )
     dossier_block = (
-        f"\nFUENTE DE VERDAD VERIFICADA (Gemini Deep Research / NotebookLM):\n"
+        f"\nFUENTE DE VERDAD VERIFICADA ({dossier_source_label}):\n"
         f"Usa ÚNICAMENTE hechos compatibles con este dossier. Prohibido contradecirlo o inventar datos:\n"
         f"---\n{dossier}\n---\n"
         if dossier
@@ -296,9 +360,10 @@ def create_script_v2(
             )
 
         biome_line = f"BIOMA OBLIGATORIO PARA TODAS LAS ESCENAS: {biome_anchor}\n" if biome_anchor else ""
-        prompt = (
+        base_prompt = (
             f'Guion documental V2 sobre: "{topic}".\n'
             f"Lote: escenas {start + 1} a {end} de {total} totales.\n"
+            f"CANTIDAD OBLIGATORIA: el array 'escenas' DEBE contener EXACTAMENTE {count} objetos (ni más ni menos).\n"
             f"{tone_dir}\n"
             f"ESTILO VISUAL ({aspect}): {style_dir}\n"
             f"{biome_line}"
@@ -322,7 +387,42 @@ def create_script_v2(
             "  ]\n}"
         )
 
-        data = call_llm_json(prompt, config, prefer_gemini=bool(config.gemini_api_key))
+        best_data: dict[str, Any] = {}
+        best_scenes: list[dict[str, Any]] = []
+        for batch_attempt in range(3):
+            attempt_prompt = base_prompt
+            if batch_attempt > 0:
+                attempt_prompt += (
+                    f"\n\nCORRECCIÓN CRÍTICA (intento {batch_attempt + 1}): anteriormente devolviste solo "
+                    f"{len(best_scenes)} escenas. NECESITO EXACTAMENTE {count} escenas completas y válidas "
+                    f"dentro del array 'escenas'."
+                )
+            prefer_gem = bool(config.gemini_api_key) if batch_attempt < 2 else not bool(config.groq_api_key)
+            data = call_llm_json(attempt_prompt, config, prefer_gemini=prefer_gem)
+            candidate_raw = data.get("escenas") or []
+            valid_raw = [
+                sc for sc in candidate_raw
+                if isinstance(sc, dict) and str(sc.get("narracion", "")).strip()
+            ] if isinstance(candidate_raw, list) else []
+            if len(valid_raw) > len(best_scenes):
+                best_data = data
+                best_scenes = valid_raw
+            if len(valid_raw) >= count:
+                break
+            print(
+                f"   ⚠️ Lote {start + 1}-{end} devolvió {len(valid_raw)}/{count} escenas "
+                f"(reintento {batch_attempt + 1}/3)..."
+            )
+
+        if not best_scenes:
+            raise ValueError(f"Lote {start + 1}-{end} no devolvió escenas válidas tras 3 intentos.")
+        if len(best_scenes) < count:
+            print(
+                f"   ℹ️ Lote {start + 1}-{end}: continuando con {len(best_scenes)}/{count} escenas válidas "
+                "para completar el documental sin errores."
+            )
+
+        data = best_data
         if need_meta:
             raw_biome = str(data.get("tipo_bioma") or "").strip().lower()
             loc_default = topic.split("(")[0].strip()
@@ -340,12 +440,8 @@ def create_script_v2(
             }
             biome_anchor = metadata["entorno_visual"]
 
-        raw_scenes = data.get("escenas") or []
-        if not isinstance(raw_scenes, list) or len(raw_scenes) < count:
-            raise ValueError(f"Lote {start + 1}-{end} devolvió menos escenas de las esperadas.")
-
-        for offset, sc in enumerate(raw_scenes[:count]):
-            global_idx = start + offset
+        for sc in best_scenes[:count]:
+            global_idx = len(all_scenes)
             is_hero = global_idx in hero_indices
             narr = strip_narration_artifacts(str(sc.get("narracion", "")))
             prompt_img = str(sc.get("prompt_imagen", "")).strip()
@@ -395,6 +491,8 @@ def create_script_v2(
         "tts_provider": config.tts_provider,
         "production_mode": config.production_mode,
         "grounded_with_dossier": bool(dossier),
-        "hero_scenes": sorted(i + 1 for i in hero_indices),
+        "grounded_with_search": bool(search_sources),
+        "research_sources": search_sources,
+        "hero_scenes": [sc["index"] for sc in all_scenes if sc.get("is_hero")],
         "escenas": all_scenes,
     }
