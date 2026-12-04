@@ -208,10 +208,26 @@ def _tone_instructions(narrative_tone: str) -> str:
     )
 
 
-def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, list[str]]:
-    """Run live Google Search Grounding via Gemini to build a verified factual dossier before scripting."""
+def _parse_archive_entities(brief: str) -> tuple[str, list[str]]:
+    """Extract optional 'ENTIDADES_ARCHIVO: A | B | C' line from Google Search research brief."""
+    entities: list[str] = []
+    clean_lines: list[str] = []
+    for line in brief.splitlines():
+        if line.strip().upper().startswith("ENTIDADES_ARCHIVO:"):
+            raw = line.split(":", 1)[1]
+            for item in re.split(r"[|,;]", raw):
+                ent = item.strip(" .-•*\"'")
+                if 3 <= len(ent) <= 64 and ent not in entities:
+                    entities.append(ent)
+        else:
+            clean_lines.append(line)
+    return "\n".join(clean_lines).strip(), entities[:5]
+
+
+def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, list[str], list[str]]:
+    """Run live Google Search Grounding via Gemini to build a verified factual dossier + archive entities."""
     if not (config.gemini_api_key and config.enable_google_search_research):
-        return "", []
+        return "", [], []
 
     research_prompt = (
         f'Investiga en fuentes reales y confiables el tema documental: "{topic}".\n'
@@ -221,7 +237,10 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
         "3. Datos confirmados por prensa, historia, ciencia o registros oficiales.\n"
         "4. Explicación científica/escéptica vs. versión folclórica o del misterio.\n"
         "5. Qué afirmaciones populares NO tienen evidencia confirmada (para no presentarlas como hechos).\n"
-        "Prohibido inventar datos, porcentajes o testigos."
+        "Prohibido inventar datos, porcentajes o testigos.\n"
+        "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
+        "(lugares exactos, edificios, aeronaves, monumentos o artefactos históricos del caso), separadas por '|':\n"
+        "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
     )
     payload = {
         "contents": [{"parts": [{"text": research_prompt}]}],
@@ -247,10 +266,11 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
             data = resp.json()
             cand = (data.get("candidates") or [{}])[0]
             parts = cand.get("content", {}).get("parts") or []
-            brief = "\n".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
-            if not brief or len(brief) < 80:
+            raw_brief = "\n".join(str(p.get("text", "")).strip() for p in parts if p.get("text")).strip()
+            if not raw_brief or len(raw_brief) < 80:
                 continue
 
+            brief, entities = _parse_archive_entities(raw_brief)
             sources: list[str] = []
             chunks = (cand.get("groundingMetadata") or {}).get("groundingChunks") or []
             for ch in chunks:
@@ -258,11 +278,14 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
                 label = str(web.get("title") or web.get("uri") or "").strip()
                 if label and label not in sources:
                     sources.append(label[:70])
-            print(f"🔎 Investigación en vivo con Google Search ({model}): {len(sources)} fuentes verificadas.")
-            return brief[:4500], sources[:6]
+            print(
+                f"🔎 Investigación en vivo con Google Search ({model}): {len(sources)} fuentes"
+                + (f" · entidades archivo: {', '.join(entities[:3])}" if entities else "")
+            )
+            return brief[:4500], sources[:6], entities
         except Exception:
             continue
-    return "", []
+    return "", [], []
 
 
 def create_script_v2(
@@ -270,11 +293,12 @@ def create_script_v2(
     config: Config,
     dossier_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Generate a V2 documentary script with live Google Search research, biome lock, and resilient batches."""
+    """Generate a V2 documentary script with live Google Search research, visual hook subject, and resilient batches."""
     dossier = load_dossier_text(dossier_path)
     search_sources: list[str] = []
+    archive_entities: list[str] = []
     if not dossier:
-        dossier, search_sources = research_topic_with_google_search(topic, config)
+        dossier, search_sources, archive_entities = research_topic_with_google_search(topic, config)
 
     hero_indices = select_hero_scene_indices(config.num_scenes, config.hero_clips_budget)
     style_dir = _style_visual_direction(config.visual_style)
@@ -339,6 +363,7 @@ def create_script_v2(
         special_rules: list[str] = [
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
             "PROHIBIDO usar la palabra 'bioma' en 'narracion' o dedicar una escena de relleno a describir el clima o el terreno; 'tipo_bioma' y 'entorno_visual' son SOLO guías internas para las imágenes. Menciona el lugar brevemente solo si aporta a la historia.",
+            "GANCHO VISUAL OBLIGATORIO DEL TEMA CENTRAL: aunque el tono sea técnico o el fenómeno no esté comprobado científicamente, 'prompt_imagen' y 'prompt_veo' de la Escena 1 (y de al menos una escena clave de clímax) DEBEN mostrar explícitamente y de forma cinematográfica al PROTAGONISTA CENTRAL DEL CASO en el lugar real (ej.: si es un OVNI, una nave/disco metálico brillante o luces anómalas surcando el cielo sobre el desierto; si es el Charro Negro, un jinete oscuro con sombrero charro en un camino colonial nocturno; si es un críptido/fantasma/criatura, su silueta inquietante en la bruma; si es un barco fantasma, un velero espectral en la niebla). PROHIBIDO mostrar solo un paisaje vacío en la Escena 1 cuando el tema promete un fenómeno o entidad concreta.",
             "En los campos visuales en inglés ('prompt_imagen', 'prompt_veo', 'search_query'), respeta la geografía real exacta (ej. en desiertos de México/América: matorral seco, rocas, tierra rojiza; NUNCA camellos, pirámides de Egipto, flores ni bosques verdes).",
         ]
         if start == 0:
@@ -494,6 +519,7 @@ def create_script_v2(
         "grounded_with_dossier": bool(dossier),
         "grounded_with_search": bool(search_sources),
         "research_sources": search_sources,
+        "entidades_archivo": archive_entities,
         "hero_scenes": [sc["index"] for sc in all_scenes if sc.get("is_hero")],
         "escenas": all_scenes,
     }

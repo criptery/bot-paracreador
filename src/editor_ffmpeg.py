@@ -138,14 +138,17 @@ def render_scene_clip(
             veo_audio_idx = 0
 
     cmd.extend(["-i", str(audio_path)])
+    fade_d = min(0.015, exact_dur * 0.15)
+    fade_out_st = max(0.0, exact_dur - fade_d)
+    voice_fade = f"afade=t=in:st=0:d={fade_d:.4f},afade=t=out:st={fade_out_st:.4f}:d={fade_d:.4f}"
     if veo_audio_idx is not None:
         audio_graph = (
-            f"[{audio_idx}:a]aresample=44100,apad,atrim=0:{exact_dur:.6f}[voice];"
-            f"[{veo_audio_idx}:a]aresample=44100,apad,atrim=0:{exact_dur:.6f},volume=0.16[amb];"
+            f"[{audio_idx}:a]aresample=44100,apad,atrim=0:{exact_dur:.6f},{voice_fade}[voice];"
+            f"[{veo_audio_idx}:a]aresample=44100,apad,atrim=0:{exact_dur:.6f},volume=0.16,{voice_fade}[amb];"
             "[voice][amb]amix=inputs=2:duration=first:normalize=0[aout]"
         )
     else:
-        audio_graph = f"[{audio_idx}:a]aresample=44100,apad,atrim=0:{exact_dur:.6f}[aout]"
+        audio_graph = f"[{audio_idx}:a]aresample=44100,apad,atrim=0:{exact_dur:.6f},{voice_fade}[aout]"
 
     cmd.extend(
         [

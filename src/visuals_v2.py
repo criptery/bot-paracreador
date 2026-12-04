@@ -176,6 +176,8 @@ def detect_biome(topic: str, prompt_en: str = "", explicit_biome: str = "") -> s
 @dataclass
 class VisualRunState:
     used_urls: set[str] = field(default_factory=set)
+    used_archive_entities: set[str] = field(default_factory=set)
+    archive_entity_hits: int = 0
     attributions: list[str] = field(default_factory=list)
     disabled_providers: set[str] = field(default_factory=set)
     provider_failures: dict[str, int] = field(default_factory=dict)
@@ -479,7 +481,7 @@ def _fetch_gemini_image(
     biome: str = "mountain",
     topic: str = "",
 ) -> tuple[Image.Image | None, str]:
-    """Generate a biome-locked image via Google Nano Banana / Gemini Image API ($10/mo AI Pro credits)."""
+    """Generate a biome-locked image via Nano Banana API (with Image Search Grounding on 3.1 models)."""
     if (
         not config.gemini_api_key
         or config.google_genmedia_mode not in {"nano_banana", "veo_hybrid"}
@@ -487,20 +489,20 @@ def _fetch_gemini_image(
     ):
         return None, ""
 
-    est_cost = 0.035
-    if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
-        print(
-            f"   💰 Tope por video alcanzado (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f}); "
-            "usando respaldo gratuito."
-        )
-        state.disabled_providers.add("google_image")
-        return None, ""
-
     if config.gemini_image_model and config.gemini_image_model.lower() != "auto":
         candidates = [config.gemini_image_model.strip()]
     else:
         discovered = _get_google_models(config, state).get("image") or []
-        candidates = discovered[:3] if discovered else ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"]
+        if config.enable_image_search_grounding:
+            # Prefer Gemini 3.1 image models (support live Google Image Search Grounding) then 2.5 Flash Image
+            grounded_first = [m for m in discovered if "3.1" in m or "3-pro" in m]
+            rest = [m for m in discovered if m not in grounded_first]
+            candidates = (grounded_first + rest)[:3] or [
+                "gemini-3.1-flash-image-preview",
+                "gemini-2.5-flash-image",
+            ]
+        else:
+            candidates = discovered[:3] if discovered else ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"]
 
     biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
     _, regional_neg = _extra_regional_exclusions(topic, biome)
@@ -515,23 +517,62 @@ def _fetch_gemini_image(
     headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
 
     for model in candidates:
+        supports_img_grounding = config.enable_image_search_grounding and (
+            "3.1" in model.lower() or "3-pro" in model.lower()
+        )
+        est_cost = 0.068 if supports_img_grounding else 0.039
+        if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
+            # If grounded 3.1 exceeds remaining budget, allow cheaper 2.5 model if it still fits
+            if supports_img_grounding and state.estimated_google_usd + 0.039 <= config.google_api_max_usd_per_video + 1e-6:
+                continue
+            print(
+                f"   💰 Tope por video alcanzado (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f}); "
+                "usando respaldo gratuito."
+            )
+            state.disabled_providers.add("google_image")
+            return None, ""
+
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        payloads = [
-            {
-                "contents": [{"parts": [{"text": full_prompt}]}],
-                "generationConfig": {
-                    "responseModalities": ["IMAGE"],
-                    "imageConfig": {"aspectRatio": aspect},
-                },
-            },
-            {
-                "contents": [{"parts": [{"text": f"{full_prompt}. Aspect ratio {aspect}."}]}],
-                "generationConfig": {"responseModalities": ["IMAGE"]},
-            },
-        ]
-        for p_idx, payload in enumerate(payloads):
-            resp = requests.post(url, headers=headers, json=payload, timeout=75)
-            if resp.status_code == 400 and p_idx == 0:
+        payload_variants: list[tuple[dict, bool]] = []
+        if supports_img_grounding:
+            payload_variants.append(
+                (
+                    {
+                        "contents": [{"role": "user", "parts": [{"text": full_prompt}]}],
+                        "tools": [{"google_search": {"searchTypes": {"webSearch": {}, "imageSearch": {}}}}],
+                        "generationConfig": {
+                            "responseModalities": ["TEXT", "IMAGE"],
+                            "imageConfig": {"aspectRatio": aspect, "imageSize": "1K"},
+                        },
+                    },
+                    True,
+                )
+            )
+        payload_variants.extend(
+            [
+                (
+                    {
+                        "contents": [{"parts": [{"text": full_prompt}]}],
+                        "generationConfig": {
+                            "responseModalities": ["IMAGE"],
+                            "imageConfig": {"aspectRatio": aspect},
+                        },
+                    },
+                    False,
+                ),
+                (
+                    {
+                        "contents": [{"parts": [{"text": f"{full_prompt}. Aspect ratio {aspect}."}]}],
+                        "generationConfig": {"responseModalities": ["IMAGE"]},
+                    },
+                    False,
+                ),
+            ]
+        )
+
+        for p_idx, (payload, is_grounded) in enumerate(payload_variants):
+            resp = requests.post(url, headers=headers, json=payload, timeout=90)
+            if resp.status_code == 400 and p_idx + 1 < len(payload_variants):
                 continue
             if resp.status_code == 404:
                 break
@@ -555,9 +596,11 @@ def _fetch_gemini_image(
                         raw = base64.b64decode(inline["data"])
                         img = Image.open(io.BytesIO(raw))
                         img.load()
+                        used_cost = 0.068 if is_grounded else 0.039
                         state.google_image_calls += 1
-                        state.estimated_google_usd += est_cost
-                        return img, f"Nano Banana ({model})"
+                        state.estimated_google_usd += used_cost
+                        lbl = f"Nano Banana + Search ({model})" if is_grounded else f"Nano Banana ({model})"
+                        return img, lbl
             break
     return None, ""
 
@@ -831,6 +874,77 @@ def _fetch_biome_locked_stock(
     return None, ""
 
 
+def _fetch_wikimedia_entity_photo(
+    archive_entities: list[str],
+    biome: str,
+    topic: str,
+    state: VisualRunState,
+) -> tuple[Image.Image | None, str]:
+    """Fetch a verified free-license (PD/CC0/CC-BY) historical/location photo from Wikimedia for Google Search entities."""
+    if not archive_entities or "wikimedia" in state.disabled_providers:
+        return None, ""
+
+    bcfg = BIOME_CONFIGS.get(biome, BIOME_CONFIGS["mountain"])
+    regional_banned, _ = _extra_regional_exclusions(topic, biome)
+    forbidden: set[str] = set(bcfg.get("forbidden_tags", set())) | regional_banned  # type: ignore[arg-type]
+
+    for entity in archive_entities:
+        key = _norm_ascii(entity)
+        if not key or key in state.used_archive_entities:
+            continue
+        state.used_archive_entities.add(key)
+        try:
+            resp = requests.get(
+                "https://commons.wikimedia.org/w/api.php",
+                headers={"User-Agent": USER_AGENT},
+                params={
+                    "action": "query",
+                    "generator": "search",
+                    "gsrsearch": f"filetype:bitmap {entity}",
+                    "gsrnamespace": 6,
+                    "gsrlimit": 10,
+                    "prop": "imageinfo",
+                    "iiprop": "url|mime|extmetadata|size",
+                    "iiurlwidth": 1200,
+                    "format": "json",
+                },
+                timeout=15,
+            )
+            if not resp.ok:
+                continue
+            pages = resp.json().get("query", {}).get("pages", {})
+            for page in pages.values():
+                title = str(page.get("title", ""))
+                if _has_forbidden_word(title, forbidden):
+                    continue
+                info = (page.get("imageinfo") or [{}])[0]
+                mime = str(info.get("mime", ""))
+                if not mime.startswith("image/") or "svg" in mime or "gif" in mime:
+                    continue
+                if int(info.get("width") or 0) < 600 or int(info.get("height") or 0) < 400:
+                    continue
+                lic = str(info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", ""))
+                lic_low = lic.lower()
+                if "non-commercial" in lic_low or "nc" in lic_low:
+                    continue
+                if not any(ok in lic_low for ok in ("public domain", "cc0", "cc by")):
+                    continue
+                url = info.get("thumburl") or info.get("url")
+                if url and url not in state.used_urls:
+                    img = _download_img(url)
+                    if img is not None and img.width >= 600 and img.height >= 400:
+                        state.used_urls.add(url)
+                        state.archive_entity_hits += 1
+                        if "cc by" in lic_low:
+                            state.attributions.append(
+                                f"Wikimedia: {title.replace('File:', '')[:45]} ({lic})"
+                            )
+                        return img, f"Wikimedia Archivo ({entity[:24]})"
+        except Exception:
+            continue
+    return None, ""
+
+
 def resolve_scene_visuals(
     scene: dict,
     scene_idx: int,
@@ -840,8 +954,9 @@ def resolve_scene_visuals(
     media_dir: Path | None = None,
     topic: str = "",
     explicit_biome: str = "",
+    archive_entities: list[str] | None = None,
 ) -> list[Path]:
-    """Resolve visuals: Local Veo/Nano Banana/Colab first -> Biome-locked AI -> Biome-locked stock."""
+    """Resolve visuals: Local -> Hook Veo/Nano Banana+Search -> Verified Wikimedia entities -> AI/Stock."""
     scene_num = int(scene.get("index", scene_idx + 1))
     local_files = find_local_scene_media(media_dir, scene_num)
 
@@ -884,7 +999,7 @@ def resolve_scene_visuals(
             print(f"   🏜️ Escena {scene_num:02d} ({biome}): visual documental vía {stock_label}")
             return [out_path]
 
-    # Automated Veo 3.1 API clip on hero scene (works in ALL styles including Atlas hook!)
+    # Automated Veo 3.1 API clip on hero scene (Scene 1 visual hook depicts the central mystery subject!)
     is_hero_scene = bool(scene.get("is_hero")) or scene_idx == 0
     if is_hero_scene and config.google_genmedia_mode == "veo_hybrid":
         veo_prompt = str(scene.get("prompt_veo") or "").strip() or (
@@ -902,7 +1017,24 @@ def resolve_scene_visuals(
         except Exception as exc:
             print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
 
-    # Automated Nano Banana (Gemini Image API) — runs in ALL styles (including custom archival Atlas cards!)
+    # Combine Google Search archival entities -> verified free-license Wikimedia photos on factual middle scenes
+    # (NEVER on Scene 1 hook or hero climax scenes, so those always showcase the central phenomenon via Veo/Nano Banana!)
+    if (
+        not is_hero_scene
+        and scene_idx > 0
+        and config.visual_style in {"atlas", "real"}
+        and archive_entities
+        and state.archive_entity_hits < (3 if config.is_long else 2)
+    ):
+        wm_img, wm_label = _fetch_wikimedia_entity_photo(archive_entities, biome, topic, state)
+        if wm_img is not None:
+            apply_visual_style(wm_img, config).save(out_path, quality=95)
+            state.successful_images.append(out_path)
+            state.record(wm_label)
+            print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real de archivo vía {wm_label}")
+            return [out_path]
+
+    # Automated Nano Banana (Gemini Image API + Image Search Grounding on 3.1 models)
     if config.google_genmedia_mode in {"nano_banana", "veo_hybrid"}:
         try:
             nb_img, nb_label = _fetch_gemini_image(prompt_en, config, state, biome=biome, topic=topic)

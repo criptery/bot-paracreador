@@ -130,6 +130,7 @@ async def run_build(
         veo_api_max_clips=config.veo_api_max_clips,
         veo_api_duration_sec=config.veo_api_duration_sec,
         google_api_max_usd_per_video=config.google_api_max_usd_per_video,
+        enable_image_search_grounding=config.enable_image_search_grounding,
         visual_mode=config.visual_mode,
         cf_account_id=config.cf_account_id,
         cf_api_token=config.cf_api_token,
@@ -238,6 +239,7 @@ async def run_build(
                     media_dir=media_dir,
                     topic=topic,
                     explicit_biome=active_biome,
+                    archive_entities=list(script_data.get("entidades_archivo") or []),
                 )
                 if work_cfg.visual_style == "atlas" and atlas_map_bg is not None and raw_visuals[0].suffix.lower() not in {".mp4", ".mov", ".webm"}:
                     headline = (
@@ -250,14 +252,13 @@ async def run_build(
                         if idx == 0
                         else str(script_data.get("epoca_o_dato") or script_data.get("ubicacion_etiqueta") or "")
                     )
-                    caption = str(scene.get("pie_foto") or script_data.get("ubicacion_lugar") or "")
                     visuals = [
                         compose_atlas_scene_frame(
                             atlas_map_bg,
                             raw_visuals[0],
                             headline,
                             subtitle,
-                            caption,
+                            "",
                             temp_dir / f"atlas_{idx:02d}.jpg",
                             work_cfg,
                         )

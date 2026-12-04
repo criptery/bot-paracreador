@@ -361,8 +361,8 @@ def compose_atlas_scene_frame(
         card_x = (w - card_w) // 2
         card_y = int(h * 0.36)
 
-    footer_h = 54 if photo_caption else 0
-    photo_h = card_h - footer_h
+    # Clean edge-to-edge archival photo inside the gold-bordered card (no bottom caption bar)
+    photo_h = card_h
 
     # Soft drop shadow behind PiP card
     shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -382,15 +382,6 @@ def compose_atlas_scene_frame(
     card_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     card_layer.paste(fitted.convert("RGBA"), (card_x, card_y))
     cd = ImageDraw.Draw(card_layer)
-
-    if photo_caption:
-        cd.rectangle(
-            [card_x, card_y + photo_h, card_x + card_w, card_y + card_h],
-            fill=(9, 16, 28, 240),
-        )
-        c_font = _load_font(22 if config.is_long else 24, bold=False)
-        cap_txt = photo_caption.strip()[:52]
-        cd.text((card_x + 18, card_y + photo_h + 13), cap_txt, font=c_font, fill=(216, 228, 240, 245))
 
     # Crisp dark-gold archival frame border
     cd.rectangle(

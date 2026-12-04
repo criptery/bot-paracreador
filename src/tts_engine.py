@@ -51,19 +51,26 @@ def get_audio_duration(audio_path: Path) -> float:
     return float(res.stdout.strip())
 
 
+def _word_weight(word: str) -> float:
+    clean = re.sub(r"[^A-Za-zÁÉÍÓÚáéíóúÑñÜü0-9]", "", word)
+    weight = float(max(2, len(clean)))
+    if word.endswith((".", "?", "!", "…")):
+        weight += 5.5
+    elif word.endswith((",", ";", ":")):
+        weight += 2.8
+    return weight
+
+
+def _text_speech_weight(text: str) -> float:
+    words = [w for w in text.split() if w.strip()]
+    return sum(_word_weight(w) for w in words) + 6.0 if words else 4.0
+
+
 def fallback_word_timings(text: str, total_duration: float) -> list[WordTiming]:
     words = [w for w in text.split() if w.strip()]
     if not words:
         return []
-    weights: list[float] = []
-    for w in words:
-        clean = re.sub(r"[^A-Za-zÁÉÍÓÚáéíóúÑñÜü0-9]", "", w)
-        weight = float(max(2, len(clean)))
-        if w.endswith((".", "?", "!", "…")):
-            weight += 5.5
-        elif w.endswith((",", ";", ":")):
-            weight += 2.8
-        weights.append(weight)
+    weights = [_word_weight(w) for w in words]
     total_w = sum(weights)
     cursor = 0.0
     timings: list[WordTiming] = []
@@ -72,6 +79,95 @@ def fallback_word_timings(text: str, total_duration: float) -> list[WordTiming]:
         timings.append(WordTiming(text=word, start=cursor, end=cursor + dur))
         cursor += dur
     return timings
+
+
+def detect_silence_intervals(
+    audio_path: Path,
+    noise_db: float = -32.0,
+    min_dur: float = 0.14,
+) -> list[tuple[float, float]]:
+    """Use FFmpeg silencedetect to locate natural narrator pause intervals."""
+    cmd = [
+        "ffmpeg", "-hide_banner", "-i", str(audio_path),
+        "-af", f"silencedetect=noise={noise_db:.1f}dB:d={min_dur:.2f}",
+        "-f", "null", "-",
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    intervals: list[tuple[float, float]] = []
+    cur_start: float | None = None
+    for line in (res.stderr or "").splitlines():
+        m_start = re.search(r"silence_start:\s*([0-9.]+)", line)
+        if m_start:
+            cur_start = float(m_start.group(1))
+            continue
+        m_end = re.search(r"silence_end:\s*([0-9.]+)", line)
+        if m_end and cur_start is not None:
+            end_val = float(m_end.group(1))
+            if end_val > cur_start:
+                intervals.append((cur_start, end_val))
+            cur_start = None
+    return intervals
+
+
+def compute_scene_split_points(
+    texts: list[str],
+    total_dur: float,
+    silences: list[tuple[float, float]],
+) -> list[float]:
+    """Snap proportional scene boundaries to the nearest natural narrator pauses."""
+    n = len(texts)
+    if n <= 1:
+        return [0.0, total_dur]
+
+    weights = [_text_speech_weight(t) for t in texts]
+    total_w = sum(weights) or 1.0
+    min_scene = min(1.8, max(0.35, total_dur / (n * 1.7)))
+
+    splits = [0.0]
+    cum_w = 0.0
+    for k in range(1, n):
+        cum_w += weights[k - 1]
+        exp_t = (cum_w / total_w) * total_dur
+        lo = max(splits[-1] + min_scene, exp_t - 1.9)
+        hi = min(total_dur - (n - k) * min_scene, exp_t + 1.9)
+        if hi < lo:
+            mid_fallback = min(max(exp_t, splits[-1] + 0.25), total_dur - 0.25 * (n - k))
+            splits.append(round(mid_fallback, 4))
+            continue
+
+        best_t: float | None = None
+        best_score = 1e9
+        for s_start, s_end in silences:
+            mid = (s_start + s_end) * 0.5
+            if lo <= mid <= hi:
+                pause_len = s_end - s_start
+                score = abs(mid - exp_t) - min(0.55, pause_len * 0.7)
+                if score < best_score:
+                    best_score = score
+                    best_t = mid
+        chosen = best_t if best_t is not None else min(max(exp_t, lo), hi)
+        splits.append(round(chosen, 4))
+
+    splits.append(round(total_dur, 4))
+    return splits
+
+
+def _slice_audio_segment(src_audio: Path, start_s: float, end_s: float, out_mp3: Path) -> float:
+    seg_dur = max(0.25, end_s - start_s)
+    fade_d = min(0.015, seg_dur * 0.2)
+    fade_out_st = max(0.0, seg_dur - fade_d)
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y",
+        "-ss", f"{max(0.0, start_s):.4f}",
+        "-t", f"{seg_dur:.4f}",
+        "-i", str(src_audio),
+        "-af", f"afade=t=in:st=0:d={fade_d:.4f},afade=t=out:st={fade_out_st:.4f}:d={fade_d:.4f}",
+        "-c:a", "libmp3lame", "-b:a", "128k",
+        str(out_mp3),
+    ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return get_audio_duration(out_mp3)
 
 
 def _parse_retry_delay_seconds(resp: requests.Response) -> float | None:
@@ -118,7 +214,7 @@ def _synthesize_gemini_tts(text: str, out_mp3: Path, config: Config) -> tuple[fl
 
     resp: requests.Response | None = None
     for attempt in range(2):
-        resp = requests.post(url, json=payload, timeout=60)
+        resp = requests.post(url, json=payload, timeout=150)
         if resp.status_code in (429, 503) and attempt == 0:
             delay = _parse_retry_delay_seconds(resp)
             if delay is None:
@@ -201,6 +297,41 @@ async def synthesize_scene_audio(
     return await _synthesize_edge_tts(text, out_mp3, config)
 
 
+def _synthesize_gemini_single_take_group(
+    texts: list[str],
+    audio_paths: list[Path],
+    config: Config,
+) -> list[tuple[float, list[WordTiming]]]:
+    """Synthesize a group of scenes in ONE continuous Gemini TTS studio take to eliminate inter-scene tone shifts."""
+    cleaned_parts: list[str] = []
+    for t in texts:
+        s = t.strip()
+        if s and not s.endswith((".", "?", "!", "…")):
+            s += "."
+        cleaned_parts.append(s)
+    combined_text = "\n\n".join(cleaned_parts)
+
+    master_mp3 = audio_paths[0].parent / f"_master_take_{audio_paths[0].stem}.mp3"
+    master_dur, _ = _synthesize_gemini_tts(combined_text, master_mp3, config)
+
+    total_words = sum(len(t.split()) for t in texts)
+    min_expected_dur = max(2.0, (total_words * 0.16) / max(0.85, float(config.gemini_tts_speed)))
+    if master_dur < min_expected_dur:
+        master_mp3.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"Toma única demasiado corta ({master_dur:.1f}s para {total_words} palabras); usando respaldo por escena."
+        )
+
+    silences = detect_silence_intervals(master_mp3)
+    splits = compute_scene_split_points(texts, master_dur, silences)
+    results: list[tuple[float, list[WordTiming]]] = []
+    for idx, (text, out_mp3) in enumerate(zip(texts, audio_paths)):
+        seg_dur = _slice_audio_segment(master_mp3, splits[idx], splits[idx + 1], out_mp3)
+        results.append((seg_dur, fallback_word_timings(text, seg_dur)))
+    master_mp3.unlink(missing_ok=True)
+    return results
+
+
 async def synthesize_all_scenes_consistent(
     texts: list[str],
     audio_paths: list[Path],
@@ -208,33 +339,80 @@ async def synthesize_all_scenes_consistent(
 ) -> tuple[list[tuple[float, list[WordTiming]]], str, str]:
     """Synthesize ALL scenes guaranteeing 100% ONE single consistent voice across the entire video.
 
-    If Gemini TTS is selected and succeeds for every scene, all scenes use that single Gemini voice.
-    If Gemini TTS fails on ANY scene (e.g., 429 quota/rate limit), all scenes are cleanly synthesized
-    with ONE single edge-tts voice so two voices NEVER alternate within the same video.
+    Uses continuous single-take Gemini TTS (1 studio take for Shorts, eliminating tone shifts between scenes)
+    with natural silence-point splitting. If Gemini fails for any reason, falls back cleanly to ONE single
+    edge-tts voice for ALL scenes so two voices NEVER alternate.
     """
     edge_label = VOICE_PROFILES.get(config.voice_style, {}).get("label") or config.tts_voice
     pace_sec = float(os.getenv("GEMINI_TTS_PACE_SEC", "2.0"))
 
     if config.tts_provider == "gemini" and config.gemini_api_key:
-        gemini_results: list[tuple[float, list[WordTiming]]] = []
-        gemini_ok = True
-        for idx, (text, out_mp3) in enumerate(zip(texts, audio_paths)):
-            try:
-                res = _synthesize_gemini_tts(text, out_mp3, config)
-                gemini_results.append(res)
-                if pace_sec > 0 and idx + 1 < len(texts):
-                    await asyncio.sleep(pace_sec)
-            except Exception as exc:
-                print(
-                    f"⚠️ Gemini TTS falló en escena {idx + 1}/{len(texts)} ({exc}).\n"
-                    f"   🔄 Bloqueando UNA SOLA VOZ consistente ({edge_label}) para todas las escenas..."
-                )
-                gemini_ok = False
-                break
+        label = f"Gemini TTS ({config.gemini_tts_voice} · x{config.gemini_tts_speed:.2f})"
 
+        # 1) Preferred path: Continuous single-take (1 take for <=12 scenes & <=480 words; 2-3 chapter takes for long videos)
+        if len(texts) >= 2:
+            groups: list[tuple[list[str], list[Path]]] = []
+            cur_t: list[str] = []
+            cur_p: list[Path] = []
+            cur_w = 0
+            for t, p in zip(texts, audio_paths):
+                wc = len(t.split())
+                if cur_t and (len(cur_t) >= 12 or cur_w + wc > 480):
+                    groups.append((cur_t, cur_p))
+                    cur_t, cur_p, cur_w = [], [], 0
+                cur_t.append(t)
+                cur_p.append(p)
+                cur_w += wc
+            if cur_t:
+                groups.append((cur_t, cur_p))
+
+            try:
+                take_results: list[tuple[float, list[WordTiming]]] = []
+                for g_idx, (g_texts, g_paths) in enumerate(groups):
+                    if len(g_texts) == 1:
+                        take_results.append(_synthesize_gemini_tts(g_texts[0], g_paths[0], config))
+                    else:
+                        take_results.extend(_synthesize_gemini_single_take_group(g_texts, g_paths, config))
+                    if pace_sec > 0 and g_idx + 1 < len(groups):
+                        await asyncio.sleep(pace_sec)
+                print(
+                    f"🎙️ Narración continua en {len(groups)} toma(s) completada "
+                    "(tono uniforme sin cortes entre escenas)."
+                )
+                return take_results, "gemini", label
+            except Exception as exc:
+                err_low = str(exc).lower()
+                if any(tok in err_low for tok in ("429", "403", "401", "quota", "limit")):
+                    print(
+                        f"⚠️ Gemini TTS no disponible ({exc}).\n"
+                        f"   🔄 Bloqueando UNA SOLA VOZ consistente ({edge_label}) para todas las escenas..."
+                    )
+                    gemini_ok = False
+                else:
+                    print(f"   ℹ️ Toma única omitida ({exc}); probando síntesis por escena...")
+                    gemini_ok = True
+        else:
+            gemini_ok = True
+
+        # 2) Per-scene Gemini fallback (if single-take wasn't used or truncated)
         if gemini_ok:
-            label = f"Gemini TTS ({config.gemini_tts_voice} · x{config.gemini_tts_speed:.2f})"
-            return gemini_results, "gemini", label
+            gemini_results: list[tuple[float, list[WordTiming]]] = []
+            for idx, (text, out_mp3) in enumerate(zip(texts, audio_paths)):
+                try:
+                    res = _synthesize_gemini_tts(text, out_mp3, config)
+                    gemini_results.append(res)
+                    if pace_sec > 0 and idx + 1 < len(texts):
+                        await asyncio.sleep(pace_sec)
+                except Exception as exc:
+                    print(
+                        f"⚠️ Gemini TTS falló en escena {idx + 1}/{len(texts)} ({exc}).\n"
+                        f"   🔄 Bloqueando UNA SOLA VOZ consistente ({edge_label}) para todas las escenas..."
+                    )
+                    gemini_ok = False
+                    break
+
+            if gemini_ok:
+                return gemini_results, "gemini", label
 
     # Single-voice edge-tts pass across ALL scenes (0..N-1)
     edge_results: list[tuple[float, list[WordTiming]]] = []

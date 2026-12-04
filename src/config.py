@@ -125,7 +125,7 @@ class Config:
     voice_profile_label: str = ""
     gemini_tts_model: str = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
     gemini_tts_voice: str = _env("GEMINI_TTS_VOICE")
-    gemini_tts_speed: float = float(_env("GEMINI_TTS_SPEED", "1.12"))
+    gemini_tts_speed: float = float(_env("GEMINI_TTS_SPEED", "1.05"))
 
     # LLM Providers
     groq_api_key: str = _env("GROQ_API_KEY")
@@ -140,7 +140,8 @@ class Config:
     veo_api_model: str = _env("VEO_API_MODEL", "auto")
     veo_api_max_clips: int = int(_env("VEO_API_MAX_CLIPS", "1"))
     veo_api_duration_sec: int = int(_env("VEO_API_DURATION_SEC", "4"))
-    google_api_max_usd_per_video: float = float(_env("GOOGLE_API_MAX_USD_PER_VIDEO", "0.85"))
+    google_api_max_usd_per_video: float = float(_env("GOOGLE_API_MAX_USD_PER_VIDEO", "1.10"))
+    enable_image_search_grounding: bool = _env("ENABLE_IMAGE_SEARCH_GROUNDING", "true").lower() == "true"
 
     # Cloud visual fallbacks (used when a scene has no local Flow/Veo/Colab asset)
     visual_mode: str = _env("VISUAL_MODE", "hybrid").lower()
