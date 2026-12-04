@@ -1,0 +1,783 @@
+"""Unit and FFmpeg smoke tests for bot-paranormalV2 (Google AI Pro Hybrid Studio + V1 upgrades)."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import datetime
+import io
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from PIL import Image
+
+from src.atlas_gfx import (
+    build_atlas_map_background,
+    build_atlas_map_plate,
+    build_location_context_map,
+    compose_atlas_scene_frame,
+    detect_scene_location_for_map,
+)
+from src.remotion_bridge import (
+    prepare_remotion_atlas_bundle,
+    render_atlas_with_remotion,
+    should_use_remotion_for_atlas,
+)
+from src.branding import generate_cover_flash_clip, generate_outro_clip, generate_thumbnail
+from src.budget_guard import (
+    check_budget_health,
+    estimate_plan_cost,
+    format_budget_report,
+    load_weekly_usage,
+    record_video_usage,
+)
+from src.config import GEMINI_TTS_POOLS, VOICE_PROFILES, Config
+from src.daily_ideas import (
+    VALID_STYLES,
+    format_idea_card,
+    generate_daily_ideas,
+    load_ideas_history,
+    record_topics_in_history,
+)
+from src.editor_ffmpeg import assemble_final_video, has_audio_stream, render_scene_clip
+from src.pipeline_publish import resolve_platforms
+from src.publishers import get_platform_meta
+from src.script_gen import (
+    create_script_v2,
+    research_topic_with_google_search,
+    select_hero_scene_indices,
+    slugify_topic,
+    strip_narration_artifacts,
+)
+from src.studio_pack import export_studio_pack
+from src.tts_engine import (
+    _chunk_words_for_readability,
+    build_ass_subtitles,
+    compute_scene_split_points,
+    detect_silence_intervals,
+    fallback_word_timings,
+    group_words_progressive,
+    synthesize_all_scenes_consistent,
+)
+from src.visuals_v2 import (
+    BIOME_CONFIGS,
+    VisualRunState,
+    _extra_regional_exclusions,
+    _fetch_gemini_image,
+    _fetch_veo_api_clip,
+    _fetch_wikimedia_entity_photo,
+    _fetch_wikipedia_real_photo,
+    _has_forbidden_word,
+    create_atmospheric_procedural,
+    detect_biome,
+    discover_google_genmedia_models,
+    find_local_scene_media,
+    resolve_scene_visuals,
+)
+
+
+class BudgetAndPlanningTests(unittest.TestCase):
+    def test_weekly_budget_tracking_and_80_pct_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(state_dir=Path(tmp) / "state", weekly_flow_credits_cap=100)
+            monday = datetime.date(2026, 12, 7)
+            next_monday = datetime.date(2026, 12, 14)
+
+            cost = estimate_plan_cost(hero_veo_clips=3, nano_banana_images=4, use_colab_gpu=True)
+            self.assertEqual(cost["flow_credits"], 34)
+            self.assertEqual(cost["colab_cu"], 1.5)
+
+            record_video_usage(cfg, veo_clips_used=8, colab_cu_used=3.0, today=monday)
+            health = check_budget_health(cfg, today=monday)
+            self.assertEqual(health["flow_pct"], 80.0)
+            self.assertTrue(len(health["warnings"]) >= 1)
+            self.assertIn("colab_gpu", str(health["recommended_mode"]))
+            self.assertIn("Presupuesto Semanal", format_budget_report(cfg, today=monday))
+
+            fresh = load_weekly_usage(cfg, today=next_monday)
+            self.assertEqual(fresh.flow_credits_used, 0)
+
+    def test_agile_voices_and_narration_cleanup(self) -> None:
+        self.assertGreaterEqual(len(VOICE_PROFILES), 7)
+        for p in VOICE_PROFILES.values():
+            self.assertTrue(p["rate"].startswith("+"))
+        cfg = Config(video_format="short", tts_provider="gemini", gemini_api_key="AIzaTest")
+        self.assertAlmostEqual(cfg.gemini_tts_speed, 1.05, places=2)
+        self.assertIn("Gemini TTS", cfg.voice_profile_label)
+
+        self.assertEqual(
+            strip_narration_artifacts("ESCENA HÉROE: Sobrevuela el desierto de Mapimí."),
+            "Sobrevuela el desierto de Mapimí.",
+        )
+        self.assertEqual(
+            strip_narration_artifacts("Hoy en document_ai, en 1970 cayó un cohete."),
+            "En 1970 cayó un cohete.",
+        )
+
+    def test_single_voice_lock_on_mid_video_gemini_failure(self) -> None:
+        """If Gemini TTS fails mid-video (e.g., scene 2 rate limit), ALL scenes fall back to ONE edge voice."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(tts_provider="gemini", gemini_api_key="AIzaFake", voice_style="dinamico")
+            texts = ["Escena uno del desierto.", "Escena dos con cohete.", "Escena tres final."]
+            paths = [Path(tmp) / f"a_{i}.mp3" for i in range(3)]
+            edge_calls: list[int] = []
+
+            def fake_gemini(text: str, out_mp3: Path, _cfg: Config):
+                if "dos" in text:
+                    raise RuntimeError("429 Too Many Requests")
+                return 3.0, fallback_word_timings(text, 3.0)
+
+            async def fake_edge(text: str, out_mp3: Path, _cfg: Config):
+                edge_calls.append(len(edge_calls))
+                return 3.2, fallback_word_timings(text, 3.2)
+
+            with (
+                mock.patch.dict("os.environ", {"GEMINI_TTS_PACE_SEC": "0"}),
+                mock.patch("src.tts_engine._synthesize_gemini_tts", side_effect=fake_gemini),
+                mock.patch("src.tts_engine._synthesize_edge_tts", side_effect=fake_edge),
+            ):
+                results, provider, label = asyncio.run(synthesize_all_scenes_consistent(texts, paths, cfg))
+
+            self.assertEqual(provider, "edge")
+            self.assertEqual(len(results), 3)
+            self.assertEqual(len(edge_calls), 3)
+            self.assertTrue(all(abs(dur - 3.2) < 1e-6 for dur, _ in results))
+            self.assertIn("Alonso", label)
+
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "FFmpeg no instalado")
+    def test_single_take_continuous_gemini_silence_split(self) -> None:
+        """Short script runs in 1 single Gemini TTS take and splits cleanly at real narrator pauses."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            # Build synthetic 7.0s master audio: 2.0s tone + 0.5s silence + 2.0s tone + 0.5s silence + 2.0s tone
+            master_fixture = tmp_path / "fixture.mp3"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y",
+                    "-f", "lavfi", "-i", "sine=frequency=300:duration=2.0",
+                    "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=0.5",
+                    "-f", "lavfi", "-i", "sine=frequency=320:duration=2.0",
+                    "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=0.5",
+                    "-f", "lavfi", "-i", "sine=frequency=340:duration=2.0",
+                    "-filter_complex", "[0:a][1:a][2:a][3:a][4:a]concat=n=5:v=0:a=1[a]",
+                    "-map", "[a]", "-c:a", "libmp3lame", "-b:a", "128k",
+                    str(master_fixture),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+            silences = detect_silence_intervals(master_fixture)
+            self.assertGreaterEqual(len(silences), 2)
+
+            texts = [
+                "En agosto de mil novecientos setenta y cuatro ocurrió algo extraño.",
+                "Un objeto metálico cruzó el desierto de Chihuahua a gran velocidad.",
+                "Hasta hoy nadie ha confirmado oficialmente qué sucedió aquella noche.",
+            ]
+            splits = compute_scene_split_points(texts, 7.0, silences)
+            self.assertEqual(len(splits), 4)
+            # Natural pause midpoints are around 2.25s and 4.75s
+            self.assertAlmostEqual(splits[1], 2.25, delta=0.25)
+            self.assertAlmostEqual(splits[2], 4.75, delta=0.25)
+
+            gemini_calls = 0
+
+            def fake_gemini_single(combined: str, out_mp3: Path, _cfg: Config):
+                nonlocal gemini_calls
+                gemini_calls += 1
+                shutil.copy2(master_fixture, out_mp3)
+                return 7.0, fallback_word_timings(combined, 7.0)
+
+            cfg = Config(tts_provider="gemini", gemini_api_key="AIzaFake", gemini_tts_voice="Alnilam")
+            paths = [tmp_path / f"scene_{i}.mp3" for i in range(3)]
+            with mock.patch("src.tts_engine._synthesize_gemini_tts", side_effect=fake_gemini_single):
+                results, provider, label = asyncio.run(synthesize_all_scenes_consistent(texts, paths, cfg))
+
+            self.assertEqual(gemini_calls, 1)
+            self.assertEqual(provider, "gemini")
+            self.assertIn("Alnilam", label)
+            self.assertEqual(len(results), 3)
+            for p in paths:
+                self.assertTrue(p.exists() and p.stat().st_size > 1000)
+
+    def test_readable_subtitles_no_overlap_and_comfortable_dwell(self) -> None:
+        narration = (
+            "¿Por qué las ondas de radio parecen extinguirse en medio del desierto de Mapimí, "
+            "en el estado mexicano de Durango? Un fenómeno geográfico que desafió las comunicaciones "
+            "desde la segunda mitad del siglo XX."
+        )
+        timings = fallback_word_timings(narration, 11.2)
+        chunks = _chunk_words_for_readability(timings, words_per_cue=6, max_chars_per_line=22)
+        self.assertGreaterEqual(len(chunks), 4)
+        self.assertLessEqual(len(chunks), 8)
+        avg_dwell = sum(ch[-1].end - ch[0].start for ch in chunks) / len(chunks)
+        self.assertGreaterEqual(avg_dwell, 1.4)
+
+        cues = group_words_progressive(timings, words_per_cue=6, max_chars_per_line=22)
+        for prev, nxt in zip(cues, cues[1:]):
+            self.assertLessEqual(prev[1], nxt[0] + 0.005)
+
+    def test_script_batch_retry_and_google_search_grounding(self) -> None:
+        cfg = Config(gemini_api_key="AIzaFake", num_scenes=10, enable_google_search_research=True)
+
+        # 1) Live Google Search Grounding extracts verified brief + web sources
+        search_resp = mock.MagicMock(status_code=200, ok=True)
+        search_resp.json.return_value = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": (
+                                    "El incidente de Coyame se sitúa en el desierto de Chihuahua, México, en agosto de 1974. "
+                                    "Es un relato del folclore ufológico sin confirmación oficial militar.\n"
+                                    "ENTIDADES_ARCHIVO: Coyame del Sotol | Desierto de Chihuahua"
+                                )
+                            }
+                        ]
+                    },
+                    "groundingMetadata": {
+                        "groundingChunks": [
+                            {"web": {"title": "Coyame, Chihuahua — Archivo Histórico", "uri": "https://example.org/coyame"}}
+                        ]
+                    },
+                }
+            ]
+        }
+        with mock.patch("src.script_gen.requests.post", return_value=search_resp):
+            brief, sources, entities = research_topic_with_google_search("El OVNI de Coyame", cfg)
+        self.assertIn("Chihuahua", brief)
+        self.assertNotIn("ENTIDADES_ARCHIVO", brief)
+        self.assertEqual(sources, ["Coyame, Chihuahua — Archivo Histórico"])
+        self.assertEqual(entities, ["Coyame del Sotol", "Desierto de Chihuahua"])
+
+        # 2) Short (10 scenes) uses 1 cohesive call; if short, retries & recovers cleanly without raising ValueError
+        def make_scenes(n: int) -> list[dict[str, str]]:
+            return [
+                {"narracion": f"Escena documentada número {i} en el desierto de Chihuahua.", "prompt_imagen": "arid desert"}
+                for i in range(1, n + 1)
+            ]
+
+        batch_responses = [
+            {"titulo": "El OVNI de Coyame", "tipo_bioma": "desert", "entorno_visual": "arid Chihuahuan desert", "escenas": make_scenes(9)},
+            {"titulo": "El OVNI de Coyame", "tipo_bioma": "desert", "entorno_visual": "arid Chihuahuan desert", "escenas": make_scenes(9)},
+            {"titulo": "El OVNI de Coyame", "tipo_bioma": "desert", "entorno_visual": "arid Chihuahuan desert", "escenas": make_scenes(9)},
+        ]
+        with (
+            mock.patch("src.script_gen.research_topic_with_google_search", return_value=(brief, sources, entities)),
+            mock.patch("src.script_gen.call_llm_json", side_effect=batch_responses),
+        ):
+            script = create_script_v2("El OVNI de Coyame", cfg)
+        self.assertEqual(len(script["escenas"]), 9)
+        self.assertTrue(script["grounded_with_search"])
+        self.assertEqual(script["entidades_archivo"], ["Coyame del Sotol", "Desierto de Chihuahua"])
+        self.assertEqual(script["tipo_bioma"], "desert")
+
+    def test_biome_lock_prevents_flowers_and_forests_on_desert(self) -> None:
+        self.assertNotIn("Orus", GEMINI_TTS_POOLS["tecnico"])
+        biome = detect_biome("El OVNI de Coyame (Desierto de Chihuahua, México, 1974)")
+        self.assertEqual(biome, "desert")
+        desert_forbidden = set(BIOME_CONFIGS["desert"]["forbidden_tags"])  # type: ignore[arg-type]
+        reg_tags, reg_neg = _extra_regional_exclusions("El OVNI de Coyame (Desierto de Chihuahua, México, 1974)", "desert")
+        self.assertIn("camel", reg_tags)
+        self.assertIn("camels", reg_neg)
+        self.assertTrue(_has_forbidden_word("camel caravan desert egypt", desert_forbidden | reg_tags))
+        self.assertTrue(_has_forbidden_word("colorful flowers meadow green forest", desert_forbidden | reg_tags))
+        self.assertFalse(_has_forbidden_word("arid rocky desert night stars canyon", desert_forbidden | reg_tags))
+
+        # Egyptian desert topics should NOT block pyramids/camels
+        eg_tags, _ = _extra_regional_exclusions("Las Pirámides de Egipto en el Sahara", "desert")
+        self.assertEqual(eg_tags, set())
+
+    def test_hero_scene_selection_and_studio_pack_export(self) -> None:
+        heroes_short = select_hero_scene_indices(10, 3)
+        self.assertEqual(len(heroes_short), 3)
+        self.assertIn(0, heroes_short)
+        self.assertIn(8, heroes_short)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(projects_dir=Path(tmp) / "projects", state_dir=Path(tmp) / "state")
+            script = {
+                "topic": "La Zona del Silencio",
+                "slug": slugify_topic("La Zona del Silencio"),
+                "titulo": "El Enigma de Mapimí",
+                "video_format": "short",
+                "visual_style": "cinematic",
+                "narrative_tone": "tecnico",
+                "escenas": [
+                    {"index": 1, "is_hero": True, "narracion": "Gancho inicial", "prompt_imagen": "arid desert dust", "prompt_veo": "Slow drone over arid Mexican desert"},
+                    {"index": 2, "is_hero": False, "narracion": "Desarrollo", "prompt_imagen": "desert rocks dusk", "prompt_veo": ""},
+                ],
+            }
+            pdir, sb, prompts = export_studio_pack(script, cfg)
+            self.assertTrue(sb.exists())
+            self.assertTrue(prompts.exists())
+            self.assertTrue((pdir / "media").is_dir())
+            self.assertIn("media/scene_01.mp4", prompts.read_text(encoding="utf-8"))
+
+
+class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
+    def test_local_media_priority_and_contextual_atlas_map(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            media_dir = tmp_path / "media"
+            media_dir.mkdir()
+            (media_dir / "scene_01.mp4").write_bytes(b"fake-mp4")
+            Image.new("RGB", (600, 900), (40, 80, 120)).save(media_dir / "scene_02.png")
+
+            self.assertEqual(find_local_scene_media(media_dir, 1), [media_dir / "scene_01.mp4"])
+            self.assertEqual(find_local_scene_media(media_dir, 2), [media_dir / "scene_02.png"])
+
+            cfg = Config(width=360, height=640, visual_style="cinematic")
+            state = VisualRunState()
+            v1 = resolve_scene_visuals({"index": 1, "prompt_imagen": "x"}, 0, tmp_path / "t", cfg, state, media_dir=media_dir)
+            v2 = resolve_scene_visuals({"index": 2, "prompt_imagen": "y"}, 1, tmp_path / "t", cfg, state, media_dir=media_dir)
+            self.assertEqual(v1[0].suffix, ".mp4")
+            self.assertEqual(v2[0].suffix, ".jpg")
+            self.assertEqual(state.local_veo_clips, 1)
+            self.assertEqual(state.local_pro_images, 1)
+
+            # Atlas contextual map + full Atlas mode + alias deduplication ('Coyame, Chihuahua' blocks 'Coyame del Sotol')
+            hit = detect_scene_location_for_map(
+                {"narracion": "En Durango las radios perdieron señal."},
+                1,
+                {"ubicacion_lugar": "Durango, México", "ubicacion_etiqueta": "DURANGO, MÉXICO"},
+                set(),
+            )
+            self.assertEqual(hit, ("Durango, México", "DURANGO, MÉXICO"))
+            dup_hit = detect_scene_location_for_map(
+                {"narracion": "En Coyame del Sotol.", "ubicacion_mapa": "Coyame del Sotol"},
+                5,
+                {"ubicacion_lugar": "Coyame, Chihuahua", "ubicacion_etiqueta": "COYAME, CHIHUAHUA"},
+                {"coyame, chihuahua"},
+            )
+            self.assertIsNone(dup_hit)
+            ctx_map = build_location_context_map("Durango, México", "DURANGO, MÉXICO", tmp_path / "ctx.jpg", cfg, allow_network=False)
+            atlas_bg = build_atlas_map_background("Durango, México", "DURANGO, MÉXICO", tmp_path / "abg.jpg", cfg, allow_network=False)
+            self.assertTrue(ctx_map.exists())
+            self.assertTrue(atlas_bg.exists())
+            # Verify Atlas PiP frame fills card cleanly edge-to-edge without bottom caption strip
+            bright_photo = tmp_path / "bright.jpg"
+            Image.new("RGB", (600, 400), (220, 140, 60)).save(bright_photo)
+            atlas_frame = compose_atlas_scene_frame(
+                atlas_bg, bright_photo, "COYAME", "¿Ovni en 1974?", "Este pie NO debe dibujarse", tmp_path / "af.jpg", cfg
+            )
+            with Image.open(atlas_frame) as af_im:
+                # Near the bottom inside the PiP card (y = card_y + card_h - 10) should show the bright orange photo, not dark caption bar
+                sample_y = int(cfg.height * 0.36) + int(cfg.height * 0.34) - 10
+                r, g, b = af_im.getpixel((cfg.width // 2, sample_y))
+                self.assertGreater(r, 150)
+
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "FFmpeg no instalado")
+    def test_veo_clip_cover_flash_progressive_subs_and_assembly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cfg = Config(
+                temp_dir=tmp_path / "temp",
+                output_dir=tmp_path / "output",
+                assets_music_dir=tmp_path / "no_music",
+                video_format="short",
+                visual_style="cinematic",
+                width=360,
+                height=640,
+                fps=12,
+                keep_veo_ambient_audio=True,
+            )
+            cfg.temp_dir.mkdir(parents=True, exist_ok=True)
+
+            veo_clip = cfg.temp_dir / "scene_01.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y",
+                    "-f", "lavfi", "-i", "color=c=#3b2418:s=360x640:r=12:d=2.0",
+                    "-f", "lavfi", "-i", "sine=frequency=110:duration=2.0",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                    str(veo_clip),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self.assertTrue(has_audio_stream(veo_clip))
+
+            still_img = create_atmospheric_procedural("arid desert mesa", cfg.temp_dir / "s2.jpg", cfg, biome="desert")
+            voice_mp3 = cfg.temp_dir / "voice.mp3"
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2.0", "-c:a", "libmp3lame", str(voice_mp3)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+            thumb = generate_thumbnail(still_img, "¿Qué oculta Mapimí?", cfg.output_dir / "thumbnail.jpg", cfg)
+            cover_clip, d0 = generate_cover_flash_clip(thumb, cfg.temp_dir / "cover.mkv", cfg, duration=0.25)
+            c1, d1 = render_scene_clip([veo_clip], voice_mp3, 2.0, cfg.temp_dir / "c1.mkv", 0, cfg)
+            c2, d2 = render_scene_clip([still_img], voice_mp3, 2.0, cfg.temp_dir / "c2.mkv", 1, cfg)
+            # Also verify dedicated 'atlas' and 'retro16'/'pokemon' Veo clip render paths
+            atlas_cfg = Config(width=360, height=640, fps=12, visual_style="atlas")
+            c_atlas, d_atlas = render_scene_clip([still_img], voice_mp3, 1.5, cfg.temp_dir / "c_atlas.mkv", 0, atlas_cfg)
+            self.assertTrue(c_atlas.exists())
+            self.assertGreater(d_atlas, 1.0)
+            retro_cfg = Config(width=360, height=640, fps=12, visual_style="retro16")
+            c_retro, d_retro = render_scene_clip([veo_clip], voice_mp3, 1.5, cfg.temp_dir / "c_retro.mkv", 0, retro_cfg)
+            self.assertTrue(c_retro.exists())
+            self.assertGreater(d_retro, 1.0)
+            outro, d3 = generate_outro_clip(cfg.temp_dir / "outro.mkv", cfg, duration=2.0)
+
+            timings = fallback_word_timings("EN EL DESIERTO DE DURANGO", d1 + d2)
+            cues = group_words_progressive(timings, words_per_cue=6, max_chars_per_line=22)
+            ass = build_ass_subtitles(cues, cfg.temp_dir / "subs.ass", cfg.width, cfg.height, visual_style="cinematic", already_styled=True)
+            self.assertIn(",8,75,75,230,1", ass.read_text(encoding="utf-8"))
+
+            final_vid, preview_vid, total_dur = assemble_final_video(
+                [cover_clip, c1, c2, outro], ass, cfg.output_dir / "video.mp4", cfg, total_duration=d0 + d1 + d2 + d3
+            )
+            self.assertTrue(final_vid.exists())
+            self.assertTrue(preview_vid.exists())
+            self.assertGreater(total_dur, 4.5)
+
+    def test_google_genmedia_discovery_nano_banana_and_usd_cap(self) -> None:
+        fake_models_resp = mock.MagicMock(status_code=200, ok=True)
+        fake_models_resp.json.return_value = {
+            "models": [
+                {"name": "models/gemini-3.1-flash-image-preview", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.5-flash-image", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/veo-3.1-fast-generate-preview", "supportedGenerationMethods": ["predictLongRunning"]},
+                {"name": "models/gemini-2.5-flash-preview-tts", "supportedGenerationMethods": ["generateContent"]},
+            ]
+        }
+        with mock.patch("src.visuals_v2.requests.get", return_value=fake_models_resp):
+            cat = discover_google_genmedia_models("AIzaFake")
+        self.assertEqual(cat["image"][0], "gemini-2.5-flash-image")
+        self.assertEqual(cat["video"][0], "veo-3.1-fast-generate-preview")
+        self.assertEqual(cat["tts"], ["gemini-2.5-flash-preview-tts"])
+
+        buf = io.BytesIO()
+        Image.new("RGB", (512, 896), (140, 80, 40)).save(buf, format="PNG")
+        b64_png = base64.b64encode(buf.getvalue()).decode("ascii")
+        img_resp = mock.MagicMock(status_code=200, ok=True, text="")
+        img_resp.json.return_value = {
+            "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": b64_png}}]}}]
+        }
+
+        cfg = Config(
+            gemini_api_key="AIzaFake",
+            google_genmedia_mode="nano_banana",
+            google_api_max_usd_per_video=0.05,
+        )
+        state = VisualRunState(google_models_cache=cat)
+        with mock.patch("src.visuals_v2.requests.post", return_value=img_resp):
+            img1, lbl1 = _fetch_gemini_image("arid desert mesa", cfg, state, biome="desert")
+            # Second call should be stopped cleanly by the $0.05 USD per-video cap
+            img2, lbl2 = _fetch_gemini_image("desert canyon dusk", cfg, state, biome="desert")
+        self.assertIsNotNone(img1)
+        self.assertIn("Nano Banana", lbl1)
+        self.assertIsNone(img2)
+        self.assertEqual(state.google_image_calls, 1)
+        self.assertIn("google_image", state.disabled_providers)
+
+        # Billing/429 limit-0 error disables provider immediately without crashing
+        block_resp = mock.MagicMock(status_code=429, ok=False, text='{"error": {"message": "Quota exceeded, limit: 0"}}')
+        state2 = VisualRunState(google_models_cache=cat)
+        cfg2 = Config(gemini_api_key="AIzaFake", google_genmedia_mode="nano_banana", google_api_max_usd_per_video=1.0)
+        with mock.patch("src.visuals_v2.requests.post", return_value=block_resp):
+            img_blocked, _ = _fetch_gemini_image("arid desert", cfg2, state2, biome="desert")
+        self.assertIsNone(img_blocked)
+        self.assertIn("google_image", state2.disabled_providers)
+
+        # Grounded Nano Banana 2 (gemini-3.1-flash-image-preview) sends imageSearch tool payload
+        captured_payloads: list[dict] = []
+
+        def fake_post_grounded(url, headers=None, json=None, timeout=None):
+            captured_payloads.append(json or {})
+            return img_resp
+
+        state3 = VisualRunState(google_models_cache=cat)
+        cfg3 = Config(
+            gemini_api_key="AIzaFake",
+            google_genmedia_mode="nano_banana",
+            enable_image_search_grounding=True,
+            google_api_max_usd_per_video=1.0,
+        )
+        with mock.patch("src.visuals_v2.requests.post", side_effect=fake_post_grounded):
+            img_g, lbl_g = _fetch_gemini_image("metallic UFO over Chihuahuan desert", cfg3, state3, biome="desert", topic="OVNI de Coyame")
+        self.assertIsNotNone(img_g)
+        self.assertIn("Nano Banana + Search", lbl_g)
+        self.assertIn("tools", captured_payloads[0])
+        self.assertIn("imageSearch", captured_payloads[0]["tools"][0]["google_search"]["searchTypes"])
+
+        # Wikipedia ES/EN strict relevance gate rejects actors/MI6/Jaws/UTC maps and keeps real matching articles
+        wiki_search_resp = mock.MagicMock(status_code=200, ok=True)
+        wiki_search_resp.json.return_value = {
+            "query": {
+                "pages": {
+                    "9": {
+                        "index": 1,
+                        "title": "Noah Wyle",
+                        "description": "American actor",
+                        "pageimage": "Noah_Wyle_2025.jpg",
+                    },
+                    "10": {
+                        "index": 2,
+                        "title": "Coyame del Sotol",
+                        "description": "Municipality in Chihuahua, Mexico",
+                        "pageimage": "Coyame_Chihuahua_1974.jpg",
+                        "images": [{"title": "File:Camel_in_desert.jpg"}, {"title": "File:Coyame_Chihuahua_1974.jpg"}],
+                    },
+                }
+            }
+        }
+        wiki_info_resp = mock.MagicMock(status_code=200, ok=True)
+        wiki_info_resp.json.return_value = {
+            "query": {
+                "pages": {
+                    "1": {
+                        "title": "File:Camel_in_desert.jpg",
+                        "imageinfo": [{"url": "https://img/camel.jpg", "mime": "image/jpeg", "width": 1000, "height": 700, "extmetadata": {"LicenseShortName": {"value": "CC BY 4.0"}}}],
+                    },
+                    "2": {
+                        "title": "File:Coyame_Chihuahua_1974.jpg",
+                        "imageinfo": [{"url": "https://img/coyame.jpg", "mime": "image/jpeg", "width": 1200, "height": 800, "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"}}}],
+                    },
+                }
+            }
+        }
+        state4 = VisualRunState()
+        with (
+            mock.patch("src.visuals_v2.requests.get", side_effect=[wiki_search_resp, wiki_info_resp]),
+            mock.patch("src.visuals_v2._download_img", return_value=Image.new("RGB", (1200, 800), (150, 100, 60))),
+        ):
+            wm_img, wm_lbl = _fetch_wikipedia_real_photo(["Coyame del Sotol"], "desert", "OVNI de Coyame, Chihuahua", state4)
+        self.assertIsNotNone(wm_img)
+        self.assertIn("Wikipedia ES", wm_lbl)
+        self.assertEqual(state4.archive_entity_hits, 1)
+
+        # In 'cinematic' mode Scene 2, real Wikipedia photo wins BEFORE Nano Banana AI
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_cin = Config(width=360, height=640, visual_style="cinematic", gemini_api_key="AIzaFake", google_genmedia_mode="veo_hybrid")
+            st_cin = VisualRunState()
+            with (
+                mock.patch("src.visuals_v2._fetch_wikipedia_real_photo", return_value=(Image.new("RGB", (800, 600), (140, 100, 60)), "Wikipedia ES (Coyame)")),
+                mock.patch("src.visuals_v2._fetch_gemini_image") as mock_nb,
+            ):
+                vis = resolve_scene_visuals(
+                    {"index": 2, "narracion": "Coyame en Chihuahua", "prompt_imagen": "desert town", "search_query": "Coyame del Sotol"},
+                    1,
+                    Path(tmp),
+                    cfg_cin,
+                    st_cin,
+                    topic="El OVNI de Coyame, Chihuahua",
+                    archive_entities=["Coyame del Sotol"],
+                )
+            self.assertEqual(len(vis), 1)
+            self.assertEqual(mock_nb.call_count, 0)
+            self.assertIn("Wikipedia ES (Coyame)", st_cin.source_counts)
+
+    def test_google_veo_api_hybrid_clip_respects_max_clips(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(
+                gemini_api_key="AIzaFake",
+                visual_style="atlas",
+                google_genmedia_mode="veo_hybrid",
+                veo_api_max_clips=1,
+                veo_api_duration_sec=4,
+                google_api_max_usd_per_video=1.0,
+            )
+            state = VisualRunState(google_models_cache={"video": ["gemini-omni-1.2-flash"], "image": []})
+
+            init_resp = mock.MagicMock(status_code=200, ok=True, text="")
+            init_resp.json.return_value = {"id": "v1_inter_123", "status": "in_progress"}
+
+            poll_resp = mock.MagicMock(status_code=200, ok=True, text="")
+            poll_resp.json.return_value = {
+                "id": "v1_inter_123",
+                "status": "completed",
+                "outputs": [
+                    {
+                        "type": "video",
+                        "mime_type": "video/mp4",
+                        "uri": "https://generativelanguage.googleapis.com/v1beta/files/v1:download?alt=media",
+                    }
+                ],
+            }
+            file_meta_resp = mock.MagicMock(status_code=200, ok=True)
+            file_meta_resp.json.return_value = {"state": "ACTIVE"}
+            dl_resp = mock.MagicMock(status_code=200, ok=True, content=b"0" * 20_000)
+
+            with (
+                mock.patch("src.visuals_v2.time.sleep", return_value=None),
+                mock.patch("src.visuals_v2.requests.post", return_value=init_resp),
+                mock.patch("src.visuals_v2.requests.get", side_effect=[poll_resp, file_meta_resp, dl_resp]),
+            ):
+                p1, lbl1 = _fetch_veo_api_clip("desert aerial shot", Path(tmp) / "v1.mp4", cfg, state, biome="desert")
+                # Second call must be skipped because veo_api_max_clips=1
+                p2, lbl2 = _fetch_veo_api_clip("second shot", Path(tmp) / "v2.mp4", cfg, state, biome="desert")
+
+            self.assertIsNotNone(p1)
+            self.assertTrue(p1.exists())
+            self.assertIn("Gemini Video", lbl1)
+            self.assertIsNone(p2)
+            self.assertEqual(state.veo_api_clips, 1)
+
+    def test_daily_ideas_supports_all_five_v2_styles(self) -> None:
+        self.assertEqual(VALID_STYLES, {"atlas", "cinematic", "retro16", "real", "pokemon"})
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            record_topics_in_history(state_dir, ["El OVNI de Coyame (Chihuahua, 1974 — Supuesta colisión)"])
+            self.assertEqual(len(load_ideas_history(state_dir)), 1)
+
+            mock_resp = {
+                "ideas": [
+                    {"tema": "El OVNI de Coyame (Desierto de Chihuahua, 1974 — Colisión aérea)", "tono_sugerido": "tecnico", "formato_sugerido": "short", "estilo_sugerido": "cinematic", "gancho": "Repetido, debe filtrarse."},
+                    {"tema": "El Charro Negro (México colonial — Jinete espectral)", "tono_sugerido": "mistico", "formato_sugerido": "short", "estilo_sugerido": "retro16", "gancho": "¿Aceptarías su bolsa de oro?"},
+                    {"tema": "El Chupacabras (Puerto Rico, 1995 — Avistamientos reportados)", "tono_sugerido": "mistico", "formato_sugerido": "short", "estilo_sugerido": "pokemon", "gancho": "La criatura que paralizó la isla."},
+                    {"tema": "La Isla de las Muñecas (Xochimilco, México — Historia de Julián Santana)", "tono_sugerido": "tecnico", "formato_sugerido": "short", "estilo_sugerido": "real", "gancho": "El rincón más inquietante de Xochimilco."},
+                ]
+            }
+            with mock.patch("src.daily_ideas.call_llm_json", return_value=mock_resp):
+                ideas = generate_daily_ideas(Config(gemini_api_key="AIzaFake", state_dir=state_dir), count=3)
+            # Coyame was filtered out automatically because it is already in state/ideas_history.json!
+            self.assertEqual(len(ideas), 3)
+            self.assertEqual([i["estilo_sugerido"] for i in ideas], ["retro16", "pokemon", "real"])
+            self.assertFalse(any("Coyame" in i["tema"] for i in ideas))
+            card = format_idea_card(1, ideas[1])
+            self.assertIn("pokemon", card)
+            self.assertIn("Tema:", card)
+
+    def test_publishers_helpers(self) -> None:
+        self.assertEqual(resolve_platforms("all"), ["youtube", "facebook", "tiktok"])
+        t, d, tags = get_platform_meta({"titulo": "Caso", "attributions": ["Wikimedia: A.jpg"]}, "youtube")
+        self.assertEqual(t, "Caso")
+        self.assertIn("Wikimedia: A.jpg", d)
+        self.assertEqual(tags, ["#document_ai"])
+
+    def test_remotion_atlas_plate_bundle_and_engine_routing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            studio = tmp_path / "studio_remotion"
+            (studio / "node_modules" / "remotion").mkdir(parents=True)
+            (studio / "node_modules" / "@remotion" / "media").mkdir(parents=True)
+            (studio / "package.json").write_text('{"name":"test"}', encoding="utf-8")
+
+            cfg_atlas = Config(
+                base_dir=tmp_path,
+                assets_music_dir=tmp_path / "no_music",
+                visual_style="atlas",
+                render_engine="auto",
+                width=360,
+                height=640,
+                fps=24,
+            )
+            cfg_ffmpeg = Config(base_dir=tmp_path, visual_style="atlas", render_engine="ffmpeg")
+            cfg_cin = Config(base_dir=tmp_path, visual_style="cinematic", render_engine="auto")
+
+            with mock.patch("src.remotion_bridge.shutil.which", return_value="npx"):
+                self.assertTrue(should_use_remotion_for_atlas(cfg_atlas))
+                self.assertFalse(should_use_remotion_for_atlas(cfg_ffmpeg))
+                self.assertFalse(should_use_remotion_for_atlas(cfg_cin))
+            with mock.patch("src.remotion_bridge.shutil.which", return_value=None):
+                self.assertFalse(should_use_remotion_for_atlas(cfg_atlas))
+
+            # Clean pin-free relief map plate for Remotion
+            plate_path, coords, px, py = build_atlas_map_plate(
+                "Coyame, Chihuahua", tmp_path / "plate.jpg", cfg_atlas, allow_network=False
+            )
+            self.assertTrue(plate_path.exists())
+            self.assertIsNone(coords)
+            self.assertAlmostEqual(px, 0.5, places=2)
+            self.assertAlmostEqual(py, 0.23, places=2)
+
+            # Prepare Remotion props bundle (full-bleed Scene 1 + PiP Scene 2 + Comparison Scene 3)
+            audio1 = tmp_path / "a1.mp3"
+            audio1.write_bytes(b"ID3-fake-audio")
+            img1 = tmp_path / "s1.jpg"
+            Image.new("RGB", (360, 640), (30, 50, 70)).save(img1)
+            thumb = tmp_path / "thumb.jpg"
+            Image.new("RGB", (360, 640), (90, 40, 20)).save(thumb)
+
+            script_data = {
+                "topic": "El OVNI de Coyame",
+                "titulo": "El Enigma de Coyame",
+                "ubicacion_lugar": "Coyame, Chihuahua",
+                "ubicacion_etiqueta": "COYAME, CHIHUAHUA",
+                "comparativa": {
+                    "titulo_izq": "ARCHIVO OFICIAL",
+                    "texto_izq": "Sin reporte aéreo confirmado.",
+                    "titulo_der": "RELATO LOCAL",
+                    "texto_der": "Testimonios persistentes desde 1974.",
+                },
+            }
+            scene_assets = [
+                {
+                    "index": 1,
+                    "headline": "COYAME",
+                    "subtitle": "¿Qué cayó en 1974?",
+                    "audio_path": audio1,
+                    "duration": 3.0,
+                    "timings": fallback_word_timings("Algo cruzó el cielo nocturno de Chihuahua.", 3.0),
+                    "media_path": img1,
+                    "is_full_bleed_hook": True,
+                    "is_comparison": False,
+                },
+                {
+                    "index": 2,
+                    "headline": "DESIERTO",
+                    "subtitle": "Agosto de 1974",
+                    "audio_path": audio1,
+                    "duration": 3.0,
+                    "timings": fallback_word_timings("En el desierto cerca de Coyame surgieron reportes.", 3.0),
+                    "media_path": img1,
+                    "is_full_bleed_hook": False,
+                    "is_comparison": False,
+                },
+                {
+                    "index": 3,
+                    "headline": "BALANCE",
+                    "subtitle": "",
+                    "audio_path": audio1,
+                    "duration": 3.0,
+                    "timings": fallback_word_timings("La evidencia oficial y la leyenda siguen chocando.", 3.0),
+                    "media_path": None,
+                    "is_full_bleed_hook": False,
+                    "is_comparison": True,
+                },
+            ]
+            props_path, props, total_sec = prepare_remotion_atlas_bundle(
+                script_data, scene_assets, thumb, cfg_atlas, allow_network=False
+            )
+            self.assertTrue(props_path.exists())
+            self.assertEqual(len(props["scenes"]), 3)
+            self.assertTrue(props["scenes"][0]["isFullBleedHook"])
+            self.assertFalse(props["scenes"][1]["isFullBleedHook"])
+            self.assertTrue(props["scenes"][2]["isComparisonCard"])
+            self.assertTrue(len(props["scenes"][0]["captions"]) >= 1)
+            self.assertEqual(props["coverImageSrc"], "run/cover.jpg")
+            self.assertEqual(props["mapPlateSrc"], "run/atlas_map_plate.jpg")
+            self.assertGreater(total_sec, 10.0)
+
+            # Mocked CLI render produces final video + preview cleanly
+            out_mp4 = tmp_path / "output" / "video.mp4"
+
+            def fake_remotion_run(cmd, cwd=None, stdout=None, stderr=None, text=None):
+                out_mp4.write_bytes(b"0" * 60_000)
+                return mock.MagicMock(returncode=0, stdout="Rendered AtlasDocumentary")
+
+            with (
+                mock.patch("src.remotion_bridge.prepare_remotion_atlas_bundle", return_value=(props_path, props, total_sec)),
+                mock.patch("src.remotion_bridge.subprocess.run", side_effect=fake_remotion_run),
+                mock.patch("src.remotion_bridge.get_audio_duration", return_value=11.25),
+            ):
+                vid, prev, dur = render_atlas_with_remotion(script_data, scene_assets, thumb, out_mp4, cfg_atlas)
+            self.assertTrue(vid.exists())
+            self.assertTrue(prev.exists())
+            self.assertAlmostEqual(dur, 11.25, places=2)
+
+
+if __name__ == "__main__":
+    unittest.main()
