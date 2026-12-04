@@ -132,6 +132,15 @@ class Config:
     gemini_api_key: str = _env("GEMINI_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
+    # Google AI Pro Automated GenMedia API (uses your $10/mo Gemini API developer credits)
+    # Modes: 'off', 'nano_banana' (images only, ~$0.25/video), 'veo_hybrid' (1 Veo hook + Nano Banana, ~$0.60/video)
+    google_genmedia_mode: str = _env("GOOGLE_GENMEDIA_MODE", "nano_banana").lower()
+    gemini_image_model: str = _env("GEMINI_IMAGE_MODEL", "auto")
+    veo_api_model: str = _env("VEO_API_MODEL", "auto")
+    veo_api_max_clips: int = int(_env("VEO_API_MAX_CLIPS", "1"))
+    veo_api_duration_sec: int = int(_env("VEO_API_DURATION_SEC", "4"))
+    google_api_max_usd_per_video: float = float(_env("GOOGLE_API_MAX_USD_PER_VIDEO", "0.85"))
+
     # Cloud visual fallbacks (used when a scene has no local Flow/Veo/Colab asset)
     visual_mode: str = _env("VISUAL_MODE", "hybrid").lower()
     cf_account_id: str = _env("CF_ACCOUNT_ID")

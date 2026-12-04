@@ -156,6 +156,10 @@ class VisualRunState:
     successful_images: list[Path] = field(default_factory=list)
     local_veo_clips: int = 0
     local_pro_images: int = 0
+    google_image_calls: int = 0
+    veo_api_clips: int = 0
+    estimated_google_usd: float = 0.0
+    google_models_cache: dict[str, list[str]] | None = None
 
     def record(self, label: str) -> None:
         self.source_counts[label] = self.source_counts.get(label, 0) + 1
@@ -353,6 +357,307 @@ def _fetch_cloudflare(prompt_en: str, config: Config) -> Image.Image | None:
     raise RuntimeError("Cloudflare Workers AI cuota diaria 429 alcanzada")
 
 
+DEFAULT_NANO_BANANA_MODELS = [
+    "gemini-3.1-flash-lite-image-preview",
+    "gemini-3.1-flash-lite-image",
+    "gemini-2.5-flash-image",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-image",
+    "gemini-2.5-flash-image-preview",
+]
+
+DEFAULT_VEO_API_MODELS = [
+    "veo-3.1-lite-generate-preview",
+    "veo-3.1-fast-generate-preview",
+    "veo-3.1-fast-generate-001",
+    "veo-3.0-fast-generate-001",
+    "veo-3.1-generate-preview",
+    "veo-3.0-generate-001",
+]
+
+
+def discover_google_genmedia_models(api_key: str) -> dict[str, list[str]]:
+    """Query /v1beta/models to auto-discover active Nano Banana, Veo, TTS, and Flash text models."""
+    catalog: dict[str, list[str]] = {"image": [], "video": [], "tts": [], "text": []}
+    if not api_key:
+        return catalog
+    try:
+        resp = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            headers={"x-goog-api-key": api_key},
+            params={"pageSize": 200},
+            timeout=20,
+        )
+        resp.raise_for_status()
+        models = resp.json().get("models", [])
+    except Exception:
+        return catalog
+
+    raw_image: list[str] = []
+    raw_video: list[str] = []
+    for item in models:
+        full_name = str(item.get("name", ""))
+        mid = full_name.removeprefix("models/").strip()
+        if not mid:
+            continue
+        low = mid.lower()
+        methods = set(item.get("supportedGenerationMethods") or [])
+        if "image" in low and ("gemini" in low or "nano" in low) and (not methods or "generateContent" in methods):
+            raw_image.append(mid)
+        elif low.startswith("veo-") and (not methods or "predictLongRunning" in methods):
+            raw_video.append(mid)
+        elif "tts" in low:
+            catalog["tts"].append(mid)
+        elif "flash" in low and "embedding" not in low and "image" not in low and "tts" not in low:
+            catalog["text"].append(mid)
+
+    def _rank(items: list[str], preferred: list[str], economy_tokens: tuple[str, ...]) -> list[str]:
+        ordered: list[str] = []
+        for pref in preferred:
+            if pref in items and pref not in ordered:
+                ordered.append(pref)
+        # Prefer lite/fast economy variants before heavier pro variants
+        rest = sorted(
+            (m for m in items if m not in ordered),
+            key=lambda m: (0 if any(tok in m.lower() for tok in economy_tokens) else 1, m),
+        )
+        return ordered + rest
+
+    catalog["image"] = _rank(raw_image, DEFAULT_NANO_BANANA_MODELS, ("lite", "2.5-flash", "fast"))
+    catalog["video"] = _rank(raw_video, DEFAULT_VEO_API_MODELS, ("lite", "fast"))
+    return catalog
+
+
+def _get_google_models(config: Config, state: VisualRunState) -> dict[str, list[str]]:
+    if state.google_models_cache is None:
+        state.google_models_cache = discover_google_genmedia_models(config.gemini_api_key)
+    return state.google_models_cache
+
+
+def _is_google_billing_or_quota_block(status_code: int, body_text: str) -> bool:
+    low = (body_text or "").lower()
+    if status_code in {401, 403}:
+        return True
+    if status_code == 429 and any(
+        tok in low for tok in ("limit: 0", "billing", "perday", "per_day", "daily", "quota", "resource_exhausted")
+    ):
+        return True
+    return False
+
+
+def _fetch_gemini_image(
+    prompt_en: str,
+    config: Config,
+    state: VisualRunState,
+    biome: str = "mountain",
+) -> tuple[Image.Image | None, str]:
+    """Generate a biome-locked image via Google Nano Banana / Gemini Image API ($10/mo AI Pro credits)."""
+    if (
+        not config.gemini_api_key
+        or config.google_genmedia_mode not in {"nano_banana", "veo_hybrid"}
+        or "google_image" in state.disabled_providers
+    ):
+        return None, ""
+
+    est_cost = 0.035
+    if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
+        print(
+            f"   💰 Tope por video alcanzado (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f}); "
+            "usando respaldo gratuito."
+        )
+        state.disabled_providers.add("google_image")
+        return None, ""
+
+    if config.gemini_image_model and config.gemini_image_model.lower() != "auto":
+        candidates = [config.gemini_image_model.strip()]
+    else:
+        discovered = _get_google_models(config, state).get("image") or []
+        candidates = discovered[:3] if discovered else ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"]
+
+    biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
+    styled = _styled_prompt(prompt_en, config)
+    full_prompt = (
+        f"{styled}. Strictly avoid: {biome_neg}, text, letters, captions, logos, watermarks, split frames."
+        if biome_neg
+        else f"{styled}. Strictly avoid: text, letters, captions, logos, watermarks, split frames."
+    )
+    aspect = "16:9" if config.is_long else "9:16"
+    headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
+
+    for model in candidates:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        payloads = [
+            {
+                "contents": [{"parts": [{"text": full_prompt}]}],
+                "generationConfig": {
+                    "responseModalities": ["IMAGE"],
+                    "imageConfig": {"aspectRatio": aspect},
+                },
+            },
+            {
+                "contents": [{"parts": [{"text": f"{full_prompt}. Aspect ratio {aspect}."}]}],
+                "generationConfig": {"responseModalities": ["IMAGE"]},
+            },
+        ]
+        for p_idx, payload in enumerate(payloads):
+            resp = requests.post(url, headers=headers, json=payload, timeout=75)
+            if resp.status_code == 400 and p_idx == 0:
+                continue
+            if resp.status_code == 404:
+                break
+            if _is_google_billing_or_quota_block(resp.status_code, resp.text):
+                print(
+                    f"   ℹ️ Nano Banana API ({model}) no disponible en esta cuenta (HTTP {resp.status_code} — "
+                    "requiere créditos/billing de Google AI Pro activos); usando respaldo automático."
+                )
+                state.disabled_providers.add("google_image")
+                return None, ""
+            if not resp.ok:
+                break
+
+            data = resp.json()
+            for cand in data.get("candidates", []):
+                for part in cand.get("content", {}).get("parts", []):
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if inline and inline.get("data"):
+                        raw = base64.b64decode(inline["data"])
+                        img = Image.open(io.BytesIO(raw))
+                        img.load()
+                        state.google_image_calls += 1
+                        state.estimated_google_usd += est_cost
+                        return img, f"Nano Banana ({model})"
+            break
+    return None, ""
+
+
+def _fetch_veo_api_clip(
+    prompt_veo: str,
+    out_mp4: Path,
+    config: Config,
+    state: VisualRunState,
+    biome: str = "mountain",
+) -> tuple[Path | None, str]:
+    """Generate an animated clip via Veo 3.1 REST API (predictLongRunning) with strict USD cap."""
+    if (
+        not config.gemini_api_key
+        or config.google_genmedia_mode != "veo_hybrid"
+        or config.visual_style == "atlas"
+        or "google_veo" in state.disabled_providers
+        or state.veo_api_clips >= config.veo_api_max_clips
+    ):
+        return None, ""
+
+    dur_sec = config.veo_api_duration_sec if config.veo_api_duration_sec in {4, 6, 8} else 4
+    est_cost = round(0.08 * dur_sec, 3)
+    if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
+        print(
+            f"   💰 Veo API omitido por tope de costo (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f})."
+        )
+        state.disabled_providers.add("google_veo")
+        return None, ""
+
+    if config.veo_api_model and config.veo_api_model.lower() != "auto":
+        candidates = [config.veo_api_model.strip()]
+    else:
+        discovered = _get_google_models(config, state).get("video") or []
+        candidates = discovered[:3] if discovered else ["veo-3.1-fast-generate-preview", "veo-3.0-fast-generate-001"]
+
+    aspect = "16:9" if config.is_long else "9:16"
+    biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
+    neg = f"text, captions, watermark, logo, split screen, {biome_neg}".strip(", ")
+    clean_prompt = sanitize_prompt(prompt_veo).strip()
+    headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
+
+    for model in candidates:
+        init_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:predictLongRunning"
+        param_variants = [
+            {"aspectRatio": aspect, "resolution": "720p", "durationSeconds": dur_sec, "negativePrompt": neg},
+            {"aspectRatio": aspect, "durationSeconds": dur_sec},
+        ]
+        op_name = ""
+        for p_idx, params in enumerate(param_variants):
+            resp = requests.post(
+                init_url,
+                headers=headers,
+                json={"instances": [{"prompt": clean_prompt}], "parameters": params},
+                timeout=45,
+            )
+            if resp.status_code == 400 and p_idx == 0:
+                continue
+            if resp.status_code == 404:
+                break
+            if _is_google_billing_or_quota_block(resp.status_code, resp.text):
+                print(
+                    f"   ℹ️ Veo API ({model}) no disponible en esta cuenta (HTTP {resp.status_code}); "
+                    "continuando con imágenes Nano Banana / respaldo."
+                )
+                state.disabled_providers.add("google_veo")
+                return None, ""
+            if not resp.ok:
+                break
+            op_name = str(resp.json().get("name", "")).strip()
+            break
+
+        if not op_name:
+            continue
+
+        print(f"   🎬 Veo API ({model}) generando clip de {dur_sec}s...")
+        poll_url = (
+            op_name
+            if op_name.startswith("http")
+            else f"https://generativelanguage.googleapis.com/v1beta/{op_name.lstrip('/')}"
+        )
+        deadline = time.monotonic() + 240
+        poll_data: dict = {}
+        while time.monotonic() < deadline:
+            time.sleep(10)
+            p_resp = requests.get(poll_url, headers={"x-goog-api-key": config.gemini_api_key}, timeout=30)
+            if not p_resp.ok:
+                break
+            poll_data = p_resp.json()
+            if poll_data.get("done"):
+                break
+
+        if not poll_data.get("done") or poll_data.get("error"):
+            continue
+
+        res_obj = poll_data.get("response") or {}
+        samples = (
+            (res_obj.get("generateVideoResponse") or {}).get("generatedSamples")
+            or res_obj.get("generatedVideos")
+            or res_obj.get("videos")
+            or []
+        )
+        if not samples:
+            continue
+
+        first_vid = samples[0].get("video") or samples[0]
+        video_uri = str(first_vid.get("uri") or "").strip()
+        video_b64 = str(first_vid.get("bytesBase64Encoded") or "").strip()
+
+        out_mp4.parent.mkdir(parents=True, exist_ok=True)
+        if video_b64:
+            out_mp4.write_bytes(base64.b64decode(video_b64))
+        elif video_uri:
+            dl = requests.get(
+                video_uri,
+                headers={"x-goog-api-key": config.gemini_api_key},
+                allow_redirects=True,
+                timeout=120,
+            )
+            dl.raise_for_status()
+            out_mp4.write_bytes(dl.content)
+        else:
+            continue
+
+        if out_mp4.exists() and out_mp4.stat().st_size > 10_000:
+            state.veo_api_clips += 1
+            state.estimated_google_usd += est_cost
+            return out_mp4, f"Veo API ({model})"
+
+    return None, ""
+
+
 def _fetch_ai_horde(prompt_en: str, config: Config, biome: str = "mountain") -> Image.Image | None:
     api_key = (config.ai_horde_api_key or "0000000000").strip() or "0000000000"
     headers = {"apikey": api_key, "Client-Agent": "document-ai-v2:2.1"}
@@ -539,6 +844,35 @@ def resolve_scene_visuals(
             state.record(stock_label)
             print(f"   🏜️ Escena {scene_num:02d} ({biome}): visual documental vía {stock_label}")
             return [out_path]
+
+    # Automated Veo 3.1 API clip on hero scene (only when GOOGLE_GENMEDIA_MODE=veo_hybrid and under USD cap)
+    is_hero_scene = bool(scene.get("is_hero")) or scene_idx == 0
+    if is_hero_scene and config.google_genmedia_mode == "veo_hybrid" and config.visual_style != "atlas":
+        veo_prompt = str(scene.get("prompt_veo") or "").strip() or (
+            f"Slow cinematic camera motion, {prompt_en}, documentary film style, ambient environmental sound only, no speech"
+        )
+        veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
+        try:
+            clip_path, veo_label = _fetch_veo_api_clip(veo_prompt, veo_mp4, config, state, biome=biome)
+            if clip_path is not None:
+                state.record(veo_label)
+                print(f"   🎬 Escena {scene_num:02d} ({biome}): clip animado vía {veo_label}")
+                return [clip_path]
+        except Exception as exc:
+            print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
+
+    # Automated Nano Banana (Gemini Image API) using Google AI Pro $10/mo developer credits
+    if config.google_genmedia_mode in {"nano_banana", "veo_hybrid"}:
+        try:
+            nb_img, nb_label = _fetch_gemini_image(prompt_en, config, state, biome=biome)
+            if nb_img is not None:
+                apply_visual_style(nb_img, config).save(out_path, quality=95)
+                state.successful_images.append(out_path)
+                state.record(nb_label)
+                print(f"   🍌 Escena {scene_num:02d} ({biome}): visual vía {nb_label}")
+                return [out_path]
+        except Exception as exc:
+            print(f"   ⚠️ Nano Banana API no disponible ({exc}); usando respaldo...")
 
     fetchers = [
         ("cloudflare", "Cloudflare FLUX", lambda: _fetch_cloudflare(prompt_en, config)),

@@ -79,6 +79,8 @@ def send_approval_video(
     src_line = " · ".join(f"{html.escape(str(k))} x{int(v)}" for k, v in sources.items()) if sources else ""
     voice_lbl = html.escape(str(metadata.get("voice_profile_label") or config.voice_profile_label))
     biome_lbl = html.escape(str(metadata.get("active_biome") or ""))
+    est_usd = float(metadata.get("estimated_google_usd") or 0.0)
+    usd_line = f"<b>Crédito Google API est.:</b> ~${est_usd:.2f} USD\n" if est_usd > 0 else ""
     caption = (
         f"🎬 <b>document_ai V2 — Video listo</b>\n"
         f"<b>Formato:</b> {html.escape(str(metadata.get('video_format', config.video_format)))} · "
@@ -87,6 +89,7 @@ def send_approval_video(
         + (f" · <b>Bioma:</b> {biome_lbl}" if biome_lbl else "")
         + f"\n<b>Duración:</b> {mins}m {secs:02d}s · <b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
         + (f"<b>Fuentes:</b> {src_line}\n" if src_line else "")
+        + usd_line
         + f"\n<b>Título:</b> {html.escape(str(metadata.get('titulo', '')))}"
     )[:1020]
 
