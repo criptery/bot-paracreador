@@ -140,7 +140,7 @@ async function handleMessage(env, message) {
         "Envía el tema directamente o usa:\n" +
         "<code>/crear El misterio de Krampus</code>\n" +
         "<code>/ideas</code> — Recibe 4 temas verificados listos para generar con 1 toque\n\n" +
-        "Te mostraré botones para elegir <b>Corto (9:16 · 65-80s)</b> o <b>Largo (16:9)</b> y el estilo visual (Atlas/Expediente o Retro 16-bit).",
+        "Te mostraré botones para elegir <b>Corto (9:16)</b> o <b>Largo (16:9)</b> y el estilo visual (Atlas/Expediente, Retro 16-bit, Fotos reales o Pixel Art Pokémon).",
     });
     return;
   }
@@ -229,6 +229,10 @@ async function handleCallback(env, callback) {
           [
             { text: "🗺️ Atlas / Expediente", callback_data: `go:${narrativeTone}:${videoFormat}:atlas` },
             { text: "🕹️ Retro 16-bit", callback_data: `go:${narrativeTone}:${videoFormat}:retro16` },
+          ],
+          [
+            { text: "📷 Fotos/Videos Reales", callback_data: `go:${narrativeTone}:${videoFormat}:real` },
+            { text: "🎮 Pixel Art Pokémon", callback_data: `go:${narrativeTone}:${videoFormat}:pokemon` },
           ],
           [{ text: "❌ Cancelar", callback_data: "tone:cancel:0" }],
         ],
