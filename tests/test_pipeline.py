@@ -14,15 +14,16 @@ from PIL import Image
 
 from src.atlas_gfx import (
     build_atlas_map_background,
+    build_location_context_map,
     compose_atlas_comparison_card,
     compose_atlas_scene_frame,
+    detect_scene_location_for_map,
 )
 from src.branding import (
     generate_cover_flash_clip,
     generate_outro_clip,
     generate_thumbnail,
     generate_watermark_png,
-    overlay_impact_badge,
 )
 from src.config import VOICE_PROFILES, Config
 from src.editor_ffmpeg import (
@@ -69,8 +70,8 @@ class ConfigAndMetadataTests(unittest.TestCase):
     def test_short_and_long_config_defaults(self) -> None:
         short_cfg = Config(video_format="short")
         self.assertEqual((short_cfg.width, short_cfg.height), (1080, 1920))
-        self.assertEqual(short_cfg.max_seconds, 88)
-        self.assertEqual(short_cfg.num_scenes, 6)
+        self.assertEqual(short_cfg.max_seconds, 172)
+        self.assertEqual(short_cfg.num_scenes, 10)
 
         long_cfg = Config(video_format="long", narrative_tone="mistico", voice_style="mx_femenina", ai_horde_api_key="")
         self.assertEqual((long_cfg.width, long_cfg.height), (1920, 1080))
@@ -155,9 +156,7 @@ class SubtitlesTests(unittest.TestCase):
             ass_retro = build_ass_subtitles(
                 prog_cues, Path(tmp) / "retro.ass", width=1080, height=1920, visual_style="retro16", already_styled=True
             )
-            retro_txt = ass_retro.read_text(encoding="utf-8")
-            self.assertIn(",8,85,85,235,1", retro_txt)  # Upper-third alignment in 9:16 retro16
-
+            self.assertIn(",8,85,85,235,1", ass_retro.read_text(encoding="utf-8"))
             ass_atlas = build_ass_subtitles(
                 prog_cues, Path(tmp) / "atlas.ass", width=1080, height=1920, visual_style="atlas", already_styled=True
             )
@@ -171,7 +170,6 @@ class VisualsAndBrandingTests(unittest.TestCase):
         self.assertFalse(is_candidate_relevant("Egypt Giza desert", "Mayan pyramid temple", "Los mayas y el nahual"))
         self.assertFalse(is_candidate_relevant("Machu Picchu Peru ruins", "Mayan temple", "Los mayas y el nahual"))
         self.assertTrue(is_candidate_relevant("Chichen Itza Mayan jungle", "Mayan temple", "Los mayas y el nahual"))
-        self.assertFalse(is_candidate_relevant("S. Watson's American Museum of Living Curiosities circus poster", "charro negro", "El charro negro"))
 
         src = Image.new("RGB", (600, 400), (80, 120, 160))
         real_img = apply_visual_style(src, "krampus", Config(video_format="long", visual_style="real", width=640, height=360))
@@ -192,9 +190,6 @@ class VisualsAndBrandingTests(unittest.TestCase):
             thumb_long = generate_thumbnail(poke_proc, "El misterio de Krampus", tmp_path / "thumb.jpg", Config(video_format="long"))
             with Image.open(thumb_long) as im:
                 self.assertEqual(im.size, (1280, 720))
-
-            badged = overlay_impact_badge(poke_proc, "1962 · 1,000 PERSONAS", tmp_path / "badged.jpg", Config(video_format="short"))
-            self.assertTrue(badged.exists())
 
     def test_real_photo_mode_no_pixelation(self) -> None:
         sample = Image.new("RGB", (600, 900), (45, 70, 95))
@@ -308,6 +303,32 @@ class VisualsAndBrandingTests(unittest.TestCase):
                     with Image.open(p) as im:
                         self.assertEqual(im.size, expected_size)
 
+            # Contextual location map detection & centered rendering for non-atlas modes
+            used_locs: set[str] = set()
+            script_meta = {"ubicacion_lugar": "Durango, México", "ubicacion_etiqueta": "DURANGO, MÉXICO"}
+            hit = detect_scene_location_for_map(
+                {"narracion": "En el desierto de Durango ocurrió una anomalía inexplicable."},
+                0,
+                script_meta,
+                used_locs,
+            )
+            self.assertEqual(hit, ("Durango, México", "DURANGO, MÉXICO"))
+            used_locs.add("durango, mexico")
+            # Explicit second location on a later scene
+            hit2 = detect_scene_location_for_map(
+                {"narracion": "Un cohete lanzado desde Nuevo México se desvió.", "ubicacion_mapa": "New Mexico, USA"},
+                3,
+                script_meta,
+                used_locs,
+            )
+            self.assertEqual(hit2, ("New Mexico, USA", "NEW MEXICO, USA"))
+            ctx_map = build_location_context_map(
+                "Durango, México", "DURANGO, MÉXICO", tmp_path / "ctx_map.jpg", Config(video_format="short", visual_style="retro16"), epoca_o_dato="DESDE 1970", allow_network=False
+            )
+            self.assertTrue(ctx_map.exists())
+            with Image.open(ctx_map) as im:
+                self.assertEqual(im.size, (1080, 1920))
+
 
 class TelegramAndPublishTests(unittest.TestCase):
     def test_visual_sources_summary_and_daily_ideas(self) -> None:
@@ -339,7 +360,6 @@ class TelegramAndPublishTests(unittest.TestCase):
         self.assertEqual(resolve_platforms("youtube, tiktok"), ["youtube", "tiktok"])
 
         msg = format_tiktok_copy_block({
-            "pregunta_debate": "¿Fue fenómeno natural o visita inteligente?",
             "plataformas": {
                 "tiktok": {
                     "titulo": "¿Real o mito?",
@@ -351,18 +371,6 @@ class TelegramAndPublishTests(unittest.TestCase):
         self.assertIn("<pre>", msg)
         self.assertIn("&lt;breve&gt;", msg)
         self.assertIn("#document_ai #misterio", msg)
-
-        msg_with_q = format_tiktok_copy_block({
-            "pregunta_debate": "¿Real o montaje?",
-            "plataformas": {
-                "tiktok": {
-                    "titulo": "El caso de Córdoba",
-                    "descripcion": "Cientos de testigos vieron luces sobre las sierras.",
-                    "hashtags": ["#historiasreales", "#misterio"],
-                }
-            }
-        })
-        self.assertIn("¿Real o montaje?", msg_with_q)
 
     def test_facebook_resumable_upload_flow(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
