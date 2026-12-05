@@ -27,8 +27,6 @@ def is_remotion_available(config: Config) -> bool:
         return False
     if not (studio / "node_modules" / "remotion").exists():
         return False
-    if not (studio / "node_modules" / "@remotion" / "media").exists():
-        return False
     return bool(shutil.which("npx") or shutil.which("npx.cmd"))
 
 

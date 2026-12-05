@@ -135,8 +135,8 @@ class Config:
     enable_google_search_research: bool = _env("ENABLE_GOOGLE_SEARCH_RESEARCH", "true").lower() == "true"
 
     # Google AI Pro Automated GenMedia API (uses your $10/mo Gemini API developer credits)
-    # Modes: 'off', 'nano_banana' (images only, ~$0.25/video), 'veo_hybrid' (1 Veo hook + Nano Banana, ~$0.60/video)
-    google_genmedia_mode: str = _env("GOOGLE_GENMEDIA_MODE", "veo_hybrid").lower()
+    # Modes: 'off', 'nano_banana' (images only, ~$0.25/video), 'veo_hybrid' (1 clip + Nano Banana, ~$0.60/video)
+    google_genmedia_mode: str = _env("GOOGLE_GENMEDIA_MODE", "nano_banana").lower()
     gemini_image_model: str = _env("GEMINI_IMAGE_MODEL", "auto")
     veo_api_model: str = _env("VEO_API_MODEL", "auto")
     veo_api_max_clips: int = int(_env("VEO_API_MAX_CLIPS", "1"))
