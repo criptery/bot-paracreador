@@ -32,22 +32,31 @@ const BackgroundMusic: React.FC<{
     extrapolateRight: "clamp",
   });
 
-  return <Audio src={staticFile(src)} loop volume={volume} />;
+  return <Audio src={staticFile(src)} loop volume={volume} onError={() => "fallback"} />;
 };
 
 export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
   const isLong = props.videoFormat === "long" || props.width > props.height;
+  const scenes = Array.isArray(props.scenes) ? props.scenes : [];
+  const comparativa = props.comparativa ?? {
+    tituloIzq: "EVIDENCIA DOCUMENTADA",
+    textoIzq: "Registros históricos y hechos verificables del caso.",
+    tituloDer: "INCÓGNITA ABIERTA",
+    textoDer: "Elementos clave que siguen alimentando el misterio.",
+  };
 
   // Locate when the Atlas map first becomes visible so the camera fly-in plays right on cue
-  const firstMapScene = props.scenes.find((s) => !s.isFullBleedHook);
-  const flyInStartFrame = firstMapScene ? firstMapScene.startFrame : props.coverDurationInFrames;
+  const firstMapScene = scenes.find((s) => !s.isFullBleedHook);
+  const flyInStartFrame = firstMapScene ? Math.max(0, Math.round(firstMapScene.startFrame)) : Math.max(0, Math.round(props.coverDurationInFrames || 0));
 
-  const lastScene = props.scenes[props.scenes.length - 1];
+  const lastScene = scenes[scenes.length - 1];
   const contentEndFrame = Math.max(
     1,
-    lastScene
-      ? lastScene.startFrame + lastScene.durationInFrames
-      : props.totalDurationInFrames - props.outroDurationInFrames,
+    Math.round(
+      lastScene
+        ? lastScene.startFrame + lastScene.durationInFrames
+        : (props.totalDurationInFrames || 240) - (props.outroDurationInFrames || 0),
+    ),
   );
 
   return (
@@ -55,63 +64,69 @@ export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
       {/* Continuous animated CartoVerso 3D relief map bed underneath non-hook Atlas scenes */}
       <Sequence from={0} durationInFrames={contentEndFrame} name="MapaAtlas">
         <AnimatedAtlasMap
-          mapPlateSrc={props.mapPlateSrc}
-          locationLabel={props.locationLabel}
-          coordText={props.coordText}
-          pinXPct={props.pinXPct}
-          pinYPct={props.pinYPct}
+          mapPlateSrc={props.mapPlateSrc || ""}
+          locationLabel={props.locationLabel || ""}
+          coordText={props.coordText || ""}
+          pinXPct={Number.isFinite(props.pinXPct) ? props.pinXPct : 0.5}
+          pinYPct={Number.isFinite(props.pinYPct) ? props.pinYPct : 0.23}
           isLong={isLong}
           flyInStartFrame={flyInStartFrame}
         />
       </Sequence>
 
       {/* Scene timeline: narration audio + full-bleed hook or animated Atlas PiP card / comparison + kinetic captions */}
-      {props.scenes.map((scene) => (
-        <Sequence
-          key={scene.index}
-          from={scene.startFrame}
-          durationInFrames={scene.durationInFrames}
-          name={`Escena ${scene.index}`}
-        >
-          {scene.audioSrc ? <Audio src={staticFile(scene.audioSrc)} volume={1.0} /> : null}
+      {scenes.map((scene) => {
+        const sceneFrom = Math.max(0, Math.round(scene.startFrame || 0));
+        const sceneDur = Math.max(1, Math.round(scene.durationInFrames || 24));
+        return (
+          <Sequence
+            key={scene.index}
+            from={sceneFrom}
+            durationInFrames={sceneDur}
+            name={`Escena ${scene.index}`}
+          >
+            {scene.audioSrc ? (
+              <Audio src={staticFile(scene.audioSrc)} volume={1.0} onError={() => "fallback"} />
+            ) : null}
 
-          {scene.isComparisonCard ? (
-            <>
-              <ComparisonBoard comparativa={props.comparativa} isLong={isLong} />
-              <ChapterHeader
-                headline={scene.headline || props.locationLabel || "BALANCE DEL CASO"}
-                subtitle="¿Evidencia o misterio abierto?"
-                isLong={isLong}
-              />
-            </>
-          ) : (
-            <>
-              <ArchivalMediaCard
-                mediaSrc={scene.mediaSrc}
-                isVideo={scene.isVideo}
-                keepVideoAudio={scene.keepVideoAudio}
-                isFullBleedHook={scene.isFullBleedHook}
-                isLong={isLong}
-                sceneIndex={scene.index}
-                sceneDurationFrames={scene.durationInFrames}
-              />
-              {!scene.isFullBleedHook ? (
+            {scene.isComparisonCard ? (
+              <>
+                <ComparisonBoard comparativa={comparativa} isLong={isLong} />
                 <ChapterHeader
-                  headline={scene.headline}
-                  subtitle={scene.subtitle}
+                  headline={scene.headline || props.locationLabel || "BALANCE DEL CASO"}
+                  subtitle="¿Evidencia o misterio abierto?"
                   isLong={isLong}
                 />
-              ) : null}
-            </>
-          )}
+              </>
+            ) : (
+              <>
+                <ArchivalMediaCard
+                  mediaSrc={scene.mediaSrc || ""}
+                  isVideo={Boolean(scene.isVideo)}
+                  keepVideoAudio={Boolean(scene.keepVideoAudio)}
+                  isFullBleedHook={Boolean(scene.isFullBleedHook)}
+                  isLong={isLong}
+                  sceneIndex={scene.index}
+                  sceneDurationFrames={sceneDur}
+                />
+                {!scene.isFullBleedHook ? (
+                  <ChapterHeader
+                    headline={scene.headline || ""}
+                    subtitle={scene.subtitle || ""}
+                    isLong={isLong}
+                  />
+                ) : null}
+              </>
+            )}
 
-          <KineticCaptions
-            captions={scene.captions}
-            isLong={isLong}
-            isFullBleedHook={scene.isFullBleedHook}
-          />
-        </Sequence>
-      ))}
+            <KineticCaptions
+              captions={Array.isArray(scene.captions) ? scene.captions : []}
+              isLong={isLong}
+              isFullBleedHook={Boolean(scene.isFullBleedHook)}
+            />
+          </Sequence>
+        );
+      })}
 
       {/* Subtle ambient background music with smooth fade-out */}
       {props.bgMusicSrc ? (
