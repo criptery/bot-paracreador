@@ -1,8 +1,8 @@
 import React from "react";
-import { Video } from "@remotion/media";
 import {
   AbsoluteFill,
   Img,
+  OffthreadVideo,
   interpolate,
   spring,
   staticFile,
@@ -56,14 +56,11 @@ export const ArchivalMediaCard: React.FC<Props> = ({
     return (
       <AbsoluteFill style={{ backgroundColor: "#040A12", overflow: "hidden", opacity: fadeOut }}>
         {isVideo && mediaUrl ? (
-          <Video
+          <OffthreadVideo
             src={mediaUrl}
-            loop
             muted={!keepVideoAudio}
             volume={keepVideoAudio ? 0.16 : 0}
-            objectFit="cover"
-            onError={() => "fallback"}
-            style={{ width: "100%", height: "100%" }}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
           />
         ) : mediaUrl ? (
           <Img
@@ -125,14 +122,11 @@ export const ArchivalMediaCard: React.FC<Props> = ({
       }}
     >
       {isVideo && mediaUrl ? (
-        <Video
+        <OffthreadVideo
           src={mediaUrl}
-          loop
           muted={!keepVideoAudio}
           volume={keepVideoAudio ? 0.16 : 0}
-          objectFit="cover"
-          onError={() => "fallback"}
-          style={{ width: "100%", height: "100%" }}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
       ) : mediaUrl ? (
         <Img

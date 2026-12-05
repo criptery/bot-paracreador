@@ -1,6 +1,6 @@
 import React from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
-import type { CaptionChunkProp } from "../types";
+import type { CaptionChunkProp, WordTimingProp } from "../types";
 
 type Props = {
   readonly captions: readonly CaptionChunkProp[];
@@ -13,7 +13,7 @@ export const KineticCaptions: React.FC<Props> = ({ captions, isLong, isFullBleed
   const { fps } = useVideoConfig();
   const nowSec = frame / fps;
 
-  const safeCaptions = Array.isArray(captions) ? captions : [];
+  const safeCaptions: readonly CaptionChunkProp[] = Array.isArray(captions) ? captions : [];
 
   // Find active comfortable phrase chunk
   const activeChunk = safeCaptions.find((c, idx) => {
@@ -22,14 +22,20 @@ export const KineticCaptions: React.FC<Props> = ({ captions, isLong, isFullBleed
     return nowSec >= c.startSec && nowSec <= Math.max(c.endSec, holdEnd);
   });
 
-  if (!activeChunk || !Array.isArray(activeChunk.words) || !Array.isArray(activeChunk.lines)) {
+  if (!activeChunk) {
+    return null;
+  }
+
+  const chunkWords: readonly WordTimingProp[] = Array.isArray(activeChunk.words) ? activeChunk.words : [];
+  const chunkLines: readonly (readonly number[])[] = Array.isArray(activeChunk.lines) ? activeChunk.lines : [];
+  if (chunkWords.length === 0 || chunkLines.length === 0) {
     return null;
   }
 
   // Locate active word index inside the stable 2-line phrase
   let activeWordIdx = 0;
-  for (let i = 0; i < activeChunk.words.length; i++) {
-    if (nowSec >= activeChunk.words[i].startSec) {
+  for (let i = 0; i < chunkWords.length; i++) {
+    if (nowSec >= chunkWords[i].startSec) {
       activeWordIdx = i;
     }
   }
@@ -59,7 +65,7 @@ export const KineticCaptions: React.FC<Props> = ({ captions, isLong, isFullBleed
         pointerEvents: "none",
       }}
     >
-      {activeChunk.lines.map((lineWordIndices, li) => (
+      {chunkLines.map((lineWordIndices: readonly number[], li: number) => (
         <div
           key={li}
           style={{
@@ -69,8 +75,8 @@ export const KineticCaptions: React.FC<Props> = ({ captions, isLong, isFullBleed
             gap: 12,
           }}
         >
-          {lineWordIndices.map((wi) => {
-            const w = activeChunk.words[wi];
+          {lineWordIndices.map((wi: number) => {
+            const w = chunkWords[wi];
             if (!w) return null;
             const isActive = wi === activeWordIdx;
             const isPast = wi < activeWordIdx;
