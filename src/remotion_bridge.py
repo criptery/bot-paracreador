@@ -225,7 +225,7 @@ def render_atlas_with_remotion(
         "src/index.ts",
         "AtlasDocumentary",
         str(out_video.resolve()),
-        f"--props={props_path.resolve()}",
+        f"--props=./{props_path.name}",
         "--codec=h264",
         "--crf=20",
         "--pixel-format=yuv420p",
@@ -238,8 +238,17 @@ def render_atlas_with_remotion(
     print("⚛️ Renderizando Atlas animado con Remotion (mapa animado + tarjetas spring + subtítulos cinéticos)...")
     res = subprocess.run(cmd, cwd=str(studio), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if res.returncode != 0 or not out_video.exists() or out_video.stat().st_size < 50_000:
-        tail = (res.stdout or "")[-800:]
-        raise RuntimeError(f"Remotion render falló (exit {res.returncode}): {tail}")
+        full_log = (res.stdout or "").strip()
+        if full_log:
+            print("📋 Diagnóstico completo de Remotion:")
+            print(full_log[-3500:])
+        err_lines = [
+            ln.strip()
+            for ln in full_log.splitlines()
+            if any(tok in ln for tok in ("Error", "TypeError", "RangeError", "An error occurred", "failed"))
+        ]
+        summary = " | ".join(err_lines[:4]) if err_lines else full_log[-600:]
+        raise RuntimeError(f"Remotion render falló (exit {res.returncode}): {summary[:600]}")
 
     final_dur = expected_dur
     try:

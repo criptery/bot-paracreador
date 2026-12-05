@@ -568,8 +568,10 @@ def _fetch_gemini_image(
     headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
 
     for model in candidates:
-        supports_img_grounding = config.enable_image_search_grounding and (
-            "3.1" in model.lower() or "3-pro" in model.lower()
+        supports_img_grounding = (
+            config.enable_image_search_grounding
+            and ("3.1" in model.lower() or "3-pro" in model.lower())
+            and "lite" not in model.lower()
         )
         est_cost = 0.068 if supports_img_grounding else 0.039
         if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
@@ -731,20 +733,34 @@ def _fetch_omni_video_clip(
     payload_variants = [
         {
             "model": model,
-            "input": [{"type": "text", "text": clean_prompt}],
-            "response_format": [
-                {"type": "video", "resolution": "720p", "duration": f"{dur_sec}s", "aspect_ratio": aspect}
-            ],
-            "generation_config": {"video_config": {"task": "text_to_video"}},
-            "delivery": "uri",
+            "input": clean_prompt,
+            "response_format": {
+                "type": "video",
+                "delivery": "uri",
+                "resolution": "720p",
+                "duration": f"{dur_sec}s",
+                "aspect_ratio": aspect,
+            },
             "background": True,
         },
         {
             "model": model,
             "input": clean_prompt,
-            "response_format": {"type": "video", "resolution": "720p", "duration": f"{dur_sec}s", "aspect_ratio": aspect},
-            "delivery": "uri",
+            "response_format": {
+                "type": "video",
+                "resolution": "720p",
+                "duration": f"{dur_sec}s",
+                "aspect_ratio": aspect,
+            },
             "background": True,
+        },
+        {
+            "model": model,
+            "input": [{"type": "text", "text": clean_prompt}],
+            "response_modalities": ["video"],
+            "generation_config": {"video_config": {"task": "text_to_video", "aspect_ratio": aspect}},
+            "background": True,
+            "store": True,
         },
     ]
 
