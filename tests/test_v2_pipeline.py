@@ -16,6 +16,8 @@ from unittest import mock
 from PIL import Image
 
 from src.atlas_gfx import (
+    _select_atlas_zooms,
+    build_atlas_dual_plates,
     build_atlas_map_background,
     build_atlas_map_plate,
     build_location_context_map,
@@ -24,10 +26,18 @@ from src.atlas_gfx import (
 )
 from src.remotion_bridge import (
     prepare_remotion_atlas_bundle,
+    prepare_remotion_bundle,
     render_atlas_with_remotion,
+    should_use_remotion,
     should_use_remotion_for_atlas,
 )
-from src.branding import generate_cover_flash_clip, generate_outro_clip, generate_thumbnail
+from src.branding import (
+    _prepare_cover_headline,
+    _wrap_headline_balanced_px,
+    generate_cover_flash_clip,
+    generate_outro_clip,
+    generate_thumbnail,
+)
 from src.budget_guard import (
     check_budget_health,
     estimate_plan_cost,
@@ -56,6 +66,7 @@ from src.script_gen import (
 from src.studio_pack import export_studio_pack
 from src.tts_engine import (
     _chunk_words_for_readability,
+    _gemini_tts_persona_prompts,
     build_ass_subtitles,
     compute_scene_split_points,
     detect_silence_intervals,
@@ -72,6 +83,7 @@ from src.visuals_v2 import (
     _fetch_wikimedia_entity_photo,
     _fetch_wikipedia_real_photo,
     _has_forbidden_word,
+    _is_line_art_or_document_scan,
     create_atmospheric_procedural,
     detect_biome,
     discover_google_genmedia_models,
@@ -670,7 +682,6 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             tmp_path = Path(tmp)
             studio = tmp_path / "studio_remotion"
             (studio / "node_modules" / "remotion").mkdir(parents=True)
-            (studio / "node_modules" / "@remotion" / "media").mkdir(parents=True)
             (studio / "package.json").write_text('{"name":"test"}', encoding="utf-8")
 
             cfg_atlas = Config(
@@ -689,17 +700,59 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
                 self.assertTrue(should_use_remotion_for_atlas(cfg_atlas))
                 self.assertFalse(should_use_remotion_for_atlas(cfg_ffmpeg))
                 self.assertFalse(should_use_remotion_for_atlas(cfg_cin))
+                # Full 5-style Remotion Studio routing
+                for st in ("atlas", "cinematic", "real", "retro16", "pokemon"):
+                    self.assertTrue(should_use_remotion(Config(base_dir=tmp_path, visual_style=st, render_engine="auto")))
+                self.assertFalse(should_use_remotion(cfg_ffmpeg))
             with mock.patch("src.remotion_bridge.shutil.which", return_value=None):
-                self.assertFalse(should_use_remotion_for_atlas(cfg_atlas))
+                self.assertFalse(should_use_remotion(cfg_atlas))
 
-            # Clean pin-free relief map plate for Remotion
-            plate_path, coords, px, py = build_atlas_map_plate(
+            # Verify 3-block TTS vocal persona lock & non-truncating thumbnail headline
+            sys_m, dir_m = _gemini_tts_persona_prompts("mistico", block_idx=2, total_blocks=3)
+            self.assertIn("parte 3 de 3", dir_m)
+            self.assertIn("noticiero", sys_m)
+            sys_t, dir_t = _gemini_tts_persona_prompts("tecnico", block_idx=1, total_blocks=3)
+            self.assertIn("parte 2 de 3", dir_t)
+            self.assertIn("analítico", sys_t)
+
+            full_head = _prepare_cover_headline("¿Un OVNI avalado por la Marina brasileña?")
+            self.assertIn("BRASILEÑA?", full_head)
+            dummy_im = Image.new("RGBA", (1080, 1920))
+            from PIL import ImageDraw as _ID
+            lines_fit = _wrap_headline_balanced_px(
+                _ID.Draw(dummy_im), full_head, Image.new("RGB", (1, 1)) and __import__("src.branding").branding._load_font(66), 918, 6, 4
+            )
+            self.assertIsNotNone(lines_fit)
+            self.assertIn("BRASILEÑA?", " ".join(lines_fit or []))
+
+            # Clean pin-free dual satellite/continental plates + smart island zoom selection
+            self.assertEqual(_select_atlas_zooms(0.04, "island", False), (4, 13))
+            self.assertEqual(_select_atlas_zooms(0.25, "town", False), (4, 10))
+            macro_p, detail_p, coords, px, py, mz, dz = build_atlas_dual_plates(
+                "Isla de Trindade, Brasil",
+                tmp_path / "macro.jpg",
+                tmp_path / "detail.jpg",
+                cfg_atlas,
+                allow_network=False,
+            )
+            self.assertTrue(macro_p.exists() and detail_p.exists())
+            self.assertIsNone(coords)
+            self.assertAlmostEqual(px, 0.5, places=2)
+            self.assertAlmostEqual(py, 0.24, places=2)
+            self.assertGreaterEqual(dz, mz)
+            plate_path, _, _, _ = build_atlas_map_plate(
                 "Coyame, Chihuahua", tmp_path / "plate.jpg", cfg_atlas, allow_network=False
             )
             self.assertTrue(plate_path.exists())
-            self.assertIsNone(coords)
-            self.assertAlmostEqual(px, 0.5, places=2)
-            self.assertAlmostEqual(py, 0.23, places=2)
+
+            # Bimodal B&W ink sketch/map detector blocks scanned diagrams & keeps real photos
+            bw_sketch = Image.new("RGB", (200, 200), (252, 252, 252))
+            for k in range(0, 200, 6):
+                for y in range(200):
+                    bw_sketch.putpixel((k, y), (10, 10, 10))
+            self.assertTrue(_is_line_art_or_document_scan(bw_sketch))
+            real_photo = Image.new("RGB", (200, 200), (110, 125, 140))
+            self.assertFalse(_is_line_art_or_document_scan(real_photo))
 
             # Prepare Remotion props bundle (full-bleed Scene 1 + PiP Scene 2 + Comparison Scene 3)
             audio1 = tmp_path / "a1.mp3"
@@ -766,8 +819,30 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             self.assertTrue(props["scenes"][2]["isComparisonCard"])
             self.assertTrue(len(props["scenes"][0]["captions"]) >= 1)
             self.assertEqual(props["coverImageSrc"], "run/cover.jpg")
-            self.assertEqual(props["mapPlateSrc"], "run/atlas_map_plate.jpg")
+            self.assertEqual(props["visualStyle"], "atlas")
+            self.assertEqual(props["macroMapPlateSrc"], "run/atlas_map_macro.jpg")
+            self.assertEqual(props["mapPlateSrc"], "run/atlas_map_detail.jpg")
             self.assertGreater(total_sec, 10.0)
+
+            # Non-atlas ('real' + 'mistico') bundle skips dual map plates & detects landscape .orig.jpg
+            img1.with_suffix(".orig.jpg").write_bytes(img1.read_bytes())
+            cfg_real = Config(
+                base_dir=tmp_path,
+                assets_music_dir=tmp_path / "no_music",
+                visual_style="real",
+                narrative_tone="mistico",
+                render_engine="auto",
+                width=360,
+                height=640,
+                fps=24,
+            )
+            _, props_real, _ = prepare_remotion_bundle(
+                script_data, scene_assets, thumb, cfg_real, allow_network=False
+            )
+            self.assertEqual(props_real["visualStyle"], "real")
+            self.assertEqual(props_real["narrativeTone"], "mistico")
+            self.assertEqual(props_real["mapPlateSrc"], "")
+            self.assertTrue(props_real["scenes"][1]["isLandscapePhoto"])
 
             # Mocked CLI render produces final video + preview cleanly
             out_mp4 = tmp_path / "output" / "video.mp4"
