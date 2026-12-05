@@ -11,21 +11,26 @@ export const ChapterHeader: React.FC<Props> = ({ headline, subtitle, isLong }) =
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const barWidth = interpolate(frame, [0, Math.round(0.4 * fps)], [0, isLong ? 96 : 86], {
+  const barEnd = Math.max(1, Math.round(0.4 * fps));
+  const titleEnd = Math.max(3, Math.round(0.45 * fps));
+  const subStart = Math.max(1, Math.round(0.18 * fps));
+  const subEnd = Math.max(subStart + 1, Math.round(0.55 * fps));
+
+  const barWidth = interpolate(frame, [0, barEnd], [0, isLong ? 96 : 86], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
-  const titleOpacity = interpolate(frame, [2, Math.round(0.45 * fps)], [0, 1], {
+  const titleOpacity = interpolate(frame, [2, titleEnd], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const titleSlideX = interpolate(frame, [2, Math.round(0.45 * fps)], [-22, 0], {
+  const titleSlideX = interpolate(frame, [2, titleEnd], [-22, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
-  const subOpacity = interpolate(frame, [Math.round(0.18 * fps), Math.round(0.55 * fps)], [0, 1], {
+  const subOpacity = interpolate(frame, [subStart, subEnd], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });

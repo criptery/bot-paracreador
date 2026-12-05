@@ -13,14 +13,16 @@ export const KineticCaptions: React.FC<Props> = ({ captions, isLong, isFullBleed
   const { fps } = useVideoConfig();
   const nowSec = frame / fps;
 
+  const safeCaptions = Array.isArray(captions) ? captions : [];
+
   // Find active comfortable phrase chunk
-  const activeChunk = captions.find((c, idx) => {
-    const nextStart = idx + 1 < captions.length ? captions[idx + 1].startSec : c.endSec + 0.35;
+  const activeChunk = safeCaptions.find((c, idx) => {
+    const nextStart = idx + 1 < safeCaptions.length ? safeCaptions[idx + 1].startSec : c.endSec + 0.35;
     const holdEnd = Math.min(c.endSec + 0.2, nextStart - 0.01);
     return nowSec >= c.startSec && nowSec <= Math.max(c.endSec, holdEnd);
   });
 
-  if (!activeChunk) {
+  if (!activeChunk || !Array.isArray(activeChunk.words) || !Array.isArray(activeChunk.lines)) {
     return null;
   }
 

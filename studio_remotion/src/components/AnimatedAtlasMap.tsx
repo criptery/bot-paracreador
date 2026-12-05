@@ -33,8 +33,12 @@ export const AnimatedAtlasMap: React.FC<Props> = ({
   const { fps, width, height, durationInFrames } = useVideoConfig();
   const localFrame = Math.max(0, frame - flyInStartFrame);
 
+  const flyEnd = Math.max(1, Math.round(1.6 * fps));
+  const pillStart = Math.max(1, Math.round(0.5 * fps));
+  const pillEnd = Math.max(pillStart + 1, Math.round(1.1 * fps));
+
   // Smooth camera fly-in from wider regional overview onto target coordinates, then gentle living drift
-  const flyZoom = interpolate(localFrame, [0, Math.round(1.6 * fps)], [1.32, 1.0], {
+  const flyZoom = interpolate(localFrame, [0, flyEnd], [1.32, 1.0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
@@ -56,15 +60,15 @@ export const AnimatedAtlasMap: React.FC<Props> = ({
   });
 
   // Two staggered continuous radar pulse rings (100% deterministic from frame)
-  const pulsePeriod = Math.round(2.2 * fps);
+  const pulsePeriod = Math.max(2, Math.round(2.2 * fps));
   const p1 = (localFrame % pulsePeriod) / pulsePeriod;
   const p2 = ((localFrame + Math.floor(pulsePeriod / 2)) % pulsePeriod) / pulsePeriod;
 
-  const pillOpacity = interpolate(localFrame, [Math.round(0.5 * fps), Math.round(1.1 * fps)], [0, 1], {
+  const pillOpacity = interpolate(localFrame, [pillStart, pillEnd], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const pillSlideY = interpolate(localFrame, [Math.round(0.5 * fps), Math.round(1.1 * fps)], [14, 0], {
+  const pillSlideY = interpolate(localFrame, [pillStart, pillEnd], [14, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),

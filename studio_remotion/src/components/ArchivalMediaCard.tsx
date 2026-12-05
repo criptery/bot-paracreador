@@ -62,6 +62,7 @@ export const ArchivalMediaCard: React.FC<Props> = ({
             muted={!keepVideoAudio}
             volume={keepVideoAudio ? 0.16 : 0}
             objectFit="cover"
+            onError={() => "fallback"}
             style={{ width: "100%", height: "100%" }}
           />
         ) : mediaUrl ? (
@@ -130,6 +131,7 @@ export const ArchivalMediaCard: React.FC<Props> = ({
           muted={!keepVideoAudio}
           volume={keepVideoAudio ? 0.16 : 0}
           objectFit="cover"
+          onError={() => "fallback"}
           style={{ width: "100%", height: "100%" }}
         />
       ) : mediaUrl ? (
