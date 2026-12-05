@@ -85,7 +85,7 @@ jobs:
       WORDS_MIN: ${{ vars.WORDS_MIN || '28' }}
       WORDS_MAX: ${{ vars.WORDS_MAX || '36' }}
       TTS_PROVIDER: ${{ inputs.tts_provider }}
-      GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || '' }}
+      GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Alnilam' }}
       GEMINI_TTS_SPEED: ${{ vars.GEMINI_TTS_SPEED || '1.05' }}
       VOICE_STYLE: ${{ vars.VOICE_STYLE || 'auto' }}
       WATERMARK_TEXT: ${{ vars.WATERMARK_TEXT || 'document_ai' }}
