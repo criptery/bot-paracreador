@@ -108,7 +108,9 @@ BIOME_CONFIGS: dict[str, dict[str, object]] = {
 
 WIKI_BAD_FILE_TOKENS = {
     "logo", "icon", "flag", "bandera", "escudo", "coat", "arms", "seal", "sello",
-    "map", "mapa", "locator", "location", "diagram", "chart", "graph", "svg",
+    "map", "mapa", "carte", "karte", "locator", "location", "diagram", "chart", "graph", "svg",
+    "sketch", "engraving", "woodcut", "lithograph", "grabado", "croquis", "plano", "plan",
+    "settlement", "scheme", "esquema", "ilustracion", "illustration", "manuscript", "facsimile",
     "signature", "firma", "commons", "wikipedia", "wikinews", "stub", "ambox",
     "padlock", "question", "disambig", "folder", "nuvola", "crystal", "emblem",
     "portrait", "mugshot", "headshot", "selfie", "cartoon", "drawing", "poster",
@@ -1110,6 +1112,20 @@ def _is_valid_wiki_file_title(title: str, forbidden: set[str]) -> bool:
     return True
 
 
+def _is_line_art_or_document_scan(img: Image.Image) -> bool:
+    """Reject bimodal black-ink-on-white-paper sketches, antique maps, and scanned book pages."""
+    sample = img.convert("RGB").resize((120, 120), Image.Resampling.NEAREST)
+    total = float(sample.width * sample.height)
+    sat_hist = sample.convert("HSV").split()[1].histogram()
+    mean_sat = sum(i * c for i, c in enumerate(sat_hist)) / total
+    if mean_sat > 24.0:
+        return False
+    l_hist = sample.convert("L").histogram()
+    near_white = sum(l_hist[222:]) / total
+    near_black = sum(l_hist[:48]) / total
+    return near_white > 0.35 and (near_white + near_black) > 0.72
+
+
 def _validate_and_download_wiki_imageinfo(
     pages: dict,
     forbidden: set[str],
@@ -1134,7 +1150,7 @@ def _validate_and_download_wiki_imageinfo(
         extmeta = info.get("extmetadata") or {}
         lic = str(extmeta.get("LicenseShortName", {}).get("value", ""))
         desc = str(extmeta.get("ImageDescription", {}).get("value", ""))[:200]
-        if desc and _has_forbidden_word(desc, forbidden):
+        if desc and _has_forbidden_word(desc, forbidden | {"map", "mapa", "sketch", "diagram", "drawing"}):
             continue
         lic_low = lic.lower()
         if any(bad in lic_low for bad in ("non-commercial", "nc", "fair use", "non-free", "copyrighted")):
@@ -1144,7 +1160,12 @@ def _validate_and_download_wiki_imageinfo(
         url = info.get("thumburl") or info.get("url")
         if url and url not in state.used_urls:
             img = _download_img(url)
-            if img is not None and img.width >= 500 and img.height >= 350:
+            if (
+                img is not None
+                and img.width >= 500
+                and img.height >= 350
+                and not _is_line_art_or_document_scan(img)
+            ):
                 state.used_urls.add(url)
                 state.archive_entity_hits += 1
                 if "cc by" in lic_low:
@@ -1376,6 +1397,13 @@ def resolve_scene_visuals(
             if wm_img is not None:
                 state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
                 apply_visual_style(wm_img, config).save(out_path, quality=95)
+                if wm_img.width > wm_img.height * 1.12 and config.visual_style in {"atlas", "real", "cinematic"}:
+                    orig_rgb = wm_img.convert("RGB")
+                    if orig_rgb.width > 1440:
+                        nh = max(1, int(round(orig_rgb.height * (1440.0 / orig_rgb.width))))
+                        orig_rgb = orig_rgb.resize((1440, nh), Image.Resampling.LANCZOS)
+                    orig_rgb = ImageEnhance.Contrast(orig_rgb).enhance(1.06)
+                    orig_rgb.save(out_path.with_suffix(".orig.jpg"), quality=94)
                 state.successful_images.append(out_path)
                 state.record(wm_label)
                 print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")

@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .atlas_gfx import build_atlas_map_plate
+from .atlas_gfx import build_atlas_dual_plates
 from .config import Config
 from .editor_ffmpeg import has_audio_stream, pick_background_music
 from .tts_engine import WordTiming, _balance_two_lines, _chunk_words_for_readability, get_audio_duration
@@ -30,8 +30,12 @@ def is_remotion_available(config: Config) -> bool:
     return bool(shutil.which("npx") or shutil.which("npx.cmd"))
 
 
-def should_use_remotion_for_atlas(config: Config) -> bool:
-    if config.visual_style != "atlas":
+REMOTION_STYLES = {"atlas", "cinematic", "real", "retro16", "pokemon"}
+
+
+def should_use_remotion(config: Config) -> bool:
+    """Return True when Remotion should render the active V2 visual style."""
+    if config.visual_style not in REMOTION_STYLES:
         return False
     engine = (config.render_engine or "auto").strip().lower()
     if engine == "ffmpeg":
@@ -39,6 +43,12 @@ def should_use_remotion_for_atlas(config: Config) -> bool:
     if engine in {"remotion", "auto"}:
         return is_remotion_available(config)
     return False
+
+
+def should_use_remotion_for_atlas(config: Config) -> bool:
+    if config.visual_style != "atlas":
+        return False
+    return should_use_remotion(config)
 
 
 def _format_coords_text(coords: tuple[float, float] | None) -> str:
@@ -83,14 +93,14 @@ def _build_remotion_caption_chunks(
     return out
 
 
-def prepare_remotion_atlas_bundle(
+def prepare_remotion_bundle(
     script_data: dict[str, Any],
     scene_assets: list[dict[str, Any]],
     thumb_path: Path | None,
     config: Config,
     allow_network: bool = True,
 ) -> tuple[Path, dict[str, Any], float]:
-    """Copy run assets into studio_remotion/public/run/ and write render_props.json."""
+    """Copy run assets into studio_remotion/public/run/ and write render_props.json for any V2 style."""
     studio = remotion_studio_dir(config)
     run_public = studio / "public" / "run"
     if run_public.exists():
@@ -98,10 +108,26 @@ def prepare_remotion_atlas_bundle(
     run_public.mkdir(parents=True, exist_ok=True)
 
     loc_q = str(script_data.get("ubicacion_lugar") or script_data.get("topic") or "")
-    loc_lbl = str(script_data.get("ubicacion_etiqueta") or loc_q).upper()[:24]
-    plate_file, coords, pin_x_pct, pin_y_pct = build_atlas_map_plate(
-        loc_q, run_public / "atlas_map_plate.jpg", config, allow_network=allow_network
-    )
+    loc_lbl = str(script_data.get("ubicacion_etiqueta") or loc_q).upper()[:30]
+    epoca_txt = str(script_data.get("epoca_o_dato") or "").strip()[:36]
+
+    macro_rel = ""
+    detail_rel = ""
+    coords: tuple[float, float] | None = None
+    pin_x_pct = 0.24 if config.is_long else 0.50
+    pin_y_pct = 0.55 if config.is_long else 0.24
+    macro_z, detail_z = 4, 10
+
+    if config.visual_style == "atlas":
+        macro_file, detail_file, coords, pin_x_pct, pin_y_pct, macro_z, detail_z = build_atlas_dual_plates(
+            loc_q,
+            run_public / "atlas_map_macro.jpg",
+            run_public / "atlas_map_detail.jpg",
+            config,
+            allow_network=allow_network,
+        )
+        macro_rel = f"run/{macro_file.name}"
+        detail_rel = f"run/{detail_file.name}"
 
     cover_rel = ""
     cover_frames = 0
@@ -132,12 +158,26 @@ def prepare_remotion_atlas_bundle(
         media_rel = ""
         is_video = False
         keep_video_audio = False
+        is_landscape_photo = False
+        is_context_map = False
         media_path: Path | None = item.get("media_path")
         if media_path is not None and media_path.exists():
             ext = media_path.suffix.lower()
             is_video = ext in {".mp4", ".mov", ".webm"}
-            dst_media = run_public / f"media_{idx:02d}{ext}"
-            shutil.copy2(media_path, dst_media)
+            is_context_map = media_path.name.startswith("map_ctx_")
+            chosen_src = media_path
+            if (
+                not is_video
+                and not is_context_map
+                and not bool(item.get("is_full_bleed_hook"))
+                and config.visual_style in {"atlas", "real"}
+            ):
+                orig_cand = media_path.with_suffix(".orig.jpg")
+                if orig_cand.is_file():
+                    chosen_src = orig_cand
+                    is_landscape_photo = True
+            dst_media = run_public / f"media_{idx:02d}{chosen_src.suffix.lower()}"
+            shutil.copy2(chosen_src, dst_media)
             media_rel = f"run/{dst_media.name}"
             if is_video and config.keep_veo_ambient_audio:
                 try:
@@ -158,6 +198,8 @@ def prepare_remotion_atlas_bundle(
                 "keepVideoAudio": keep_video_audio,
                 "isFullBleedHook": bool(item.get("is_full_bleed_hook")),
                 "isComparisonCard": bool(item.get("is_comparison")),
+                "isLandscapePhoto": is_landscape_photo,
+                "isContextMap": is_context_map,
                 "captions": _build_remotion_caption_chunks(item.get("timings") or [], config.is_long),
             }
         )
@@ -169,18 +211,24 @@ def prepare_remotion_atlas_bundle(
     total_sec = total_frames / float(config.fps)
 
     comp_raw = script_data.get("comparativa") or {}
+    style_safe = config.visual_style if config.visual_style in REMOTION_STYLES else "cinematic"
     props: dict[str, Any] = {
         "width": config.width,
         "height": config.height,
         "fps": config.fps,
         "totalDurationInFrames": total_frames,
         "videoFormat": "long" if config.is_long else "short",
+        "visualStyle": style_safe,
         "narrativeTone": "mistico" if config.narrative_tone == "mistico" else "tecnico",
         "watermarkText": config.watermark_text,
         "title": str(script_data.get("titulo") or ""),
         "locationLabel": loc_lbl,
+        "epocaText": epoca_txt,
         "coordText": _format_coords_text(coords),
-        "mapPlateSrc": f"run/{plate_file.name}",
+        "macroMapPlateSrc": macro_rel,
+        "mapPlateSrc": detail_rel,
+        "macroZoom": macro_z,
+        "detailZoom": detail_z,
         "pinXPct": pin_x_pct,
         "pinYPct": pin_y_pct,
         "coverImageSrc": cover_rel,
@@ -201,16 +249,26 @@ def prepare_remotion_atlas_bundle(
     return props_path, props, total_sec
 
 
-def render_atlas_with_remotion(
+def prepare_remotion_atlas_bundle(
+    script_data: dict[str, Any],
+    scene_assets: list[dict[str, Any]],
+    thumb_path: Path | None,
+    config: Config,
+    allow_network: bool = True,
+) -> tuple[Path, dict[str, Any], float]:
+    return prepare_remotion_bundle(script_data, scene_assets, thumb_path, config, allow_network=allow_network)
+
+
+def render_with_remotion(
     script_data: dict[str, Any],
     scene_assets: list[dict[str, Any]],
     thumb_path: Path | None,
     out_video: Path,
     config: Config,
 ) -> tuple[Path, Path, float]:
-    """Render animated Atlas documentary via Remotion CLI and produce Telegram-ready preview."""
+    """Render V2 documentary (any of the 5 visual styles + tone transitions) via Remotion CLI."""
     studio = remotion_studio_dir(config)
-    props_path, _, expected_dur = prepare_remotion_atlas_bundle(
+    props_path, _, expected_dur = prepare_remotion_bundle(
         script_data, scene_assets, thumb_path, config, allow_network=True
     )
 
@@ -233,7 +291,10 @@ def render_atlas_with_remotion(
     if lic_key:
         cmd.append(f"--license-key={lic_key}")
 
-    print("⚛️ Renderizando Atlas animado con Remotion (mapa animado + tarjetas spring + subtítulos cinéticos)...")
+    print(
+        f"⚛️ Renderizando documental '{config.visual_style}' (tono '{config.narrative_tone}') "
+        "con Remotion (transiciones dinámicas + subtítulos cinéticos)..."
+    )
     res = subprocess.run(cmd, cwd=str(studio), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if res.returncode != 0 or not out_video.exists() or out_video.stat().st_size < 50_000:
         full_log = (res.stdout or "").strip()
@@ -272,3 +333,13 @@ def render_atlas_with_remotion(
             stderr=subprocess.DEVNULL,
         )
     return out_video, preview_path, final_dur
+
+
+def render_atlas_with_remotion(
+    script_data: dict[str, Any],
+    scene_assets: list[dict[str, Any]],
+    thumb_path: Path | None,
+    out_video: Path,
+    config: Config,
+) -> tuple[Path, Path, float]:
+    return render_with_remotion(script_data, scene_assets, thumb_path, out_video, config)

@@ -39,8 +39,8 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFo
     return ImageFont.load_default()
 
 
-def geocode_location(place_query: str) -> tuple[float, float] | None:
-    """Resolve a place name into (lat, lon) via free OpenStreetMap Nominatim."""
+def geocode_location_details(place_query: str) -> tuple[float, float, float, str] | None:
+    """Resolve a place name into (lat, lon, bbox_span_deg, place_type) via OpenStreetMap Nominatim."""
     query = (place_query or "").strip()
     if not query:
         return None
@@ -55,10 +55,45 @@ def geocode_location(place_query: str) -> tuple[float, float] | None:
             return None
         hits = resp.json()
         if hits:
-            return float(hits[0]["lat"]), float(hits[0]["lon"])
+            h0 = hits[0]
+            lat = float(h0["lat"])
+            lon = float(h0["lon"])
+            bbox = h0.get("boundingbox") or []
+            span = 0.5
+            if len(bbox) == 4:
+                try:
+                    span = max(
+                        abs(float(bbox[1]) - float(bbox[0])),
+                        abs(float(bbox[3]) - float(bbox[2])),
+                    )
+                except Exception:
+                    span = 0.5
+            ptype = str(h0.get("addresstype") or h0.get("type") or "").lower()
+            return lat, lon, span, ptype
     except Exception:
         pass
     return None
+
+
+def geocode_location(place_query: str) -> tuple[float, float] | None:
+    """Resolve a place name into (lat, lon) via free OpenStreetMap Nominatim."""
+    det = geocode_location_details(place_query)
+    return (det[0], det[1]) if det is not None else None
+
+
+def _select_atlas_zooms(bbox_span_deg: float, place_type: str, is_long: bool) -> tuple[int, int]:
+    """Choose (macro_zoom, detail_zoom) from real feature size so islands & towns never vanish in empty water."""
+    macro_z = 4
+    pinpoint_types = {"island", "islet", "lighthouse", "peak", "volcano", "attraction", "monument", "building", "ruins"}
+    if bbox_span_deg <= 0.09 or place_type in pinpoint_types:
+        detail_z = 13
+    elif bbox_span_deg <= 0.45:
+        detail_z = 10
+    elif bbox_span_deg <= 1.80:
+        detail_z = 8
+    else:
+        detail_z = 6 if not is_long else 5
+    return macro_z, detail_z
 
 
 def _latlon_to_tile_xy(lat: float, lon: float, zoom: int) -> tuple[float, float]:
@@ -119,6 +154,80 @@ def _grade_dark_gray_to_carto_dark(tile_canvas: Image.Image) -> Image.Image:
     return Image.merge("RGB", (gray.point(r_lut), gray.point(g_lut), gray.point(b_lut)))
 
 
+def _grade_satellite_to_carto_dark(tile_canvas: Image.Image) -> Image.Image:
+    """Fast C-level Pillow LUT grade of Esri World_Imagery into moody CartoVerso documentary tones."""
+    rgb = tile_canvas.convert("RGB")
+    r_ch, g_ch, b_ch = rgb.split()
+    # Deepen darks and slightly cool ocean shadows while keeping land & surf crisp (also tones down polar glare)
+    r_out = r_ch.point([min(210, int(8 + (v / 255.0) ** 1.08 * 192)) for v in range(256)])
+    g_out = g_ch.point([min(225, int(18 + (v / 255.0) ** 1.04 * 204)) for v in range(256)])
+    b_out = b_ch.point([min(220, int(28 + (v / 255.0) ** 1.06 * 188)) for v in range(256)])
+    return Image.merge("RGB", (r_out, g_out, b_out))
+
+
+def _overlay_reference_borders(
+    canvas: Image.Image,
+    lat: float,
+    lon: float,
+    width: int,
+    height: int,
+    target_pin_x: int,
+    target_pin_y: int,
+    zoom: int,
+) -> Image.Image:
+    """Composite crisp real Esri country/coastline borders & place labels on top of the map plate."""
+    if zoom > 13:
+        return canvas
+    fx, fy = _latlon_to_tile_xy(lat, lon, zoom)
+    n = 1 << zoom
+    render_tile = 512
+    origin_x = fx * render_tile - target_pin_x
+    origin_y = fy * render_tile - target_pin_y
+    tx_min = int(math.floor(origin_x / render_tile))
+    tx_max = int(math.floor((origin_x + width) / render_tile))
+    ty_min = max(0, int(math.floor(origin_y / render_tile)))
+    ty_max = min(n - 1, int(math.floor((origin_y + height) / render_tile)))
+
+    ref_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    fetched = 0
+    tpl = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+    for ty in range(ty_min, ty_max + 1):
+        for tx in range(tx_min, tx_max + 1):
+            try:
+                resp = requests.get(tpl.format(z=zoom, y=ty, x=tx % n), headers={"User-Agent": USER_AGENT}, timeout=8)
+                if resp.ok and "image/" in resp.headers.get("Content-Type", ""):
+                    rt = Image.open(io.BytesIO(resp.content)).convert("RGBA")
+                    if rt.size != (render_tile, render_tile):
+                        rt = rt.resize((render_tile, render_tile), Image.Resampling.LANCZOS)
+                    # Soften alpha slightly so map labels & borders blend naturally
+                    r_c, g_c, b_c, a_c = rt.split()
+                    a_c = a_c.point(lambda a: int(a * 0.82))
+                    rt = Image.merge("RGBA", (r_c, g_c, b_c, a_c))
+                    px = int(round(tx * render_tile - origin_x))
+                    py = int(round(ty * render_tile - origin_y))
+                    ref_layer.paste(rt, (px, py), rt)
+                    fetched += 1
+            except Exception:
+                continue
+    if fetched == 0:
+        return canvas
+    return Image.alpha_composite(canvas.convert("RGBA"), ref_layer).convert("RGB")
+
+
+def _draw_tactical_graticule(canvas: Image.Image) -> Image.Image:
+    """Add subtle cartographic lat/lon gridlines so even open-ocean charts show camera motion & scale."""
+    rgba = canvas.convert("RGBA")
+    grid = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grid)
+    w, h = canvas.size
+    step = max(120, min(w, h) // 7)
+    for gx in range(step, w, step):
+        gd.line([(gx, 0), (gx, h)], fill=(120, 210, 255, 24), width=1)
+    for gy in range(step, h, step):
+        gd.line([(0, gy), (w, gy)], fill=(120, 210, 255, 24), width=1)
+    return Image.alpha_composite(rgba, grid).convert("RGB")
+
+
 def _fetch_viewport_map(
     lat: float,
     lon: float,
@@ -127,11 +236,11 @@ def _fetch_viewport_map(
     target_pin_x: int,
     target_pin_y: int,
     zoom: int = 6,
+    with_borders: bool = True,
 ) -> Image.Image | None:
-    """Fetch exact zero-watermark Esri tiles covering viewport with (lat, lon) at target pin."""
+    """Fetch exact zero-watermark Esri satellite/relief tiles covering viewport with (lat, lon) at target pin."""
     fx, fy = _latlon_to_tile_xy(lat, lon, zoom)
     n = 1 << zoom
-    tile_px = 256
     render_tile = 512  # Crisp 2x Lanczos upscale
 
     world_pin_x = fx * render_tile
@@ -144,16 +253,33 @@ def _fetch_viewport_map(
     ty_min = max(0, int(math.floor(origin_y / render_tile)))
     ty_max = min(n - 1, int(math.floor((origin_y + height) / render_tile)))
 
-    tile_sources = [
-        (
-            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}",
-            _grade_physical_relief_to_carto_dark,
-        ),
-        (
-            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-            _grade_dark_gray_to_carto_dark,
-        ),
-    ]
+    # At zoom >= 8, World_Physical_Map serves blank placeholder tiles; prioritize real World_Imagery satellite!
+    if zoom >= 8:
+        tile_sources = [
+            (
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                _grade_satellite_to_carto_dark,
+            ),
+            (
+                "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+                _grade_dark_gray_to_carto_dark,
+            ),
+        ]
+    else:
+        tile_sources = [
+            (
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                _grade_satellite_to_carto_dark,
+            ),
+            (
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}",
+                _grade_physical_relief_to_carto_dark,
+            ),
+            (
+                "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+                _grade_dark_gray_to_carto_dark,
+            ),
+        ]
 
     for template, grader in tile_sources:
         canvas = Image.new("RGB", (width, height), (10, 32, 48))
@@ -164,7 +290,8 @@ def _fetch_viewport_map(
                 url = template.format(z=zoom, y=ty, x=tx % n)
                 try:
                     resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=10)
-                    if resp.ok and "image/" in resp.headers.get("Content-Type", ""):
+                    min_bytes = 2600 if "World_Physical_Map" in template and zoom >= 8 else 600
+                    if resp.ok and "image/" in resp.headers.get("Content-Type", "") and len(resp.content) > min_bytes:
                         tile = Image.open(io.BytesIO(resp.content)).convert("RGB")
                         tile = grader(tile)
                         if tile.size != (render_tile, render_tile):
@@ -175,8 +302,10 @@ def _fetch_viewport_map(
                         fetched += 1
                 except Exception:
                     continue
-        if fetched >= max(2, total // 2):
-            return canvas
+        if fetched >= max(1, total // 2):
+            if with_borders:
+                canvas = _overlay_reference_borders(canvas, lat, lon, width, height, target_pin_x, target_pin_y, zoom)
+            return _draw_tactical_graticule(canvas)
 
     return None
 
@@ -226,26 +355,69 @@ def _apply_vignette(img: Image.Image) -> Image.Image:
     return Image.alpha_composite(rgba, overlay).convert("RGB")
 
 
+def build_atlas_dual_plates(
+    place_query: str,
+    macro_out_path: Path,
+    detail_out_path: Path,
+    config: Config,
+    allow_network: bool = True,
+) -> tuple[Path, Path, tuple[float, float] | None, float, float, int, int]:
+    """Export BOTH a Continental Macro Plate and a High-Res Satellite Detail Plate for Remotion zoom-through."""
+    w, h = config.width, config.height
+    pin_x_pct = 0.24 if config.is_long else 0.50
+    pin_y_pct = 0.55 if config.is_long else 0.24
+    pin_x = int(w * pin_x_pct)
+    pin_y = int(h * pin_y_pct)
+
+    geo = geocode_location_details(place_query) if allow_network else None
+    coords: tuple[float, float] | None = None
+    macro_z, detail_z = (3 if config.is_long else 4), (6 if not config.is_long else 5)
+    macro_img: Image.Image | None = None
+    detail_img: Image.Image | None = None
+
+    if geo is not None and allow_network:
+        lat, lon, span, ptype = geo
+        coords = (lat, lon)
+        macro_z, detail_z = _select_atlas_zooms(span, ptype, config.is_long)
+        macro_img = _fetch_viewport_map(lat, lon, w, h, pin_x, pin_y, zoom=macro_z, with_borders=True)
+        detail_img = _fetch_viewport_map(lat, lon, w, h, pin_x, pin_y, zoom=detail_z, with_borders=True)
+        if detail_img is None and detail_z > 8:
+            detail_z = 8
+            detail_img = _fetch_viewport_map(lat, lon, w, h, pin_x, pin_y, zoom=detail_z, with_borders=True)
+
+    if macro_img is None:
+        macro_img = _render_vector_fallback_map(w, h)
+    if detail_img is None:
+        detail_img = macro_img.copy()
+
+    macro_out_path.parent.mkdir(parents=True, exist_ok=True)
+    detail_out_path.parent.mkdir(parents=True, exist_ok=True)
+    macro_img.convert("RGB").save(macro_out_path, quality=95)
+    detail_img.convert("RGB").save(detail_out_path, quality=95)
+    return macro_out_path, detail_out_path, coords, pin_x_pct, pin_y_pct, macro_z, detail_z
+
+
 def build_atlas_map_plate(
     place_query: str,
     out_path: Path,
     config: Config,
     allow_network: bool = True,
 ) -> tuple[Path, tuple[float, float] | None, float, float]:
-    """Export a clean, pin-free Esri 3D relief map plate + pin anchor for Remotion live animation."""
+    """Export a clean, pin-free high-res satellite/relief map plate + pin anchor."""
     w, h = config.width, config.height
     pin_x_pct = 0.24 if config.is_long else 0.50
     pin_y_pct = 0.55 if config.is_long else 0.23
     pin_x = int(w * pin_x_pct)
     pin_y = int(h * pin_y_pct)
 
-    coords = geocode_location(place_query) if allow_network else None
+    geo = geocode_location_details(place_query) if allow_network else None
+    coords: tuple[float, float] | None = None
     map_img: Image.Image | None = None
-    if coords is not None and allow_network:
-        lat, lon = coords
-        map_img = _fetch_viewport_map(
-            lat, lon, w, h, pin_x, pin_y, zoom=5 if config.is_long else 6
-        )
+    if geo is not None and allow_network:
+        lat, lon, span, ptype = geo
+        coords = (lat, lon)
+        _, detail_z = _select_atlas_zooms(span, ptype, config.is_long)
+        map_img = _fetch_viewport_map(lat, lon, w, h, pin_x, pin_y, zoom=detail_z, with_borders=True)
     if map_img is None:
         map_img = _render_vector_fallback_map(w, h)
 
@@ -263,16 +435,16 @@ def build_atlas_map_background(
 ) -> Path:
     """Build a crisp dark cartographic map background with glowing amber locator pin."""
     w, h = config.width, config.height
-    coords = geocode_location(place_query) if allow_network else None
+    geo = geocode_location_details(place_query) if allow_network else None
+    coords = (geo[0], geo[1]) if geo is not None else None
     pin_x = int(w * (0.24 if config.is_long else 0.50))
     pin_y = int(h * (0.55 if config.is_long else 0.23))
 
     map_img: Image.Image | None = None
-    if coords is not None and allow_network:
-        lat, lon = coords
-        map_img = _fetch_viewport_map(
-            lat, lon, w, h, pin_x, pin_y, zoom=5 if config.is_long else 6
-        )
+    if geo is not None and allow_network:
+        lat, lon, span, ptype = geo
+        _, detail_z = _select_atlas_zooms(span, ptype, config.is_long)
+        map_img = _fetch_viewport_map(lat, lon, w, h, pin_x, pin_y, zoom=detail_z, with_borders=True)
 
     if map_img is None:
         map_img = _render_vector_fallback_map(w, h)
@@ -302,7 +474,7 @@ def build_atlas_map_background(
         if coords is not None
         else "ARCHIVO GEOGRÁFICO"
     )
-    pill_text = f"{(location_label or place_query).upper()[:22]}  |  {coord_txt}"
+    pill_text = f"{(location_label or place_query).upper()[:30]}  |  {coord_txt}"
     p_font = _load_font(22 if config.is_long else 24, bold=True)
     bbox = gd.textbbox((0, 0), pill_text, font=p_font)
     pw_box = (bbox[2] - bbox[0]) + 28
@@ -565,16 +737,16 @@ def build_location_context_map(
 ) -> Path:
     """Render a full-frame centered 3D relief context map safe for upper-third subtitles."""
     w, h = config.width, config.height
-    coords = geocode_location(place_query) if allow_network else None
+    geo = geocode_location_details(place_query) if allow_network else None
+    coords = (geo[0], geo[1]) if geo is not None else None
     pin_x = w // 2
     pin_y = int(h * (0.48 if config.is_long else 0.52))
 
     map_img: Image.Image | None = None
-    if coords is not None and allow_network:
-        lat, lon = coords
-        map_img = _fetch_viewport_map(
-            lat, lon, w, h, pin_x, pin_y, zoom=5 if config.is_long else 6
-        )
+    if geo is not None and allow_network:
+        lat, lon, span, ptype = geo
+        _, detail_z = _select_atlas_zooms(span, ptype, config.is_long)
+        map_img = _fetch_viewport_map(lat, lon, w, h, pin_x, pin_y, zoom=detail_z, with_borders=True)
     if map_img is None:
         map_img = _render_vector_fallback_map(w, h)
 

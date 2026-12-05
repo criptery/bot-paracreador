@@ -72,42 +72,236 @@ def generate_cover_flash_clip(
     return out_clip, exact_dur
 
 
+def _prepare_cover_headline(raw_title: str) -> str:
+    """Normalize cover title without ever chopping a question or sentence mid-phrase."""
+    clean = " ".join((raw_title or "").strip().split())
+    if not clean:
+        return "EXPEDIENTE ABIERTO"
+    # If very long (>74 chars) and contains a colon/dash subtitle, keep the stronger half intact
+    if len(clean) > 74:
+        for sep in (" — ", " - ", ": "):
+            if sep in clean:
+                left, right = [p.strip() for p in clean.split(sep, 1)]
+                chosen = right if ("?" in right or len(left) < 12) else left
+                if 10 <= len(chosen) <= 74:
+                    clean = chosen
+                    break
+    # Ensure opening '¿' always keeps its closing '?'
+    if "Statement" not in clean and "¿" in clean and "?" not in clean:
+        clean = f"{clean.rstrip('.,;:') }?"
+    return clean.upper()
+
+
+def _wrap_headline_balanced_px(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    max_width_px: int,
+    stroke_w: int,
+    max_lines: int,
+) -> list[str] | None:
+    """Wrap words into <= max_lines balanced lines where every line fits strictly within max_width_px."""
+    words = text.split()
+    if not words:
+        return ["EXPEDIENTE"]
+
+    def _measure(s: str) -> int:
+        bb = draw.textbbox((0, 0), s, font=font, stroke_width=stroke_w)
+        return bb[2] - bb[0]
+
+    if any(_measure(w) > max_width_px for w in words):
+        return None
+
+    # Greedy check for minimum line count needed at this font size
+    greedy: list[str] = []
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip()
+        if cur and _measure(cand) > max_width_px:
+            greedy.append(cur)
+            cur = w
+        else:
+            cur = cand
+    if cur:
+        greedy.append(cur)
+    if len(greedy) > max_lines:
+        return None
+    if len(greedy) == 1:
+        return greedy
+
+    # Re-balance into K = len(greedy) visually even lines via dynamic programming
+    target_lines = len(greedy)
+    n = len(words)
+    memo: dict[tuple[int, int], tuple[float, list[str]] | None] = {}
+
+    def _solve(start: int, lines_left: int) -> tuple[float, list[str]] | None:
+        state = (start, lines_left)
+        if state in memo:
+            return memo[state]
+        if lines_left == 1:
+            rem = " ".join(words[start:])
+            w_px = _measure(rem)
+            if w_px > max_width_px:
+                memo[state] = None
+                return None
+            memo[state] = (float(w_px * w_px), [rem])
+            return memo[state]
+
+        best: tuple[float, list[str]] | None = None
+        for end in range(start + 1, n - lines_left + 2):
+            line_str = " ".join(words[start:end])
+            w_px = _measure(line_str)
+            if w_px > max_width_px:
+                break
+            sub = _solve(end, lines_left - 1)
+            if sub is None:
+                continue
+            # Minimize variance of line widths + slight penalty for orphan 1-char/2-char line
+            short_pen = 90_000.0 if len(line_str) <= 3 else 0.0
+            score = float(w_px * w_px) + sub[0] + short_pen
+            if best is None or score < best[0]:
+                best = (score, [line_str] + sub[1])
+        memo[state] = best
+        return best
+
+    balanced = _solve(0, target_lines)
+    return balanced[1] if balanced is not None else greedy
+
+
 def generate_thumbnail(source_image: Path, title: str, out_path: Path, config: Config) -> Path:
-    """Create a viral 2-tone cover (huge white + yellow top headline on 9:16, bottom on 16:9)."""
+    """Create a feed-ready editorial documentary cover with auto-fitted complete text (zero truncation)."""
     tw, th = (1280, 720) if config.is_long else (1080, 1920)
+    resample_mode = (
+        Image.Resampling.NEAREST
+        if config.visual_style in {"retro16", "pokemon"}
+        else Image.Resampling.LANCZOS
+    )
     with Image.open(source_image) as base:
-        canvas = ImageOps.fit(base.convert("RGBA"), (tw, th), method=Image.Resampling.LANCZOS)
+        canvas = ImageOps.fit(base.convert("RGBA"), (tw, th), method=resample_mode)
 
     overlay = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
     if config.is_long:
-        band_top = int(th * 0.50)
+        band_top = int(th * 0.36)
         for y in range(band_top, th):
-            alpha = int(220 * ((y - band_top) / max(1, th - band_top)))
-            od.line([(0, y), (tw, y)], fill=(6, 8, 18, alpha))
+            t = (y - band_top) / max(1, th - band_top)
+            alpha = int(235 * (t ** 1.15))
+            od.line([(0, y), (tw, y)], fill=(5, 9, 18, alpha))
     else:
-        band_h = int(th * 0.44)
+        # Smooth upper editorial gradient safe for TikTok 3:4 profile grid (y=240..1680) and Reels
+        band_h = int(th * 0.48)
         for y in range(band_h):
-            alpha = int(220 * (1.0 - y / max(1, band_h)))
-            od.line([(0, y), (tw, y)], fill=(6, 10, 18, alpha))
+            t = 1.0 - (y / max(1, band_h))
+            alpha = int(228 * (t ** 1.12))
+            od.line([(0, y), (tw, y)], fill=(5, 10, 20, alpha))
+        # Subtle bottom vignette to frame the composition
+        bot_h = int(th * 0.14)
+        for y in range(th - bot_h, th):
+            t = (y - (th - bot_h)) / max(1, bot_h)
+            od.line([(0, y), (tw, y)], fill=(5, 10, 20, int(130 * t)))
+
+    # Subtle inner editorial border for cohesive channel grid identity
+    is_mistico = config.narrative_tone == "mistico"
+    border_col = (255, 212, 71, 68) if is_mistico else (103, 232, 249, 64)
+    inset = 22 if config.is_long else 26
+    od.rounded_rectangle([inset, inset, tw - inset, th - inset], radius=18, outline=border_col, width=2)
     canvas = Image.alpha_composite(canvas, overlay)
 
     draw = ImageDraw.Draw(canvas)
-    font_size = 68 if config.is_long else 86
-    font = _load_font(font_size)
-    wrapped = textwrap.wrap(title.upper(), width=22 if config.is_long else 14)[:3]
-    line_step = int(font_size * 1.18)
-    start_y = (th - len(wrapped) * line_step - 75) if config.is_long else 210
+    headline = _prepare_cover_headline(title)
+    max_text_w = int(tw * (0.86 if config.is_long else 0.85))
+    max_lines = 3 if config.is_long else 4
+    size_candidates = (
+        (68, 62, 56, 50, 44, 38)
+        if config.is_long
+        else (78, 72, 66, 60, 54, 48, 42)
+    )
 
+    chosen_size = size_candidates[-1]
+    chosen_font = _load_font(chosen_size)
+    chosen_stroke = max(5, chosen_size // 10)
+    wrapped: list[str] = []
+
+    for sz in size_candidates:
+        fnt = _load_font(sz)
+        st_w = max(5, sz // 10)
+        fit = _wrap_headline_balanced_px(draw, headline, fnt, max_text_w, st_w, max_lines)
+        if fit is not None:
+            chosen_size = sz
+            chosen_font = fnt
+            chosen_stroke = st_w
+            wrapped = fit
+            break
+
+    if not wrapped:
+        wrapped = textwrap.wrap(headline, width=24 if config.is_long else 18)[:max_lines]
+
+    line_step = int(chosen_size * 1.17)
+    block_h = len(wrapped) * line_step
+
+    # Kicker badge above headline inside TikTok 3:4 safe grid window (y >= 248 on 9:16)
+    kicker_map = {
+        "atlas": "ATLAS · EXPEDIENTE GEOGRÁFICO",
+        "real": "ARCHIVO REAL · DOCUMENT_AI",
+        "retro16": "ARCHIVO 16-BIT · DOCUMENT_AI",
+        "pokemon": "CRÓNICA RPG · DOCUMENT_AI",
+    }
+    kicker_txt = kicker_map.get(
+        config.visual_style,
+        "RELATO OCULTO · DOCUMENT_AI" if is_mistico else "INVESTIGACIÓN · DOCUMENT_AI",
+    )
+    k_font = _load_font(22 if config.is_long else 24)
+    kb = draw.textbbox((0, 0), kicker_txt, font=k_font)
+    kw_px = (kb[2] - kb[0]) + 32
+    kh_px = (kb[3] - kb[1]) + 16
+
+    if config.is_long:
+        start_y = th - block_h - 58
+        ky = max(36, start_y - kh_px - 20)
+    else:
+        # Keep kicker + full 2-4 line headline inside y=252..620 (100% inside TikTok 3:4 profile crop!)
+        ky = 252
+        start_y = ky + kh_px + 22
+
+    kx = (tw - kw_px) // 2
+    pill_accent = (255, 212, 71, 230) if is_mistico else (103, 232, 249, 230)
+    pill_text_col = (255, 236, 170, 255) if is_mistico else (224, 248, 255, 255)
+    draw.rounded_rectangle(
+        [kx, ky, kx + kw_px, ky + kh_px],
+        radius=9,
+        fill=(8, 16, 28, 215),
+        outline=pill_accent,
+        width=2,
+    )
+    draw.text((kx + 16, ky + 7 - kb[1]), kicker_txt, font=k_font, fill=pill_text_col)
+
+    # Color split: white setup line(s) + high-contrast gold punchline on final half
+    gold_start_idx = max(1, len(wrapped) // 2) if len(wrapped) >= 2 else 0
     for idx, line in enumerate(wrapped):
-        bbox = draw.textbbox((0, 0), line, font=font, stroke_width=8)
+        bbox = draw.textbbox((0, 0), line, font=chosen_font, stroke_width=chosen_stroke)
         x = (tw - (bbox[2] - bbox[0])) // 2
         y = start_y + idx * line_step
-        fill_col = (255, 255, 255, 255) if (idx == 0 and len(wrapped) >= 2) else (255, 218, 60, 255)
-        draw.text((x, y), line, font=font, fill=fill_col, stroke_width=8, stroke_fill=(0, 0, 0, 255))
+        fill_col = (255, 255, 255, 255) if idx < gold_start_idx else (255, 216, 58, 255)
+        # Subtle drop shadow offset before crisp black outline stroke
+        draw.text(
+            (x, y + 5),
+            line,
+            font=chosen_font,
+            fill=(0, 0, 0, 175),
+            stroke_width=chosen_stroke,
+            stroke_fill=(0, 0, 0, 175),
+        )
+        draw.text(
+            (x, y),
+            line,
+            font=chosen_font,
+            fill=fill_col,
+            stroke_width=chosen_stroke,
+            stroke_fill=(4, 8, 16, 255),
+        )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.convert("RGB").save(out_path, quality=94)
+    canvas.convert("RGB").save(out_path, quality=95)
     return out_path
 
 

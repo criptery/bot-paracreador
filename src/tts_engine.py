@@ -184,38 +184,92 @@ def _parse_retry_delay_seconds(resp: requests.Response) -> float | None:
     return 18.0
 
 
-def _synthesize_gemini_tts(text: str, out_mp3: Path, config: Config) -> tuple[float, list[WordTiming]]:
-    """Use Gemini Flash TTS at a natural, crisp documentary pace with smart RPM retry."""
+def _gemini_tts_persona_prompts(
+    narrative_tone: str, block_idx: int = 0, total_blocks: int = 1
+) -> tuple[str, str]:
+    """Build an immutable vocal persona (systemInstruction + inline cue) so multi-block takes never shift style."""
+    cont_note = (
+        f" Continuación directa de la misma grabación (parte {block_idx + 1} de {total_blocks}): "
+        "entra exactamente con la misma impostación, altura tonal y energía que el párrafo anterior, "
+        "sin reiniciar entonación de apertura."
+        if total_blocks > 1 and block_idx > 0
+        else ""
+    )
+    if narrative_tone == "mistico":
+        sys_inst = (
+            "Eres un único narrador nocturno de relatos paranormales y leyendas oscuras en español neutro "
+            "latinoamericano. REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva de principio a fin el mismo registro "
+            "grave, íntimo, envolvente y enigmático, INCLUSO cuando el texto mencione fechas, nombres técnicos, "
+            "radares o informes oficiales. Jamás cambies a tono de noticiero, documental académico ni locutor "
+            "comercial. Ritmo fluido, continuo y natural, sin pausas largas."
+        )
+        inline_dir = (
+            "Narra en español latinoamericano con voz constante de relato nocturno místico y envolvente "
+            f"(prohibido volverla técnica o informativa aunque leas datos duros, ritmo fluido sin pausas largas).{cont_note} "
+            "Texto a narrar: "
+        )
+    else:
+        sys_inst = (
+            "Eres un único periodista de investigación documental estilo expediente desclasificado en español "
+            "neutro latinoamericano. REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva de principio a fin el mismo "
+            "registro sobrio, firme, preciso y analítico, tanto en preguntas iniciales como en testimonios y "
+            "datos duros. Jamás cambies a tono teatral de cuento ni alteres la energía entre párrafos. "
+            "Ritmo ágil, claro y constante, sin pausas largas."
+        )
+        inline_dir = (
+            "Narra en español latinoamericano con voz constante de documental de investigación técnica, sobria y ágil "
+            f"(mismo registro analítico de principio a fin, sin pausas largas).{cont_note} "
+            "Texto a narrar: "
+        )
+    return sys_inst, inline_dir
+
+
+def _synthesize_gemini_tts(
+    text: str,
+    out_mp3: Path,
+    config: Config,
+    block_idx: int = 0,
+    total_blocks: int = 1,
+) -> tuple[float, list[WordTiming]]:
+    """Use Gemini Flash TTS with locked vocal persona + low temperature so all blocks keep identical tone."""
     if not config.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY no configurada para Gemini TTS")
 
-    style_dir = (
-        "Lee en español latinoamericano a velocidad normal y fluida (ritmo ágil y natural, "
-        "sin pausas largas ni lentitud exagerada), con tono envolvente de misterio: "
-        if config.narrative_tone == "mistico"
-        else "Lee en español latinoamericano a velocidad normal, ágil y dinámica (ritmo vivo de "
-        "narrador de TikTok/YouTube, sin hablar lento ni hacer pausas largas): "
-    )
+    sys_inst, style_dir = _gemini_tts_persona_prompts(config.narrative_tone, block_idx, total_blocks)
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{config.gemini_tts_model}:generateContent?key={config.gemini_api_key}"
     )
-    payload = {
+    speech_cfg = {
+        "voiceConfig": {
+            "prebuiltVoiceConfig": {"voiceName": config.gemini_tts_voice}
+        }
+    }
+    payload_anchored = {
+        "systemInstruction": {"parts": [{"text": sys_inst}]},
         "contents": [{"parts": [{"text": f"{style_dir}{text}"}]}],
         "generationConfig": {
+            "temperature": 0.30,
             "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": config.gemini_tts_voice}
-                }
-            },
+            "speechConfig": speech_cfg,
+        },
+    }
+    payload_compat = {
+        "contents": [{"parts": [{"text": f"{sys_inst} {style_dir}{text}"}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": speech_cfg,
         },
     }
 
     resp: requests.Response | None = None
-    for attempt in range(2):
-        resp = requests.post(url, json=payload, timeout=150)
-        if resp.status_code in (429, 503) and attempt == 0:
+    active_payload = payload_anchored
+    for attempt in range(3):
+        resp = requests.post(url, json=active_payload, timeout=150)
+        if resp.status_code == 400 and active_payload is payload_anchored:
+            active_payload = payload_compat
+            continue
+        if resp.status_code in (429, 503) and attempt < 2:
             delay = _parse_retry_delay_seconds(resp)
             if delay is None:
                 resp.raise_for_status()
@@ -312,6 +366,8 @@ def _synthesize_gemini_single_take_group(
     texts: list[str],
     audio_paths: list[Path],
     config: Config,
+    block_idx: int = 0,
+    total_blocks: int = 1,
 ) -> list[tuple[float, list[WordTiming]]]:
     """Synthesize a group of scenes in ONE continuous Gemini TTS studio take to eliminate inter-scene tone shifts."""
     cleaned_parts: list[str] = []
@@ -323,7 +379,8 @@ def _synthesize_gemini_single_take_group(
     combined_text = "\n\n".join(cleaned_parts)
 
     master_mp3 = audio_paths[0].parent / f"_master_take_{audio_paths[0].stem}.mp3"
-    master_dur, _ = _synthesize_gemini_tts(combined_text, master_mp3, config)
+    kw = {"block_idx": block_idx, "total_blocks": total_blocks} if total_blocks > 1 else {}
+    master_dur, _ = _synthesize_gemini_tts(combined_text, master_mp3, config, **kw)
 
     total_words = sum(len(t.split()) for t in texts)
     min_expected_dur = max(2.0, (total_words * 0.16) / max(0.85, float(config.gemini_tts_speed)))
@@ -389,9 +446,17 @@ async def synthesize_all_scenes_consistent(
                 take_results: list[tuple[float, list[WordTiming]]] = []
                 for g_idx, (g_texts, g_paths) in enumerate(groups):
                     if len(g_texts) == 1:
-                        take_results.append(_synthesize_gemini_tts(g_texts[0], g_paths[0], config))
+                        take_results.append(
+                            _synthesize_gemini_tts(
+                                g_texts[0], g_paths[0], config, block_idx=g_idx, total_blocks=len(groups)
+                            )
+                        )
                     else:
-                        take_results.extend(_synthesize_gemini_single_take_group(g_texts, g_paths, config))
+                        take_results.extend(
+                            _synthesize_gemini_single_take_group(
+                                g_texts, g_paths, config, block_idx=g_idx, total_blocks=len(groups)
+                            )
+                        )
                     if pace_sec > 0 and g_idx + 1 < len(groups):
                         await asyncio.sleep(pace_sec)
                 print(
@@ -418,7 +483,12 @@ async def synthesize_all_scenes_consistent(
             gemini_results: list[tuple[float, list[WordTiming]]] = []
             for idx, (text, out_mp3) in enumerate(zip(texts, audio_paths)):
                 try:
-                    res = _synthesize_gemini_tts(text, out_mp3, config)
+                    kw = {"block_idx": idx, "total_blocks": len(texts)} if len(texts) > 1 else {}
+                    # Keep 3-arg compatibility for custom test hooks if TypeError on kwargs
+                    try:
+                        res = _synthesize_gemini_tts(text, out_mp3, config, **kw)
+                    except TypeError:
+                        res = _synthesize_gemini_tts(text, out_mp3, config)
                     gemini_results.append(res)
                     if pace_sec > 0 and idx + 1 < len(texts):
                         await asyncio.sleep(pace_sec)

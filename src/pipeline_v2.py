@@ -27,7 +27,7 @@ from .editor_ffmpeg import (
     extract_frame_for_thumbnail,
     render_scene_clip,
 )
-from .remotion_bridge import render_atlas_with_remotion, should_use_remotion_for_atlas
+from .remotion_bridge import render_with_remotion, should_use_remotion
 from .script_gen import create_script_v2
 from .studio_pack import export_studio_pack
 from .telegram_client import send_approval_video, send_message
@@ -148,12 +148,12 @@ async def run_build(
 
     explicit_biome = str(script_data.get("tipo_bioma") or "").strip()
     active_biome = detect_biome(topic, str(script_data.get("entorno_visual") or ""), explicit_biome)
-    use_remotion_atlas = should_use_remotion_for_atlas(work_cfg)
-    engine_tag = "⚛️ Remotion (Atlas Animado)" if use_remotion_atlas else "🎞️ FFmpeg"
+    use_remotion = should_use_remotion(work_cfg)
+    engine_tag = f"⚛️ Remotion ({work_cfg.visual_style} · {work_cfg.narrative_tone})" if use_remotion else "🎞️ FFmpeg"
     print(f"🎙️ Voz activa: {work_cfg.voice_profile_label} · Motor: {engine_tag}")
 
     atlas_map_bg: Path | None = None
-    if work_cfg.visual_style == "atlas" and not use_remotion_atlas:
+    if work_cfg.visual_style == "atlas" and not use_remotion:
         loc_q = str(script_data.get("ubicacion_lugar") or topic)
         loc_lbl = str(script_data.get("ubicacion_etiqueta") or loc_q)
         print(f"🗺️ Construyendo mapa Atlas para: {loc_q}...")
@@ -192,7 +192,7 @@ async def run_build(
 
         is_atlas_summary = (
             work_cfg.visual_style == "atlas"
-            and (atlas_map_bg is not None or use_remotion_atlas)
+            and (atlas_map_bg is not None or use_remotion)
             and idx == max(1, total_scenes - 2)
             and isinstance(script_data.get("comparativa"), dict)
             and bool(script_data["comparativa"])
@@ -212,7 +212,7 @@ async def run_build(
         visuals: list[Path] = []
         if is_atlas_summary:
             state.record("Atlas Comparativa")
-            if not use_remotion_atlas and atlas_map_bg is not None:
+            if not use_remotion and atlas_map_bg is not None:
                 comp_frame = compose_atlas_comparison_card(
                     atlas_map_bg,
                     str(script_data.get("ubicacion_etiqueta") or "BALANCE DEL CASO"),
@@ -264,7 +264,7 @@ async def run_build(
                 raw_media_first = raw_visuals[0] if raw_visuals else None
                 if (
                     work_cfg.visual_style == "atlas"
-                    and not use_remotion_atlas
+                    and not use_remotion
                     and atlas_map_bg is not None
                     and raw_visuals[0].suffix.lower() not in {".mp4", ".mov", ".webm"}
                 ):
@@ -289,7 +289,7 @@ async def run_build(
                 else raw_media_first
             )
 
-        if use_remotion_atlas:
+        if use_remotion:
             remotion_scene_assets.append(
                 {
                     "index": idx + 1,
@@ -299,6 +299,7 @@ async def run_build(
                     "duration": audio_dur,
                     "timings": timings,
                     "media_path": raw_media_first,
+                    "raw_visuals": visuals,
                     "is_full_bleed_hook": idx == 0,
                     "is_comparison": is_atlas_summary,
                 }
@@ -320,9 +321,9 @@ async def run_build(
     preview_video: Path | None = None
     final_dur = 0.0
 
-    if use_remotion_atlas:
+    if use_remotion:
         try:
-            final_video, preview_video, final_dur = render_atlas_with_remotion(
+            final_video, preview_video, final_dur = render_with_remotion(
                 script_data,
                 remotion_scene_assets,
                 thumb_path if thumb_path.exists() else None,
@@ -332,37 +333,41 @@ async def run_build(
             actual_render_engine = "remotion"
         except Exception as exc:
             print(f"⚠️ Remotion no pudo completar el render ({exc}); usando respaldo automático FFmpeg...")
-            loc_q = str(script_data.get("ubicacion_lugar") or topic)
-            loc_lbl = str(script_data.get("ubicacion_etiqueta") or loc_q)
-            atlas_map_bg = build_atlas_map_background(loc_q, loc_lbl, temp_dir / "atlas_map_bg.jpg", work_cfg)
+            if work_cfg.visual_style == "atlas" and atlas_map_bg is None:
+                loc_q = str(script_data.get("ubicacion_lugar") or topic)
+                loc_lbl = str(script_data.get("ubicacion_etiqueta") or loc_q)
+                atlas_map_bg = build_atlas_map_background(loc_q, loc_lbl, temp_dir / "atlas_map_bg.jpg", work_cfg)
             for r_idx, item in enumerate(remotion_scene_assets):
                 clip_path = temp_dir / f"scene_{r_idx:02d}.mkv"
-                if item["is_comparison"]:
-                    v_list = [
-                        compose_atlas_comparison_card(
-                            atlas_map_bg,
-                            str(script_data.get("ubicacion_etiqueta") or "BALANCE DEL CASO"),
-                            script_data["comparativa"],
-                            temp_dir / f"atlas_{r_idx:02d}_summary.jpg",
-                            work_cfg,
-                        )
-                    ]
-                else:
-                    mp: Path = item["media_path"]
-                    if mp.suffix.lower() not in {".mp4", ".mov", ".webm"}:
+                if work_cfg.visual_style == "atlas" and atlas_map_bg is not None:
+                    if item["is_comparison"]:
                         v_list = [
-                            compose_atlas_scene_frame(
+                            compose_atlas_comparison_card(
                                 atlas_map_bg,
-                                mp,
-                                item["headline"],
-                                item["subtitle"],
-                                "",
-                                temp_dir / f"atlas_{r_idx:02d}.jpg",
+                                str(script_data.get("ubicacion_etiqueta") or "BALANCE DEL CASO"),
+                                script_data["comparativa"],
+                                temp_dir / f"atlas_{r_idx:02d}_summary.jpg",
                                 work_cfg,
                             )
                         ]
                     else:
-                        v_list = [mp]
+                        mp: Path = item["media_path"]
+                        if mp.suffix.lower() not in {".mp4", ".mov", ".webm"}:
+                            v_list = [
+                                compose_atlas_scene_frame(
+                                    atlas_map_bg,
+                                    mp,
+                                    item["headline"],
+                                    item["subtitle"],
+                                    "",
+                                    temp_dir / f"atlas_{r_idx:02d}.jpg",
+                                    work_cfg,
+                                )
+                            ]
+                        else:
+                            v_list = [mp]
+                else:
+                    v_list = list(item.get("raw_visuals") or ([item["media_path"]] if item.get("media_path") else []))
                 _, clip_dur = render_scene_clip(
                     v_list, item["audio_path"], item["duration"], clip_path, r_idx, work_cfg
                 )
