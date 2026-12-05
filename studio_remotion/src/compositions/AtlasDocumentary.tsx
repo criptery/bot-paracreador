@@ -1,7 +1,7 @@
 import React from "react";
-import { Audio } from "@remotion/media";
 import {
   AbsoluteFill,
+  Audio,
   Sequence,
   interpolate,
   staticFile,
@@ -32,10 +32,29 @@ const BackgroundMusic: React.FC<{
     extrapolateRight: "clamp",
   });
 
-  return <Audio src={staticFile(src)} loop volume={volume} onError={() => "fallback"} />;
+  return <Audio src={staticFile(src)} loop volume={volume} />;
+};
+
+const REQUIRED_COMPONENTS: Record<string, unknown> = {
+  AbsoluteFill,
+  Audio,
+  Sequence,
+  AnimatedAtlasMap,
+  ArchivalMediaCard,
+  BrandedOutro,
+  CoverFlash,
+  WatermarkBadge,
+  ChapterHeader,
+  ComparisonBoard,
+  KineticCaptions,
 };
 
 export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
+  for (const [name, comp] of Object.entries(REQUIRED_COMPONENTS)) {
+    if (!comp) {
+      throw new Error(`AtlasDocumentary: componente '${name}' llegó undefined al renderizar`);
+    }
+  }
   const isLong = props.videoFormat === "long" || props.width > props.height;
   const scenes = Array.isArray(props.scenes) ? props.scenes : [];
   const comparativa = props.comparativa ?? {
@@ -85,9 +104,7 @@ export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
             durationInFrames={sceneDur}
             name={`Escena ${scene.index}`}
           >
-            {scene.audioSrc ? (
-              <Audio src={staticFile(scene.audioSrc)} volume={1.0} onError={() => "fallback"} />
-            ) : null}
+            {scene.audioSrc ? <Audio src={staticFile(scene.audioSrc)} volume={1.0} /> : null}
 
             {scene.isComparisonCard ? (
               <>
