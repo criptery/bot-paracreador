@@ -610,15 +610,23 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             file_meta_resp.json.return_value = {"state": "ACTIVE"}
             dl_resp = mock.MagicMock(status_code=200, ok=True, content=b"0" * 20_000)
 
+            sent_video_payloads: list[dict] = []
+
+            def fake_video_post(url, headers=None, json=None, timeout=None):
+                sent_video_payloads.append(json or {})
+                return init_resp
+
             with (
                 mock.patch("src.visuals_v2.time.sleep", return_value=None),
-                mock.patch("src.visuals_v2.requests.post", return_value=init_resp),
+                mock.patch("src.visuals_v2.requests.post", side_effect=fake_video_post),
                 mock.patch("src.visuals_v2.requests.get", side_effect=[poll_resp, file_meta_resp, dl_resp]),
             ):
                 p1, lbl1 = _fetch_veo_api_clip("desert aerial shot", Path(tmp) / "v1.mp4", cfg, state, biome="desert")
                 # Second call must be skipped because veo_api_max_clips=1
                 p2, lbl2 = _fetch_veo_api_clip("second shot", Path(tmp) / "v2.mp4", cfg, state, biome="desert")
 
+            self.assertNotIn("delivery", sent_video_payloads[0])
+            self.assertEqual(sent_video_payloads[0]["response_format"]["delivery"], "uri")
             self.assertIsNotNone(p1)
             self.assertTrue(p1.exists())
             self.assertIn("Gemini Video", lbl1)
