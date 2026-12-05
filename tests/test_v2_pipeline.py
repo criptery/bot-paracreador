@@ -117,9 +117,14 @@ class BudgetAndPlanningTests(unittest.TestCase):
         self.assertGreaterEqual(len(VOICE_PROFILES), 7)
         for p in VOICE_PROFILES.values():
             self.assertTrue(p["rate"].startswith("+"))
-        cfg = Config(video_format="short", tts_provider="gemini", gemini_api_key="AIzaTest")
+        cfg = Config(video_format="short", tts_provider="gemini", gemini_api_key="AIzaTest", narrative_tone="tecnico")
+        cfg_m = Config(video_format="short", tts_provider="gemini", gemini_api_key="AIzaTest", narrative_tone="mistico")
         self.assertAlmostEqual(cfg.gemini_tts_speed, 1.05, places=2)
         self.assertIn("Gemini TTS", cfg.voice_profile_label)
+        self.assertEqual(cfg.gemini_tts_voice, "Alnilam")
+        self.assertEqual(cfg_m.gemini_tts_voice, "Alnilam")
+        self.assertEqual(GEMINI_TTS_POOLS["tecnico"], ("Alnilam",))
+        self.assertEqual(GEMINI_TTS_POOLS["mistico"], ("Alnilam",))
 
         self.assertEqual(
             strip_narration_artifacts("ESCENA HÉROE: Sobrevuela el desierto de Mapimí."),
