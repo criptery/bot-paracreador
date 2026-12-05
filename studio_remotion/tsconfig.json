@@ -1,15 +1,16 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
+    "target": "ES2018",
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "strict": true,
-    "skipLibCheck": true,
     "noEmit": true,
+    "lib": ["ES2022", "DOM"],
     "esModuleInterop": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "remotion.config.ts"]
+  "include": ["src"],
+  "exclude": ["remotion.config.ts", "node_modules"]
 }
