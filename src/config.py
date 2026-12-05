@@ -70,8 +70,8 @@ TONE_VOICE_POOLS: dict[str, tuple[str, ...]] = {
 }
 
 GEMINI_TTS_POOLS: dict[str, tuple[str, ...]] = {
-    "tecnico": ("Charon", "Fenrir", "Puck", "Alnilam", "Enceladus"),
-    "mistico": ("Aoede", "Charon", "Kore", "Zephyr", "Leda"),
+    "tecnico": ("Alnilam",),
+    "mistico": ("Alnilam",),
 }
 
 
@@ -125,7 +125,7 @@ class Config:
     tts_pitch: str = _env("TTS_PITCH")
     voice_profile_label: str = ""
     gemini_tts_model: str = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
-    gemini_tts_voice: str = _env("GEMINI_TTS_VOICE")
+    gemini_tts_voice: str = _env("GEMINI_TTS_VOICE", "Alnilam")
     gemini_tts_speed: float = float(_env("GEMINI_TTS_SPEED", "1.05"))
 
     # LLM Providers
