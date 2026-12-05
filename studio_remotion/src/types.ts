@@ -18,6 +18,8 @@ export type ComparativaProp = {
   readonly textoDer: string;
 };
 
+export type VisualStyleProp = "atlas" | "cinematic" | "real" | "retro16" | "pokemon";
+
 export type AtlasSceneProp = {
   readonly index: number;
   readonly startFrame: number;
@@ -30,6 +32,8 @@ export type AtlasSceneProp = {
   readonly keepVideoAudio: boolean;
   readonly isFullBleedHook: boolean;
   readonly isComparisonCard: boolean;
+  readonly isLandscapePhoto?: boolean;
+  readonly isContextMap?: boolean;
   readonly captions: readonly CaptionChunkProp[];
 };
 
@@ -39,12 +43,17 @@ export type AtlasDocumentaryProps = {
   readonly fps: number;
   readonly totalDurationInFrames: number;
   readonly videoFormat: "short" | "long";
+  readonly visualStyle?: VisualStyleProp;
   readonly narrativeTone: "tecnico" | "mistico";
   readonly watermarkText: string;
   readonly title: string;
   readonly locationLabel: string;
+  readonly epocaText?: string;
   readonly coordText: string;
+  readonly macroMapPlateSrc?: string;
   readonly mapPlateSrc: string;
+  readonly macroZoom?: number;
+  readonly detailZoom?: number;
   readonly pinXPct: number;
   readonly pinYPct: number;
   readonly coverImageSrc: string;
