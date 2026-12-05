@@ -124,6 +124,7 @@ jobs:
           npm install --no-audit --no-fund
           npm run typecheck
           npx remotion browser ensure
+          npx remotion still src/index.ts AtlasDocumentary /tmp/atlas_smoke.png --frame=0
 
       - name: Build V2 video
         env:
