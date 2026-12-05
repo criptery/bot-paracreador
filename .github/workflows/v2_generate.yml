@@ -110,14 +110,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Set up Node.js for Remotion Atlas pilot
-        if: inputs.visual_style == 'atlas' && vars.RENDER_ENGINE != 'ffmpeg'
+      - name: Set up Node.js for Remotion Studio V2
+        if: vars.RENDER_ENGINE != 'ffmpeg'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install Remotion studio dependencies & browser (Atlas pilot)
-        if: inputs.visual_style == 'atlas' && vars.RENDER_ENGINE != 'ffmpeg'
+      - name: Install Remotion studio dependencies & browser
+        if: vars.RENDER_ENGINE != 'ffmpeg'
         continue-on-error: true
         working-directory: studio_remotion
         run: |
