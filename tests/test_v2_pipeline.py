@@ -123,6 +123,8 @@ class BudgetAndPlanningTests(unittest.TestCase):
         self.assertIn("Gemini TTS", cfg.voice_profile_label)
         self.assertEqual(cfg.gemini_tts_voice, "Alnilam")
         self.assertEqual(cfg_m.gemini_tts_voice, "Alnilam")
+        self.assertEqual(cfg.gemini_tts_model, "gemini-3.8-flash-tts")
+        self.assertEqual(cfg.tts_voice, cfg_m.tts_voice)
         self.assertEqual(GEMINI_TTS_POOLS["tecnico"], ("Alnilam",))
         self.assertEqual(GEMINI_TTS_POOLS["mistico"], ("Alnilam",))
 
@@ -865,6 +867,70 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             self.assertTrue(vid.exists())
             self.assertTrue(prev.exists())
             self.assertAlmostEqual(dur, 11.25, places=2)
+
+    def test_gemini_tts_interactions_and_classic_cascade(self) -> None:
+        """Gemini 3.8 Interactions TTS uses Alnilam + speech_metadata, and cascades cleanly to 2.5 classic."""
+        import wave as _wave
+        from src.tts_engine import _synthesize_gemini_tts
+
+        buf = io.BytesIO()
+        with _wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(b"\x00\x00" * 24000)
+        wav_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        pcm_b64 = base64.b64encode(b"\x00\x00" * 24000).decode("ascii")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(gemini_api_key="AIzaTest", narrative_tone="mistico")
+            seen_urls: list[str] = []
+            seen_payloads: list[dict] = []
+
+            def fake_post_interactions(url, headers=None, json=None, timeout=150):
+                seen_urls.append(url)
+                seen_payloads.append(json or {})
+                resp = mock.MagicMock(status_code=200, text="ok")
+                resp.json.return_value = {
+                    "steps": [
+                        {"type": "model_output", "content": [{"type": "audio", "data": wav_b64}]}
+                    ]
+                }
+                return resp
+
+            out1 = Path(tmp) / "t1.mp3"
+            with mock.patch("src.tts_engine.requests.post", side_effect=fake_post_interactions):
+                dur1, _ = _synthesize_gemini_tts("En el bosque nocturno apareció una luz.", out1, cfg)
+            self.assertTrue(out1.exists())
+            self.assertGreater(dur1, 0.5)
+            self.assertIn("/v1beta/interactions", seen_urls[0])
+            self.assertEqual(seen_payloads[0]["model"], "gemini-3.8-flash-tts")
+            self.assertEqual(seen_payloads[0]["generation_config"]["speech_config"][0]["voice"], "Alnilam")
+
+            # Cascade test: 3.8 Flash & 3.8 Lite return 404 -> falls back cleanly to 2.5 classic (no systemInstruction)
+            classic_payloads: list[dict] = []
+
+            def fake_post_cascade(url, headers=None, json=None, timeout=150):
+                if "/interactions" in url:
+                    return mock.MagicMock(status_code=404, text="model not found")
+                classic_payloads.append(json or {})
+                resp = mock.MagicMock(status_code=200, text="ok")
+                resp.json.return_value = {
+                    "candidates": [{"content": {"parts": [{"inlineData": {"data": pcm_b64}}]}}]
+                }
+                return resp
+
+            out2 = Path(tmp) / "t2.mp3"
+            with mock.patch("src.tts_engine.requests.post", side_effect=fake_post_cascade):
+                dur2, _ = _synthesize_gemini_tts("El radar registró el objeto a las tres.", out2, cfg)
+            self.assertTrue(out2.exists())
+            self.assertGreater(dur2, 0.5)
+            self.assertEqual(len(classic_payloads), 1)
+            self.assertNotIn("systemInstruction", classic_payloads[0])
+            self.assertEqual(
+                classic_payloads[0]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
+                "Alnilam",
+            )
 
 
 if __name__ == "__main__":
