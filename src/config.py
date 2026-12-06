@@ -65,8 +65,8 @@ VOICE_PROFILES: dict[str, dict[str, str]] = {
 }
 
 TONE_VOICE_POOLS: dict[str, tuple[str, ...]] = {
-    "tecnico": ("dinamico", "cronista", "femenina_agil", "mx_clasico", "misterio"),
-    "mistico": ("mistica", "misterio", "mx_femenina", "rioplatense", "femenina_agil"),
+    "tecnico": ("mx_clasico",),
+    "mistico": ("mx_clasico",),
 }
 
 GEMINI_TTS_POOLS: dict[str, tuple[str, ...]] = {
@@ -124,7 +124,7 @@ class Config:
     tts_rate: str = _env("TTS_RATE")
     tts_pitch: str = _env("TTS_PITCH")
     voice_profile_label: str = ""
-    gemini_tts_model: str = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
+    gemini_tts_model: str = _env("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
     gemini_tts_voice: str = _env("GEMINI_TTS_VOICE", "Alnilam")
     gemini_tts_speed: float = float(_env("GEMINI_TTS_SPEED", "1.05"))
 
@@ -202,9 +202,11 @@ class Config:
         if not self.tts_voice:
             object.__setattr__(self, "tts_voice", profile["voice"])
         if not self.tts_rate:
-            object.__setattr__(self, "tts_rate", profile["rate"])
+            default_rate = "+4%" if self.narrative_tone == "mistico" else profile["rate"]
+            object.__setattr__(self, "tts_rate", default_rate)
         if not self.tts_pitch:
-            object.__setattr__(self, "tts_pitch", profile["pitch"])
+            default_pitch = "-2Hz" if self.narrative_tone == "mistico" else profile["pitch"]
+            object.__setattr__(self, "tts_pitch", default_pitch)
         if not self.gemini_tts_voice:
             g_pool = GEMINI_TTS_POOLS.get(self.narrative_tone, GEMINI_TTS_POOLS["tecnico"])
             object.__setattr__(self, "gemini_tts_voice", random.choice(g_pool))

@@ -11,6 +11,7 @@ import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import edge_tts
 import requests
@@ -224,6 +225,143 @@ def _gemini_tts_persona_prompts(
     return sys_inst, inline_dir
 
 
+def _gemini_tts_style_metadata(
+    narrative_tone: str, block_idx: int = 0, total_blocks: int = 1
+) -> str:
+    """Concise turn-level style descriptor for Gemini 3.8 TTS speech_metadata (never spoken aloud)."""
+    cont = (
+        f" Direct seamless continuation (part {block_idx + 1} of {total_blocks}): keep the exact same vocal pitch, "
+        "energy, and cadence as the previous paragraph."
+        if total_blocks > 1 and block_idx > 0
+        else ""
+    )
+    if narrative_tone == "mistico":
+        return (
+            "Neutral Latin American Spanish nocturnal storyteller, deep intimate enigmatic documentary voice, "
+            "consistent atmospheric mystery tone from start to finish even on dates or facts, fluid natural pace "
+            f"without long pauses.{cont}"
+        )
+    return (
+        "Neutral Latin American Spanish investigative documentary narrator, sober firm precise analytical voice, "
+        "consistent declassified-dossier tone from start to finish, crisp agile cadence without long pauses."
+        f"{cont}"
+    )
+
+
+def _extract_interactions_audio_bytes(data: dict[str, Any]) -> bytes:
+    """Extract base64 audio bytes from a /v1beta/interactions response."""
+    steps = data.get("steps") or []
+    for step in reversed(steps):
+        if step.get("type") == "model_output":
+            for item in reversed(step.get("content") or []):
+                if item.get("type") == "audio" and item.get("data"):
+                    return base64.b64decode(item["data"])
+    for key in ("outputs", "output"):
+        items = data.get(key)
+        if isinstance(items, list):
+            for item in reversed(items):
+                if isinstance(item, dict) and item.get("type") == "audio" and item.get("data"):
+                    return base64.b64decode(item["data"])
+    raise RuntimeError(f"Respuesta sin audio en Interactions API: {str(data)[:200]}")
+
+
+def _call_gemini_tts_interactions(
+    text: str,
+    model: str,
+    config: Config,
+    block_idx: int = 0,
+    total_blocks: int = 1,
+) -> bytes:
+    """Call Gemini 3.8 Flash TTS via /v1beta/interactions with native speech_metadata style."""
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    headers = {
+        "x-goog-api-key": config.gemini_api_key,
+        "Content-Type": "application/json",
+    }
+    style_meta = _gemini_tts_style_metadata(config.narrative_tone, block_idx, total_blocks)
+    payload = {
+        "model": model,
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": text,
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": style_meta,
+                }],
+            }],
+        }],
+        "response_format": {"type": "audio"},
+        "generation_config": {
+            "speech_config": [
+                {"voice": config.gemini_tts_voice},
+            ]
+        },
+    }
+    resp: requests.Response | None = None
+    for attempt in range(3):
+        resp = requests.post(url, headers=headers, json=payload, timeout=150)
+        if resp.status_code in (429, 503) and attempt < 2:
+            delay = _parse_retry_delay_seconds(resp)
+            if delay is None:
+                raise RuntimeError(f"HTTP {resp.status_code} ({model}): {(resp.text or '')[:220]}")
+            print(f"   ⏳ Gemini TTS ({model}) límite temporal ({resp.status_code}); esperando {delay:.0f}s...")
+            time.sleep(delay)
+            continue
+        if resp.status_code >= 400:
+            raise RuntimeError(f"HTTP {resp.status_code} ({model}): {(resp.text or '')[:220]}")
+        break
+    assert resp is not None
+    return _extract_interactions_audio_bytes(resp.json())
+
+
+def _call_gemini_tts_classic(
+    text: str,
+    model: str,
+    config: Config,
+    block_idx: int = 0,
+    total_blocks: int = 1,
+) -> bytes:
+    """Classic :generateContent TTS fallback (gemini-2.5-flash-preview-tts) without unsupported systemInstruction."""
+    _, style_dir = _gemini_tts_persona_prompts(config.narrative_tone, block_idx, total_blocks)
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={config.gemini_api_key}"
+    )
+    payload = {
+        "contents": [{"parts": [{"text": f"{style_dir}{text}"}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": config.gemini_tts_voice}
+                }
+            },
+        },
+    }
+    resp: requests.Response | None = None
+    for attempt in range(3):
+        resp = requests.post(url, json=payload, timeout=150)
+        if resp.status_code in (429, 503) and attempt < 2:
+            delay = _parse_retry_delay_seconds(resp)
+            if delay is None:
+                raise RuntimeError(f"HTTP {resp.status_code} ({model}): {(resp.text or '')[:220]}")
+            print(f"   ⏳ Gemini TTS ({model}) límite temporal ({resp.status_code}); esperando {delay:.0f}s...")
+            time.sleep(delay)
+            continue
+        if resp.status_code >= 400:
+            raise RuntimeError(f"HTTP {resp.status_code} ({model}): {(resp.text or '')[:220]}")
+        break
+    assert resp is not None
+    cands = resp.json().get("candidates") or []
+    parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+    inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
+    if not inline or not inline.get("data"):
+        raise RuntimeError(f"Sin audio inlineData ({model}): {str(resp.json())[:220]}")
+    return base64.b64decode(inline["data"])
+
+
 def _synthesize_gemini_tts(
     text: str,
     out_mp3: Path,
@@ -231,66 +369,50 @@ def _synthesize_gemini_tts(
     block_idx: int = 0,
     total_blocks: int = 1,
 ) -> tuple[float, list[WordTiming]]:
-    """Use Gemini Flash TTS with locked vocal persona + low temperature so all blocks keep identical tone."""
+    """Synthesize with Gemini TTS (3.8 Interactions primary -> 3.8 Lite -> 2.5 classic) keeping ONE voice."""
     if not config.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY no configurada para Gemini TTS")
 
-    sys_inst, style_dir = _gemini_tts_persona_prompts(config.narrative_tone, block_idx, total_blocks)
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{config.gemini_tts_model}:generateContent?key={config.gemini_api_key}"
-    )
-    speech_cfg = {
-        "voiceConfig": {
-            "prebuiltVoiceConfig": {"voiceName": config.gemini_tts_voice}
-        }
-    }
-    payload_anchored = {
-        "systemInstruction": {"parts": [{"text": sys_inst}]},
-        "contents": [{"parts": [{"text": f"{style_dir}{text}"}]}],
-        "generationConfig": {
-            "temperature": 0.30,
-            "responseModalities": ["AUDIO"],
-            "speechConfig": speech_cfg,
-        },
-    }
-    payload_compat = {
-        "contents": [{"parts": [{"text": f"{sys_inst} {style_dir}{text}"}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": speech_cfg,
-        },
-    }
+    # Build ordered cascade: configured model first, then modern 3.8 Flash / Lite, then classic 2.5 preview
+    candidates: list[tuple[str, str]] = []
+    cfg_model = (config.gemini_tts_model or "").strip()
+    if cfg_model:
+        api_kind = "classic" if "2.5" in cfg_model else "interactions"
+        candidates.append((api_kind, cfg_model))
+    for kind, mdl in (
+        ("interactions", "gemini-3.8-flash-tts"),
+        ("interactions", "gemini-3.8-flash-lite-tts"),
+        ("classic", "gemini-2.5-flash-preview-tts"),
+    ):
+        if (kind, mdl) not in candidates:
+            candidates.append((kind, mdl))
 
-    resp: requests.Response | None = None
-    active_payload = payload_anchored
-    for attempt in range(3):
-        resp = requests.post(url, json=active_payload, timeout=150)
-        if resp.status_code == 400 and active_payload is payload_anchored:
-            active_payload = payload_compat
-            continue
-        if resp.status_code in (429, 503) and attempt < 2:
-            delay = _parse_retry_delay_seconds(resp)
-            if delay is None:
-                resp.raise_for_status()
-            print(f"   ⏳ Gemini TTS alcanzó límite temporal ({resp.status_code}); esperando {delay:.0f}s para reintentar...")
-            time.sleep(delay)
-            continue
-        resp.raise_for_status()
-        break
+    audio_bytes: bytes | None = None
+    errors: list[str] = []
+    for api_kind, model in candidates:
+        try:
+            if api_kind == "interactions":
+                audio_bytes = _call_gemini_tts_interactions(text, model, config, block_idx, total_blocks)
+            else:
+                audio_bytes = _call_gemini_tts_classic(text, model, config, block_idx, total_blocks)
+            break
+        except Exception as exc:
+            errors.append(str(exc))
+            print(f"   ℹ️ Gemini TTS {model} ({api_kind}) no respondió: {exc}")
 
-    assert resp is not None
-    parts = resp.json()["candidates"][0]["content"]["parts"]
-    inline = next(p["inlineData"] for p in parts if "inlineData" in p)
-    pcm_bytes = base64.b64decode(inline["data"])
+    if audio_bytes is None:
+        raise RuntimeError(" | ".join(errors) or "Todos los modelos Gemini TTS fallaron")
 
     wav_tmp = out_mp3.with_suffix(".wav")
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(wav_tmp), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(24000)
-        wf.writeframes(pcm_bytes)
+    if audio_bytes[:4] == b"RIFF":
+        wav_tmp.write_bytes(audio_bytes)
+    else:
+        with wave.open(str(wav_tmp), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(audio_bytes)
 
     speed = max(0.85, min(1.35, float(config.gemini_tts_speed)))
     afilters = ["aresample=44100", "highpass=f=75", "dynaudnorm=f=150:g=15:m=6"]
@@ -303,7 +425,6 @@ def _synthesize_gemini_tts(
     ]
     res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if res.returncode != 0:
-        # Ultra-safe fallback without dynamic normalization if an FFmpeg build rejects a filter
         fallback_cmd = ["ffmpeg", "-y", "-i", str(wav_tmp)]
         if abs(speed - 1.0) > 0.01:
             fallback_cmd.extend(["-filter:a", f"atempo={speed:.3f}"])
