@@ -204,8 +204,12 @@ def _style_visual_direction(visual_style: str) -> str:
 def _tone_instructions(narrative_tone: str) -> str:
     if narrative_tone == "mistico":
         return (
-            "TONO MÍSTICO Y DINÁMICO: narración envolvente, respetuosa con la tradición y simbología, "
-            "frases claras con ritmo vivo (nada lento ni relleno)."
+            "TONO MÍSTICO, MITOLÓGICO E INMERSIVO: cuenta el mito o la leyenda desde adentro, con respeto "
+            "profundo por la tradición, los símbolos y la cosmovisión que le dieron vida; ritmo vivo y "
+            "cinematográfico (sin relleno ni lentitud). PROHIBIDO cuestionar la veracidad literal de los "
+            "hechos, desmentir la leyenda o usar lenguaje escéptico ('no hay pruebas', 'es solo un mito', "
+            "'no ocurrió realmente'). Complementa el relato con su origen histórico-cultural y sus posibles "
+            "funciones políticas, religiosas y sociales."
         )
     return (
         "TONO TÉCNICO E INVESTIGATIVO ÁGIL: narración directa de archivo (estilo CartoVerso/Vox), "
@@ -234,19 +238,36 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
     if not (config.gemini_api_key and config.enable_google_search_research):
         return "", [], []
 
-    research_prompt = (
-        f'Investiga en fuentes reales y confiables el tema documental: "{topic}".\n'
-        "Redacta un dossier factual conciso en español (máximo 350 palabras) enfocado en la historia del caso:\n"
-        "1. Lugar y fecha exacta del caso (breve, sin extenderse en geografía ni clima).\n"
-        "2. Cronología verificable de los hechos o del origen documentado de la leyenda.\n"
-        "3. Datos confirmados por prensa, historia, ciencia o registros oficiales.\n"
-        "4. Explicación científica/escéptica vs. versión folclórica o del misterio.\n"
-        "5. Qué afirmaciones populares NO tienen evidencia confirmada (para no presentarlas como hechos).\n"
-        "Prohibido inventar datos, porcentajes o testigos.\n"
-        "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
-        "(lugares exactos, edificios, aeronaves, monumentos o artefactos históricos del caso), separadas por '|':\n"
-        "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
-    )
+    if config.narrative_tone == "mistico":
+        research_prompt = (
+            f'Investiga en fuentes históricas, antropológicas y literarias confiables el mito o leyenda: "{topic}".\n'
+            "Redacta un dossier conciso en español (máximo 350 palabras) enfocado en el mito y su significado cultural "
+            "(PROHIBIDO adoptar enfoque escéptico o desmentir si el mito 'ocurrió realmente'):\n"
+            "1. Cultura, región, época y fuentes de origen del mito o leyenda (códices, textos sagrados como el Popol Vuh, "
+            "cronistas o tradición oral).\n"
+            "2. Relato fiel y cronología de la leyenda: protagonistas, pruebas, símbolos, clímax y desenlace tradicional.\n"
+            "3. Posibles funciones RELIGIOSAS y cosmológicas (rituales, deidades, ciclos de vida/muerte, orden del cosmos).\n"
+            "4. Posibles funciones POLÍTICAS (legitimación de gobernantes, linajes dinásticos, poder sagrado o territorio).\n"
+            "5. Posibles funciones SOCIALES y morales (valores comunitarios, cohesión, advertencias, identidad o legado).\n"
+            "Prohibido inventar fuentes o citas inexistentes.\n"
+            "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
+            "(códices, ruinas, templos, esculturas, culturas o lugares sagrados del mito), separadas por '|':\n"
+            "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
+        )
+    else:
+        research_prompt = (
+            f'Investiga en fuentes reales y confiables el tema documental: "{topic}".\n'
+            "Redacta un dossier factual conciso en español (máximo 350 palabras) enfocado en la historia del caso:\n"
+            "1. Lugar y fecha exacta del caso (breve, sin extenderse en geografía ni clima).\n"
+            "2. Cronología verificable de los hechos o del origen documentado de la leyenda.\n"
+            "3. Datos confirmados por prensa, historia, ciencia o registros oficiales.\n"
+            "4. Explicación científica/escéptica vs. versión folclórica o del misterio.\n"
+            "5. Qué afirmaciones populares NO tienen evidencia confirmada (para no presentarlas como hechos).\n"
+            "Prohibido inventar datos, porcentajes o testigos.\n"
+            "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
+            "(lugares exactos, edificios, aeronaves, monumentos o artefactos históricos del caso), separadas por '|':\n"
+            "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
+        )
     payload = {
         "contents": [{"parts": [{"text": research_prompt}]}],
         "tools": [{"google_search": {}}],
@@ -342,6 +363,9 @@ def create_script_v2(
         batch_heroes = [i + 1 for i in range(start, end) if i in hero_indices]
         biome_anchor = str(metadata.get("entorno_visual") or "").strip()
 
+        is_mistico = config.narrative_tone == "mistico"
+        comp_left = "ORIGEN Y RELATO" if is_mistico else "EVIDENCIA / CIENCIA"
+        comp_right = "FUNCIÓN CULTURAL" if is_mistico else "INCÓGNITA / MISTERIO"
         meta_schema = (
             '  "titulo": "Título principal atractivo (máx 65 chars)",\n'
             '  "tipo_bioma": "EXACTAMENTE uno de: desert, forest, mountain, ocean, urban, medieval, ruins, arctic",\n'
@@ -350,16 +374,16 @@ def create_script_v2(
             '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. DURANGO, MÉXICO)",\n'
             '  "pregunta_gancho": "Titular corto de portada (máx 42 chars, ej. ¿Qué oculta la Zona del Silencio?)",\n'
             '  "epoca_o_dato": "Año o dato breve (ej. DESDE 1970)",\n'
-            '  "pregunta_debate": "Pregunta binaria corta para generar comentarios",\n'
+            '  "pregunta_debate": "Pregunta corta para generar comentarios",\n'
             '  "comparativa": {\n'
-            '    "titulo_izq": "EVIDENCIA / CIENCIA",\n'
+            f'    "titulo_izq": "{comp_left}",\n'
             '    "texto_izq": "Síntesis clara en máx 80 caracteres",\n'
-            '    "titulo_der": "INCÓGNITA / MISTERIO",\n'
+            f'    "titulo_der": "{comp_right}",\n'
             '    "texto_der": "Síntesis clara en máx 80 caracteres"\n'
             "  },\n"
             '  "plataformas": {\n'
-            '    "youtube": {"titulo": "SEO máx 75 chars", "descripcion": "2 párrafos + pregunta de debate", "hashtags": ["#document_ai", "#misterio"]},\n'
-            '    "tiktok": {"titulo": "Gancho corto máx 85 chars", "descripcion": "2 frases virales + pregunta binaria", "hashtags": ["#historiasreales", "#misterio", "#document_ai"]},\n'
+            '    "youtube": {"titulo": "SEO máx 75 chars", "descripcion": "2 párrafos + pregunta de debate", "hashtags": ["#document_ai", "#mitologia"]},\n'
+            '    "tiktok": {"titulo": "Gancho corto máx 85 chars", "descripcion": "2 frases virales + pregunta", "hashtags": ["#mitologia", "#leyendas", "#document_ai"]},\n'
             '    "facebook": {"titulo": "Título conversacional", "descripcion": "2 párrafos + pregunta final", "hashtags": ["#document_ai", "#documental"]}\n'
             "  },\n"
             if need_meta
@@ -369,23 +393,37 @@ def create_script_v2(
         mid_end = max(3, int(total * 0.55))
         turn_start = mid_end + 1
         turn_end = max(turn_start, total - 2)
-        arc_guide = (
-            f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (SUSPENSO Y PROFUNDIDAD — PROHIBIDO ARRUINAR EL MISTERIO AL INICIO):\n"
-            f"  • ACTO 1 — Escena 1 (GANCHO): arranca directo en el segundo 0 con el momento más magnético o una pregunta intrigante del caso. PROHIBIDO saludar, presentarse o decir 'no hay pruebas' aquí.\n"
-            f"  • ACTO 2 — Escenas 2 a {mid_end} (LA HISTORIA, RELATOS Y TEORÍAS): sumerge al espectador paso a paso en lo que cuenta la historia o el expediente: los eventos cronológicos, testimonios/relatos populares, detalles inquietantes, cómo escaló el suceso y las teorías principales (usando verbos rigurosos como 'según los relatos', 'el expediente afirma', 'testigos describieron'). ESTRICTAMENTE PROHIBIDO concluir o decir 'no hay pruebas', 'es falso' o 'leyenda urbana' antes de la escena {turn_start}.\n"
-            f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (EL GIRO INVESTIGATIVO Y CONTRASTE): recién aquí revela qué encontraron los archivos oficiales, la prensa de la época, la ciencia o la cronología real (ej. cómo surgió realmente el documento o qué explicaciones alternativas existen). Aporta datos nuevos en cada escena sin repetir ideas previas.\n"
-            f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (VEREDICTO ABIERTO Y CIERRE): sintetiza el choque entre evidencia y misterio sin repetir frases anteriores y cierra con una pregunta binaria que invite a comentar."
-        )
+        if is_mistico:
+            arc_guide = (
+                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (MODO MÍSTICO — RELATO DEL MITO Y SU FUNCIÓN CULTURAL):\n"
+                f"  • ACTO 1 — Escena 1 (INMERSIÓN EN EL MITO): arranca directo en el segundo 0 dentro de la escena más poderosa o simbólica del mito o leyenda. PROHIBIDO saludar, presentarse o decir si es real o falso.\n"
+                f"  • ACTO 2 — Escenas 2 a {mid_end} (ORIGEN Y RELATO COMPLETO DEL MITO): sitúa brevemente de dónde proviene el mito (cultura, región, época y fuente como códices, Popol Vuh o tradición oral) y narra paso a paso la leyenda completa — protagonistas, desafíos, símbolos, enfrentamientos y clímax — como un relato vivo y envolvente, SIN romper jamás la inmersión ni cuestionar su veracidad.\n"
+                f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES): revela el trasfondo profundo del mito para la sociedad que lo creó: sus posibles funciones RELIGIOSAS (cosmovisión, rituales, ciclos de vida/muerte), POLÍTICAS (legitimación de gobernantes, linajes o autoridad sagrada) y SOCIALES (valores, normas morales, cohesión comunitaria o identidad). Aporta un enfoque nuevo en cada escena sin repetir ideas.\n"
+                f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (LEGADO SIMBÓLICO Y CIERRE): conecta la fuerza simbólica del mito con su herencia cultural hoy y cierra con una pregunta reflexiva corta sobre su significado o enseñanza (NUNCA preguntes si fue real o falso)."
+            )
+        else:
+            arc_guide = (
+                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (SUSPENSO Y PROFUNDIDAD — PROHIBIDO ARRUINAR EL MISTERIO AL INICIO):\n"
+                f"  • ACTO 1 — Escena 1 (GANCHO): arranca directo en el segundo 0 con el momento más magnético o una pregunta intrigante del caso. PROHIBIDO saludar, presentarse o decir 'no hay pruebas' aquí.\n"
+                f"  • ACTO 2 — Escenas 2 a {mid_end} (LA HISTORIA, RELATOS Y TEORÍAS): sumerge al espectador paso a paso en lo que cuenta la historia o el expediente: los eventos cronológicos, testimonios/relatos populares, detalles inquietantes, cómo escaló el suceso y las teorías principales (usando verbos rigurosos como 'según los relatos', 'el expediente afirma', 'testigos describieron'). ESTRICTAMENTE PROHIBIDO concluir o decir 'no hay pruebas', 'es falso' o 'leyenda urbana' antes de la escena {turn_start}.\n"
+                f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (EL GIRO INVESTIGATIVO Y CONTRASTE): recién aquí revela qué encontraron los archivos oficiales, la prensa de la época, la ciencia o la cronología real (ej. cómo surgió realmente el documento o qué explicaciones alternativas existen). Aporta datos nuevos en cada escena sin repetir ideas previas.\n"
+                f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (VEREDICTO ABIERTO Y CIERRE): sintetiza el choque entre evidencia y misterio sin repetir frases anteriores y cierra con una pregunta binaria que invite a comentar."
+            )
 
         special_rules: list[str] = [
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
-            "PROHIBIDO repetir la misma idea o conclusión en dos escenas distintas; cada escena DEBE avanzar la historia con un dato, teoría o giro nuevo.",
+            "PROHIBIDO repetir la misma idea o conclusión en dos escenas distintas; cada escena DEBE avanzar la historia con un dato, símbolo o giro nuevo.",
             "PROHIBIDO usar la palabra 'bioma' en 'narracion' o dedicar escenas de relleno a describir el terreno; menciona el lugar brevemente solo cuando sirva a la trama.",
-            "GANCHO VISUAL OBLIGATORIO DEL TEMA CENTRAL: aunque el tono sea técnico o el fenómeno no esté comprobado científicamente, 'prompt_imagen' y 'prompt_veo' de la Escena 1 (y del clímax) DEBEN mostrar explícitamente al PROTAGONISTA CENTRAL DEL CASO en el lugar real (ej.: OVNI metálico/luces sobre el desierto, jinete oscuro del Charro Negro, silueta del críptido en la bruma, barco espectral). PROHIBIDO mostrar solo un paisaje vacío en la Escena 1.",
-            "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE tener un sujeto, plano y luz distintos a la escena anterior (alternando cielo/fenómeno, primer plano macro de pista/radar/radio/documento, interior oscuro, carretera nocturna, edificio/lugar histórico). Cada 'prompt_imagen' debe describir UNA ÚNICA fotografía vertical continua sin divisiones ni collages.",
-            "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica el caso (y en otra escena únicamente si la historia se traslada a OTRA ciudad/país distinto; NUNCA repitas el mismo pueblo o municipio con otro nombre).",
-            "En 'search_query': escribe el nombre real del lugar u objeto histórico concreto de esa escena (o vacío si es una escena puramente dramática/especulativa).",
+            "GANCHO VISUAL OBLIGATORIO DEL TEMA CENTRAL: 'prompt_imagen' y 'prompt_veo' de la Escena 1 (y del clímax) DEBEN mostrar explícitamente al PROTAGONISTA CENTRAL DEL CASO O MITO en su escenario auténtico (ej.: Héroes Gemelos frente a Xibalbá, OVNI metálico sobre el desierto, jinete oscuro del Charro Negro, barco espectral). PROHIBIDO mostrar solo un paisaje vacío en la Escena 1.",
+            "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE tener un sujeto, plano y luz distintos a la escena anterior. Cada 'prompt_imagen' debe describir UNA ÚNICA fotografía o escena vertical continua sin divisiones ni collages.",
+            "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica el caso o cultura de origen (y en otra escena únicamente si la historia se traslada a OTRA ciudad/región distinta; NUNCA repitas el mismo lugar).",
+            "En 'search_query': escribe el nombre real del lugar, códice, templo u objeto histórico concreto de esa escena (o vacío si es una escena puramente mítica/dramática).",
         ]
+        if is_mistico:
+            special_rules.insert(
+                0,
+                "PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO: JAMÁS cuestiones la veracidad literal del mito ni incluyas frases como 'no hay pruebas', 'no ocurrió realmente', 'es solo una fantasía', 'científicamente imposible' o 'los escépticos señalan'. Enfócate exclusivamente en narrar la leyenda con profundidad, su origen histórico-cultural y sus funciones políticas, religiosas y sociales.",
+            )
         if end == total:
             if config.is_long:
                 special_rules.append(
