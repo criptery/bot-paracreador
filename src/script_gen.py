@@ -201,15 +201,20 @@ def _style_visual_direction(visual_style: str) -> str:
     )
 
 
-def _tone_instructions(narrative_tone: str) -> str:
+def _tone_instructions(narrative_tone: str, is_long: bool = False) -> str:
     if narrative_tone == "mistico":
+        extra = (
+            " Complementa el relato con su origen histórico-cultural y sus posibles funciones políticas, "
+            "religiosas y sociales."
+            if is_long
+            else " Céntrate en contar el mito completo (su breve origen, el relato principal y su legado simbólico) con ritmo ágil."
+        )
         return (
             "TONO MÍSTICO, MITOLÓGICO E INMERSIVO: cuenta el mito o la leyenda desde adentro, con respeto "
             "profundo por la tradición, los símbolos y la cosmovisión que le dieron vida; ritmo vivo y "
             "cinematográfico (sin relleno ni lentitud). PROHIBIDO cuestionar la veracidad literal de los "
             "hechos, desmentir la leyenda o usar lenguaje escéptico ('no hay pruebas', 'es solo un mito', "
-            "'no ocurrió realmente'). Complementa el relato con su origen histórico-cultural y sus posibles "
-            "funciones políticas, religiosas y sociales."
+            f"'no ocurrió realmente').{extra}"
         )
     return (
         "TONO TÉCNICO E INVESTIGATIVO ÁGIL: narración directa de archivo (estilo CartoVerso/Vox), "
@@ -239,21 +244,35 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
         return "", [], []
 
     if config.narrative_tone == "mistico":
-        research_prompt = (
-            f'Investiga en fuentes históricas, antropológicas y literarias confiables el mito o leyenda: "{topic}".\n'
-            "Redacta un dossier conciso en español (máximo 350 palabras) enfocado en el mito y su significado cultural "
-            "(PROHIBIDO adoptar enfoque escéptico o desmentir si el mito 'ocurrió realmente'):\n"
-            "1. Cultura, región, época y fuentes de origen del mito o leyenda (códices, textos sagrados como el Popol Vuh, "
-            "cronistas o tradición oral).\n"
-            "2. Relato fiel y cronología de la leyenda: protagonistas, pruebas, símbolos, clímax y desenlace tradicional.\n"
-            "3. Posibles funciones RELIGIOSAS y cosmológicas (rituales, deidades, ciclos de vida/muerte, orden del cosmos).\n"
-            "4. Posibles funciones POLÍTICAS (legitimación de gobernantes, linajes dinásticos, poder sagrado o territorio).\n"
-            "5. Posibles funciones SOCIALES y morales (valores comunitarios, cohesión, advertencias, identidad o legado).\n"
-            "Prohibido inventar fuentes o citas inexistentes.\n"
-            "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
-            "(códices, ruinas, templos, esculturas, culturas o lugares sagrados del mito), separadas por '|':\n"
-            "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
-        )
+        if config.is_long:
+            research_prompt = (
+                f'Investiga en fuentes históricas, antropológicas y literarias confiables el mito o leyenda: "{topic}".\n'
+                "Redacta un dossier conciso en español (máximo 350 palabras) enfocado en el mito y su significado cultural "
+                "(PROHIBIDO adoptar enfoque escéptico o desmentir si el mito 'ocurrió realmente'):\n"
+                "1. Cultura, región, época y fuentes de origen del mito o leyenda (códices, textos sagrados como el Popol Vuh, "
+                "cronistas o tradición oral).\n"
+                "2. Relato fiel y cronología de la leyenda: protagonistas, pruebas, símbolos, clímax y desenlace tradicional.\n"
+                "3. Posibles funciones RELIGIOSAS y cosmológicas (rituales, deidades, ciclos de vida/muerte, orden del cosmos).\n"
+                "4. Posibles funciones POLÍTICAS (legitimación de gobernantes, linajes dinásticos, poder sagrado o territorio).\n"
+                "5. Posibles funciones SOCIALES y morales (valores comunitarios, cohesión, advertencias, identidad o legado).\n"
+                "Prohibido inventar fuentes o citas inexistentes.\n"
+                "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
+                "(códices, ruinas, templos, esculturas, culturas o lugares sagrados del mito), separadas por '|':\n"
+                "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
+            )
+        else:
+            research_prompt = (
+                f'Investiga en fuentes históricas, mitológicas y literarias confiables el mito o leyenda: "{topic}".\n'
+                "Redacta un dossier conciso en español (máximo 320 palabras) enfocado en contar el mito y su legado "
+                "(PROHIBIDO adoptar enfoque escéptico o desmentir si el mito 'ocurrió realmente'):\n"
+                "1. Cultura, región, época y fuente de origen (códices, textos sagrados como el Popol Vuh o tradición oral).\n"
+                "2. Relato completo y cronológico del mito: protagonistas, pruebas, enfrentamientos, símbolos, clímax y desenlace.\n"
+                "3. Legado simbólico y huella cultural que dejó el mito hasta hoy.\n"
+                "Prohibido inventar fuentes o citas inexistentes.\n"
+                "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
+                "(códices, ruinas, templos, esculturas, culturas o lugares sagrados del mito), separadas por '|':\n"
+                "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
+            )
     else:
         research_prompt = (
             f'Investiga en fuentes reales y confiables el tema documental: "{topic}".\n'
@@ -328,7 +347,7 @@ def create_script_v2(
 
     hero_indices = select_hero_scene_indices(config.num_scenes, config.hero_clips_budget)
     style_dir = _style_visual_direction(config.visual_style)
-    tone_dir = _tone_instructions(config.narrative_tone)
+    tone_dir = _tone_instructions(config.narrative_tone, is_long=config.is_long)
     aspect = "16:9 widescreen" if config.is_long else "9:16 vertical"
 
     dossier_source_label = (
@@ -393,13 +412,21 @@ def create_script_v2(
         mid_end = max(3, int(total * 0.55))
         turn_start = mid_end + 1
         turn_end = max(turn_start, total - 2)
-        if is_mistico:
+        if is_mistico and config.is_long:
             arc_guide = (
-                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (MODO MÍSTICO — RELATO DEL MITO Y SU FUNCIÓN CULTURAL):\n"
+                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (MODO MÍSTICO LARGO — RELATO DEL MITO Y FUNCIÓN CULTURAL PROFUNDA):\n"
                 f"  • ACTO 1 — Escena 1 (INMERSIÓN EN EL MITO): arranca directo en el segundo 0 dentro de la escena más poderosa o simbólica del mito o leyenda. PROHIBIDO saludar, presentarse o decir si es real o falso.\n"
                 f"  • ACTO 2 — Escenas 2 a {mid_end} (ORIGEN Y RELATO COMPLETO DEL MITO): sitúa brevemente de dónde proviene el mito (cultura, región, época y fuente como códices, Popol Vuh o tradición oral) y narra paso a paso la leyenda completa — protagonistas, desafíos, símbolos, enfrentamientos y clímax — como un relato vivo y envolvente, SIN romper jamás la inmersión ni cuestionar su veracidad.\n"
                 f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES): revela el trasfondo profundo del mito para la sociedad que lo creó: sus posibles funciones RELIGIOSAS (cosmovisión, rituales, ciclos de vida/muerte), POLÍTICAS (legitimación de gobernantes, linajes o autoridad sagrada) y SOCIALES (valores, normas morales, cohesión comunitaria o identidad). Aporta un enfoque nuevo en cada escena sin repetir ideas.\n"
                 f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (LEGADO SIMBÓLICO Y CIERRE): conecta la fuerza simbólica del mito con su herencia cultural hoy y cierra con una pregunta reflexiva corta sobre su significado o enseñanza (NUNCA preguntes si fue real o falso)."
+            )
+        elif is_mistico:
+            relato_end = max(2, total - 2)
+            arc_guide = (
+                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 3 ACTOS (MODO MÍSTICO CORTO — GANCHO, RELATO Y LEGADO):\n"
+                f"  • ACTO 1 — Escena 1 (GANCHO): arranca directo en el segundo 0 dentro del momento más poderoso o magnético del mito o leyenda. PROHIBIDO saludar, presentarse o cuestionar su veracidad.\n"
+                f"  • ACTO 2 — Escenas 2 a {relato_end} (EL RELATO DEL MITO): menciona brevemente de dónde viene (cultura, región o fuente como el Popol Vuh o tradición oral) y dedica estas escenas a narrar la leyenda completa con ritmo cinematográfico — protagonistas, pruebas, enfrentamientos, símbolos, clímax y desenlace — SIN romper jamás la inmersión ni añadir análisis académicos extensos.\n"
+                f"  • ACTO 3 — Escenas {relato_end + 1} a {total} (LEGADO Y CIERRE): conecta la huella simbólica del mito con su herencia cultural hasta hoy y cierra con una pregunta reflexiva corta para comentarios (NUNCA preguntes si fue real o falso)."
             )
         else:
             arc_guide = (
@@ -420,9 +447,15 @@ def create_script_v2(
             "En 'search_query': escribe el nombre real del lugar, códice, templo u objeto histórico concreto de esa escena (o vacío si es una escena puramente mítica/dramática).",
         ]
         if is_mistico:
+            focus_tail = (
+                "su origen histórico-cultural y sus funciones políticas, religiosas y sociales."
+                if config.is_long
+                else "su breve origen, el relato completo de la leyenda y su legado simbólico."
+            )
             special_rules.insert(
                 0,
-                "PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO: JAMÁS cuestiones la veracidad literal del mito ni incluyas frases como 'no hay pruebas', 'no ocurrió realmente', 'es solo una fantasía', 'científicamente imposible' o 'los escépticos señalan'. Enfócate exclusivamente en narrar la leyenda con profundidad, su origen histórico-cultural y sus funciones políticas, religiosas y sociales.",
+                "PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO: JAMÁS cuestiones la veracidad literal del mito ni incluyas frases como 'no hay pruebas', 'no ocurrió realmente', 'es solo una fantasía', 'científicamente imposible' o 'los escépticos señalan'. Enfócate exclusivamente en narrar la leyenda con profundidad, "
+                + focus_tail,
             )
         if end == total:
             if config.is_long:
