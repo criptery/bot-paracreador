@@ -932,6 +932,83 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
                 "Alnilam",
             )
 
+    def test_mistico_script_focuses_on_myth_and_cultural_functions_without_skepticism(self) -> None:
+        """Mistico mode focuses on myth narration, origin, and political/religious/social functions (no debunking)."""
+        captured_research: list[str] = []
+        captured_script_prompts: list[str] = []
+
+        def fake_post(url, headers=None, json=None, timeout=45):
+            captured_research.append(json["contents"][0]["parts"][0]["text"])
+            resp = mock.MagicMock(status_code=200)
+            resp.json.return_value = {
+                "candidates": [{
+                    "content": {
+                        "parts": [{
+                            "text": (
+                                "El Popol Vuh de los mayas k'iche' relata el descenso de Hunahpú e Ixbalanqué a Xibalbá. "
+                                "El mito legitimaba el poder sagrado de los gobernantes y explicaba el ciclo agrícola y solar.\n"
+                                "ENTIDADES_ARCHIVO: Popol Vuh | Q'umarkaj | Chichicastenango"
+                            )
+                        }]
+                    },
+                    "groundingMetadata": {"groundingChunks": [{"web": {"title": "Popol Vuh"}}]},
+                }]
+            }
+            return resp
+
+        def fake_llm_json(prompt, config, prefer_gemini=True, temperature=0.35):
+            captured_script_prompts.append(prompt)
+            return {
+                "titulo": "Hunahpú e Ixbalanqué contra Xibalbá",
+                "tipo_bioma": "ruins",
+                "entorno_visual": "ancient Maya jungle temple in Guatemala",
+                "ubicacion_lugar": "Q'umarkaj, Guatemala",
+                "ubicacion_etiqueta": "QUICHÉ, GUATEMALA",
+                "pregunta_gancho": "¿Por qué desafiaron al inframundo?",
+                "epoca_o_dato": "POPOL VUH · MAYA K'ICHE'",
+                "pregunta_debate": "¿Qué símbolo del mito te parece más poderoso?",
+                "comparativa": {
+                    "titulo_izq": "ORIGEN Y RELATO",
+                    "texto_izq": "Tradición maya k'iche' del Popol Vuh.",
+                    "titulo_der": "FUNCIÓN CULTURAL",
+                    "texto_der": "Legitimación política, ritual y ciclo solar.",
+                },
+                "escenas": [
+                    {
+                        "narracion": f"Escena mítica {i + 1} sobre los Héroes Gemelos en Xibalbá.",
+                        "prompt_imagen": "Ancient Maya hero twins torchlight underworld cavern",
+                        "prompt_veo": "",
+                        "search_query": "Popol Vuh",
+                        "capitulo": "EL DESCENSO",
+                        "pie_foto": "",
+                        "ubicacion_mapa": "Q'umarkaj, Guatemala" if i == 0 else "",
+                    }
+                    for i in range(config.num_scenes)
+                ],
+            }
+
+        cfg = Config(gemini_api_key="AIzaTest", narrative_tone="mistico", num_scenes=4)
+        with (
+            mock.patch("src.script_gen.requests.post", side_effect=fake_post),
+            mock.patch("src.script_gen.call_llm_json", side_effect=fake_llm_json),
+        ):
+            data = create_script_v2("Hunahpú e Ixbalanqué contra Xibalbá", cfg)
+
+        self.assertEqual(data["narrative_tone"], "mistico")
+        self.assertEqual(len(captured_research), 1)
+        self.assertIn("RELIGIOSAS", captured_research[0])
+        self.assertIn("POLÍTICAS", captured_research[0])
+        self.assertIn("SOCIALES", captured_research[0])
+        self.assertNotIn("Explicación científica/escéptica", captured_research[0])
+
+        self.assertEqual(len(captured_script_prompts), 1)
+        sp = captured_script_prompts[0]
+        self.assertIn("PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO", sp)
+        self.assertIn("FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES", sp)
+        self.assertIn("ORIGEN Y RELATO", sp)
+        self.assertIn("FUNCIÓN CULTURAL", sp)
+        self.assertNotIn("EVIDENCIA / CIENCIA", sp)
+
 
 if __name__ == "__main__":
     unittest.main()
