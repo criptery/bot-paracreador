@@ -37,7 +37,7 @@ No necesitas tener tu computadora encendida ni saber programar para usarlo día 
 | Tono | Ideal para | Cómo construye el guion |
 | :--- | :--- | :--- |
 | **🔬 Técnico** (`tecnico`) | Casos OVNI, misterios históricos, anomalías científicas, desapariciones. | Narración investigativa estilo expediente/archivo. Presenta cronología, testimonios y contrasta evidencia científica vs. misterio. |
-| **🔮 Místico** (`mistico`) | Mitología (*Popol Vuh*, dioses, héroes), leyendas tradicionales y folclore. | Relato 100% inmersivo del mito/leyenda **sin cuestionar su veracidad ni desmentirlo**. Incluye origen cultural/histórico y sus posibles **funciones políticas, religiosas y sociales**. |
+| **🔮 Místico** (`mistico`) | Mitología (*Popol Vuh*, dioses, héroes), leyendas tradicionales y folclore. | Relato 100% inmersivo del mito/leyenda **sin cuestionar su veracidad**. En **Corto (9:16)** sigue *Gancho → Relato → Legado y cierre*; en **Largo (16:9)** añade además sus posibles **funciones políticas, religiosas y sociales**. |
 
 ### Estilos visuales (todos con animaciones Remotion + respaldo automático FFmpeg)
 | Estilo | Descripción |
