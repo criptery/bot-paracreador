@@ -987,12 +987,13 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
                 ],
             }
 
-        cfg = Config(gemini_api_key="AIzaTest", narrative_tone="mistico", num_scenes=4)
+        # 1) Long format: includes deep political/religious/social functions
+        cfg_long = Config(gemini_api_key="AIzaTest", video_format="long", narrative_tone="mistico", num_scenes=4)
         with (
             mock.patch("src.script_gen.requests.post", side_effect=fake_post),
             mock.patch("src.script_gen.call_llm_json", side_effect=fake_llm_json),
         ):
-            data = create_script_v2("Hunahpú e Ixbalanqué contra Xibalbá", cfg)
+            data = create_script_v2("Hunahpú e Ixbalanqué contra Xibalbá", cfg_long)
 
         self.assertEqual(data["narrative_tone"], "mistico")
         self.assertEqual(len(captured_research), 1)
@@ -1002,12 +1003,27 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
         self.assertNotIn("Explicación científica/escéptica", captured_research[0])
 
         self.assertEqual(len(captured_script_prompts), 1)
-        sp = captured_script_prompts[0]
-        self.assertIn("PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO", sp)
-        self.assertIn("FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES", sp)
-        self.assertIn("ORIGEN Y RELATO", sp)
-        self.assertIn("FUNCIÓN CULTURAL", sp)
-        self.assertNotIn("EVIDENCIA / CIENCIA", sp)
+        sp_long = captured_script_prompts[0]
+        self.assertIn("PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO", sp_long)
+        self.assertIn("FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES", sp_long)
+        self.assertIn("ORIGEN Y RELATO", sp_long)
+        self.assertIn("FUNCIÓN CULTURAL", sp_long)
+        self.assertNotIn("EVIDENCIA / CIENCIA", sp_long)
+
+        # 2) Short format: focuses cleanly on Gancho -> Relato -> Legado y cierre (no deep cultural analysis)
+        captured_research.clear()
+        captured_script_prompts.clear()
+        cfg_short = Config(gemini_api_key="AIzaTest", video_format="short", narrative_tone="mistico", num_scenes=4)
+        with (
+            mock.patch("src.script_gen.requests.post", side_effect=fake_post),
+            mock.patch("src.script_gen.call_llm_json", side_effect=fake_llm_json),
+        ):
+            create_script_v2("Hunahpú e Ixbalanqué contra Xibalbá", cfg_short)
+
+        sp_short = captured_script_prompts[0]
+        self.assertIn("MODO MÍSTICO CORTO — GANCHO, RELATO Y LEGADO", sp_short)
+        self.assertIn("PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO", sp_short)
+        self.assertNotIn("FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES", sp_short)
 
 
 if __name__ == "__main__":
