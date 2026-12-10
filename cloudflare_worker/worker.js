@@ -177,6 +177,10 @@ async function handleMessage(env, message) {
     reply_markup: {
       inline_keyboard: [
         [
+          { text: "✨ Auto · Corto 9:16", callback_data: "tone:auto:short" },
+          { text: "✨ Auto · Largo 16:9", callback_data: "tone:auto:long" },
+        ],
+        [
           { text: "🔬 Técnico · Corto 9:16", callback_data: "tone:tecnico:short" },
           { text: "🔬 Técnico · Largo 16:9", callback_data: "tone:tecnico:long" },
         ],
@@ -223,7 +227,12 @@ async function handleCallback(env, callback) {
     }
 
     await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id });
-    const toneLabel = narrativeTone === "mistico" ? "🔮 Místico" : "🔬 Técnico";
+    const toneLabel =
+      narrativeTone === "auto"
+        ? "✨ Auto-Director"
+        : narrativeTone === "mistico"
+          ? "🔮 Místico"
+          : "🔬 Técnico";
     const fmtLabel = videoFormat === "long" ? "Largo 16:9" : "Corto 9:16";
     await tgApi(env, "editMessageText", {
       chat_id: chatId,
