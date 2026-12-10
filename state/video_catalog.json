@@ -1,0 +1,728 @@
+{
+  "updated_at": "2026-12-10T19:26:20+00:00",
+  "total": 38,
+  "videos": [
+    {
+      "run_id": "47180613081",
+      "titulo": "El misterio del OVNI de Shag Harbour: ¿Desapareció sin rastro?",
+      "topic": "Incidente OVNI de Shag Harbour (Nueva Escocia, Canadá, 4 de octubre de 1967 — Objeto luminoso cayó al Atlántico e inició búsqueda militar of",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 132.38,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-03T19:32:22Z",
+      "expires_at": "2026-12-10T19:32:20Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47212245778",
+      "titulo": "Shag Harbour 1967: El OVNI que cayó en el Atlántico",
+      "topic": "Incidente OVNI de Shag Harbour (Nueva Escocia, Canadá, 4 de octubre de 1967 — Objeto luminoso cayó al Atlántico e inició búsqueda militar of",
+      "video_format": "long",
+      "visual_style": "real",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 307.0,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-03T22:14:49Z",
+      "expires_at": "2026-12-10T22:14:46Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47220512012",
+      "titulo": "El pozo del dinero de Oak Island: 230 años de misterios y hallazgos",
+      "topic": "El pozo del dinero de Oak Island (Nueva Escocia, Canadá, 1795-2026 — Excavación bicentenaria donde han hallado monedas romanas y oro sin tes",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 131.79,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-03T23:06:49Z",
+      "expires_at": "2026-12-10T23:06:47Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47276889196",
+      "titulo": "El Monstruo del Lago Nahuel Huapi: avistamientos y la expedición de 1922",
+      "topic": "El Monstruo del Lago Nahuel Huapi (Bariloche, Argentina, 1922 — Expedición oficial de Parques Nacionales tras avistamientos)",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 62.79,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T05:56:21Z",
+      "expires_at": "2026-12-11T05:56:19Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47276098844",
+      "titulo": "El Chupacabras de Canóvanas: la noche que devoró al ganado",
+      "topic": "El Chupacabras de Canóvanas (Canóvanas, Puerto Rico, 1995 — Ataques masivos a ganado con extracciones quirúrgicas)",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 58.0,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T05:49:16Z",
+      "expires_at": "2026-12-11T05:49:14Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47347864010",
+      "titulo": "Monstruo del Nahuel Huapi: avistamiento 1922 y expedición oficial",
+      "topic": "El Monstruo del Lago Nahuel Huapi (Neuquén, Argentina, avistamiento masivo 1922 — Expedición oficial de Parques Nacionales tras una criatura",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 119.12,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T14:11:20Z",
+      "expires_at": "2026-12-11T14:11:17Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47352762069",
+      "titulo": "La Isla de las Muñecas: el guardián de Xochimilco",
+      "topic": "La Isla de las Muñecas de Julián Santana Barrera (Xochimilco, México, 1950-2001 — Chinampa cubierta de muñecas colgadas por su cuidador como",
+      "video_format": "long",
+      "visual_style": "real",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 347.17,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T14:35:53Z",
+      "expires_at": "2026-12-11T14:35:51Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47355901067",
+      "titulo": "La Luz Mala: Esferas que acechan a los gauchos en Córdoba",
+      "topic": "La Luz Mala (Sierras de Córdoba, Argentina, desde el siglo XIX — Esferas luminosas que hipnotizan y atacan a los gauchos)",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 117.33,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T14:57:29Z",
+      "expires_at": "2026-12-11T14:57:26Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47360258229",
+      "titulo": "El Silbón: el lamento que atraviesa los llanos",
+      "topic": "El Silbón de los Llanos (Portuguesa, Venezuela y Colombia, folclore desde el siglo XIX — Espectro errante cuyo silbido lejano advierte que e",
+      "video_format": "short",
+      "visual_style": "pokemon",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 119.29,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T15:22:30Z",
+      "expires_at": "2026-12-11T15:22:27Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47401602927",
+      "titulo": "El OVNI de Coyame: El Roswell Mexicano",
+      "topic": "El OVNI de Coyame (Desierto de Chihuahua, México, 1974 — Supuesta colisión de objeto no identificado y operativo militar)",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 96.75,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T18:52:02Z",
+      "expires_at": "2026-12-11T18:52:01Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47407005948",
+      "titulo": "El OVNI de Coyame: ¿Mito o Roswell mexicano?",
+      "topic": "El OVNI de Coyame (Desierto de Chihuahua, México, 1974 — Supuesta colisión de objeto no identificado y operativo militar)",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 106.5,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T19:22:51Z",
+      "expires_at": "2026-12-11T19:22:50Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47412630671",
+      "titulo": "El Misterio de la Isla de las Muñecas en Xochimilco",
+      "topic": "La Isla de las Muñecas",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 123.29,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T19:54:17Z",
+      "expires_at": "2026-12-11T19:54:15Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47421084515",
+      "titulo": "El Nahual de Texcoco: Bestia en la Bruma",
+      "topic": "El Nahual de Texcoco (Texcoco, Estado de México, 2012 — Testimonios policiales de una criatura transformándose en bestia)",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 143.38,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T20:44:55Z",
+      "expires_at": "2026-12-11T20:44:53Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47423283229",
+      "titulo": "El OVNI de Coyame: Mito y Realidad en el Desierto",
+      "topic": "El OVNI de Coyame (Desierto de Chihuahua, México, 1974 — Colisión en pleno desierto e intervención militar encubierta)",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 114.33,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T20:58:25Z",
+      "expires_at": "2026-12-11T20:58:06Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47429951612",
+      "titulo": "El OVNI de la Base El Palomar: Misterio en el Aire de 1968",
+      "topic": "El OVNI de la Base Aérea El Palomar (Buenos Aires, Argentina, 1968 — Pilotos militares persiguieron un objeto metálico luminoso)",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 95.12,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T21:37:22Z",
+      "expires_at": "2026-12-11T21:37:21Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47432447128",
+      "titulo": "El Fantasma del Ártico: La Odisea del SS Baychimo",
+      "topic": "El misterio del SS Baychimo (Alaska, EE. UU., 1931 — Carguero abandonado navegó solo por el Ártico durante décadas)",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 123.04,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-04T21:53:40Z",
+      "expires_at": "2026-12-11T21:53:37Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47451238233",
+      "titulo": "El Misterio de los Fareros Desaparecidos de las Islas Flannan",
+      "topic": "El Faro de las Islas Flannan (Escocia, 1900 — La desaparición de los tres fareros)",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 110.46,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T00:04:00Z",
+      "expires_at": "2026-12-12T00:03:59Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47456091936",
+      "titulo": "El Enigma del Triángulo de las Bermudas",
+      "topic": "El triángulo de las Bermudas",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 146.04,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T00:45:30Z",
+      "expires_at": "2026-12-12T00:45:27Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47467010529",
+      "titulo": "El OVNI de Trindade: Las Fotos Oficiales de la Marina",
+      "topic": "El OVNI de Trindade (Isla de Trindade, Brasil, 1958 — Fotografías oficiales analizadas por la Marina brasileña)",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 102.21,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T02:25:17Z",
+      "expires_at": "2026-12-12T02:25:15Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47484101897",
+      "titulo": "El Poltergeist de Enfield: Voces y Misterio en Londres",
+      "topic": "El Poltergeist de Enfield y las hermanas Janet y Margaret Hodgson (Londres, Inglaterra, 1977-1979 — Caso paranormal investigado por policía,",
+      "video_format": "long",
+      "visual_style": "real",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 344.92,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T05:39:47Z",
+      "expires_at": "2026-12-12T05:39:43Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47486293989",
+      "titulo": "La Epidemia de Baile de 1518",
+      "topic": "La Epidemia de Baile iniciada por Frau Troffea (Estrasburgo, Francia, julio de 1518 — Cientos de habitantes bailaron sin control durante sem",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 128.13,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T06:00:03Z",
+      "expires_at": "2026-12-12T06:00:00Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47534736757",
+      "titulo": "El laberinto subterráneo de Malta y su sonido imposible",
+      "topic": "Hipogeo de Hal Saflieni (Malta, 2500 a.C. — Complejo subterráneo megalítico con una sala de resonancia acústica única)",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 128.77,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T15:15:21Z",
+      "expires_at": "2026-12-12T15:15:18Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47539377905",
+      "titulo": "Los demonios de la nieve: El misterio de los Namahage",
+      "topic": "Los Namahage de la península de Oga (Prefectura de Akita, Japón, tradición invernal de Año Nuevo — Figuras con máscaras oni y capas de paja ",
+      "video_format": "short",
+      "visual_style": "pokemon",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 113.79,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T16:03:45Z",
+      "expires_at": "2026-12-12T16:03:43Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47576178394",
+      "titulo": "La Planchada: La enfermera espectral del Hospital Juárez",
+      "topic": "La planchada la enfermera espectral del Hospital Juarez en la Ciudad de Mexico.",
+      "video_format": "short",
+      "visual_style": "pokemon",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 128.85,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-05T22:23:53Z",
+      "expires_at": "2026-12-12T22:23:50Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47665438997",
+      "titulo": "Derinkuyu: La Ciudad Subterránea",
+      "topic": "Los Túneles Subterráneos de Derinkuyu (Capadocia, Turquía, milenio VII a.C. — Ciudad oculta para miles de personas)",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 239.38,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-06T15:20:09Z",
+      "expires_at": "2026-12-13T15:20:05Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47682145496",
+      "titulo": "La Gran Concentración Ovni de 1965 en la Ciudad de México",
+      "topic": "El OVNI sobre el Estadio de la Ciudad de México (Ciudad de México, México, 1965 — Objeto metálico fotografiado en evento masivo)",
+      "video_format": "short",
+      "visual_style": "real",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 116.76,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-06T18:02:21Z",
+      "expires_at": "2026-12-13T18:02:19Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47700957910",
+      "titulo": "La Siguanaba: El Espectro de los Barrancos de Centroamérica",
+      "topic": "La Siguanaba de los barrancos y ríos (Centroamérica y México, folclore colonial y mesoamericano — Figura espectral nocturna de larga cabelle",
+      "video_format": "short",
+      "visual_style": "pokemon",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 103.64,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-06T21:02:30Z",
+      "expires_at": "2026-12-13T21:02:28Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47840170249",
+      "titulo": "Los Héroes Gemelos frente al Inframundo Maya",
+      "topic": "Los Héroes Gemelos Hunahpú e Ixbalanqué frente a Xibalbá en el Popol Vuh (Guatemala y Mesoamérica, tradición quiché — Dos hermanos desafían ",
+      "video_format": "long",
+      "visual_style": "pokemon",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 325.29,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-07T14:31:18Z",
+      "expires_at": "2026-12-14T14:31:15Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47991123672",
+      "titulo": "El Misterio de la Cueva de los Tayos",
+      "topic": "La Desaparición de los Arqueólogos en la Cueva de los Tayos (Morona Santiago, Ecuador, 1976 — Misterio tras expedición internacional)",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 148.93,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-08T05:09:14Z",
+      "expires_at": "2026-12-15T05:09:10Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "47995312000",
+      "titulo": "Nüwa y el Cataclismo: Cuando el Cielo se Desgarró",
+      "topic": "Nüwa reparando el cielo con piedras de cinco colores en el Huainanzi (China antigua, siglo II a. C. — Diosa creadora que selló la bóveda cel",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 138.26,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-08T05:39:52Z",
+      "expires_at": "2026-12-15T05:39:49Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48235887603",
+      "titulo": "El Destello en el Bosque: El Misterio de Travis Walton",
+      "topic": "El caso de Travis Walton en los bosques de Apache-Sitgreaves (Heber, Arizona, 5 de noviembre de 1975 — Trabajador forestal desapareció cinco",
+      "video_format": "short",
+      "visual_style": "real",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 118.38,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-09T05:30:49Z",
+      "expires_at": "2026-12-16T05:30:46Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48370230922",
+      "titulo": "El Archivo Oculto de la CIA sobre el Cataclismo Global",
+      "topic": "Chan Thomas, el relato de Adán y Eva serían recuerdos de Cataclismos y ¿por qué la CIA tiene un expediente sobre el libro?",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "",
+      "duration_seconds": 376.6,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-09T18:23:28Z",
+      "expires_at": "2026-12-16T18:23:21Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48374044880",
+      "titulo": "El expediente secreto de la CIA sobre el relato de Adán y Eva",
+      "topic": "Chan Thomas, el relato de Adán y Eva serían recuerdos de Cataclismos y ¿por qué la CIA tiene un expediente sobre el libro?",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 113.71,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-09T18:33:00Z",
+      "expires_at": "2026-12-16T18:32:57Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48473821850",
+      "titulo": "El Pishtaco: Misterios y sumarios judiciales en los Andes",
+      "topic": "El Pishtaco y el Degollador andino (Ayacucho, Perú, 1909 — Leyenda rural verificada en sumarios judiciales sobre extracción de grasa humana)",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 111.17,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-10T04:46:57Z",
+      "expires_at": "2026-12-17T04:46:54Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48475318388",
+      "titulo": "El Día que los Misiles Nucleares Cayeron en Silencio",
+      "topic": "El Incidente OVNI de Malmstrom reportado por Robert Salas (Montana, EE. UU., marzo de 1967 — Fallo simultáneo de misiles nucleares vinculado",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "",
+      "duration_seconds": 128.3,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-10T04:58:10Z",
+      "expires_at": "2026-12-17T04:58:07Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48598421337",
+      "titulo": "Cuando los esclavos romanos mandaban",
+      "topic": "Las Saturnales de la Antigua Roma (Roma, Italia, festividad del 17 al 23 de diciembre — Siete días invernales que invertían roles sociales e",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕰️ Crónica histórica insólita",
+      "duration_seconds": 99.97,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-10T16:58:06Z",
+      "expires_at": "2026-12-17T16:58:03Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48601331064",
+      "titulo": "El OVNI de Michigan que aterrorizó a los radares",
+      "topic": "El evento OVNI de Michigan rastreado por Jack Bushong (Lago Michigan, EE. UU., 8 de marzo de 1994 — Más de 300 testigos y el radar meteoroló",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "📂 Expediente / Enigma abierto",
+      "duration_seconds": 92.14,
+      "google_ai_backend": "aistudio",
+      "created_at": "2026-12-10T17:15:03Z",
+      "expires_at": "2026-12-17T17:15:01Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48619521903",
+      "titulo": "El misterio del SS Ourang Medan: El barco de la muerte",
+      "topic": "El misterio del SS Ourang Medan (Estrecho de Malaca, 1948 — Barco holandés hallado sin vida con toda su tripulación con expresiones de terro",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Mito / Leyenda inmersiva",
+      "duration_seconds": 136.26,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-10T18:49:45Z",
+      "expires_at": "2026-12-17T18:49:41Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    }
+  ]
+}
