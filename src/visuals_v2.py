@@ -1303,6 +1303,7 @@ def resolve_scene_visuals(
     topic: str = "",
     explicit_biome: str = "",
     archive_entities: list[str] | None = None,
+    visual_bible: str = "",
 ) -> list[Path]:
     """Resolve visuals: Local -> Scene 1 Hook (Veo/Nano Banana) -> Real Wikipedia ES/EN first -> Varied AI/Stock."""
     scene_num = int(scene.get("index", scene_idx + 1))
@@ -1330,6 +1331,12 @@ def resolve_scene_visuals(
         return resolved
 
     prompt_en = str(scene.get("prompt_imagen", "")).strip() or topic
+    vb_clean = (visual_bible or "").strip()[:180]
+    ai_prompt_en = (
+        f"{prompt_en}. Visual continuity: {vb_clean}"
+        if vb_clean and vb_clean.lower() not in prompt_en.lower()
+        else prompt_en
+    )
     search_query = str(scene.get("search_query", "")).strip()
     scene_place = str(scene.get("ubicacion_mapa", "")).strip()
     biome = detect_biome(topic, prompt_en, explicit_biome=explicit_biome)
@@ -1429,7 +1436,7 @@ def resolve_scene_visuals(
     if config.google_genmedia_mode in {"nano_banana", "veo_hybrid"}:
         try:
             nb_img, nb_label = _fetch_gemini_image(
-                prompt_en, config, state, biome=biome, topic=topic, scene_idx=scene_idx
+                ai_prompt_en, config, state, biome=biome, topic=topic, scene_idx=scene_idx
             )
             if nb_img is not None:
                 apply_visual_style(nb_img, config).save(out_path, quality=95)
@@ -1451,8 +1458,8 @@ def resolve_scene_visuals(
             return [out_path]
 
     fetchers = [
-        ("cloudflare", "Cloudflare FLUX", lambda: _fetch_cloudflare(prompt_en, config)),
-        ("ai_horde", "AI Horde", lambda: _fetch_ai_horde(prompt_en, config, biome=biome)),
+        ("cloudflare", "Cloudflare FLUX", lambda: _fetch_cloudflare(ai_prompt_en, config)),
+        ("ai_horde", "AI Horde", lambda: _fetch_ai_horde(ai_prompt_en, config, biome=biome)),
     ]
     for key, label, fn in fetchers:
         if key in state.disabled_providers:

@@ -150,7 +150,11 @@ async def run_build(
     active_biome = detect_biome(topic, str(script_data.get("entorno_visual") or ""), explicit_biome)
     use_remotion = should_use_remotion(work_cfg)
     engine_tag = f"⚛️ Remotion ({work_cfg.visual_style} · {work_cfg.narrative_tone})" if use_remotion else "🎞️ FFmpeg"
-    print(f"🎙️ Voz activa: {work_cfg.voice_profile_label} · Motor: {engine_tag}")
+    arch_lbl = str(script_data.get("archetype_label") or "").strip()
+    print(
+        f"🎙️ Voz activa: {work_cfg.voice_profile_label} · Motor: {engine_tag}"
+        + (f" · Enfoque: {arch_lbl}" if arch_lbl else "")
+    )
 
     atlas_map_bg: Path | None = None
     if work_cfg.visual_style == "atlas" and not use_remotion:
@@ -260,6 +264,7 @@ async def run_build(
                     topic=topic,
                     explicit_biome=active_biome,
                     archive_entities=list(script_data.get("entidades_archivo") or []),
+                    visual_bible=str(script_data.get("biblia_visual") or ""),
                 )
                 raw_media_first = raw_visuals[0] if raw_visuals else None
                 if (

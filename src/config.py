@@ -103,7 +103,7 @@ class Config:
     render_engine: str = _env("RENDER_ENGINE", "auto").lower()  # 'auto' (Remotion for Atlas if available), 'remotion', 'ffmpeg'
     video_format: str = _env("VIDEO_FORMAT", "short").lower()  # 'short' (9:16) or 'long' (16:9)
     visual_style: str = _env("VISUAL_STYLE", "cinematic").lower()  # 'cinematic', 'atlas', 'retro16', 'real', 'pokemon'
-    narrative_tone: str = _env("NARRATIVE_TONE", "tecnico").lower()  # 'tecnico' or 'mistico'
+    narrative_tone: str = _env("NARRATIVE_TONE", "auto").lower()  # 'auto', 'tecnico' or 'mistico'
     voice_style: str = _env("VOICE_STYLE", "auto").lower()
     watermark_text: str = _env("WATERMARK_TEXT", "document_ai")
     keep_veo_ambient_audio: bool = _env("KEEP_VEO_AMBIENT_AUDIO", "true").lower() == "true"

@@ -83,6 +83,8 @@ def send_approval_video(
     research_line = "<b>Investigación:</b> 🔎 Google Search en vivo\n" if metadata.get("grounded_with_search") else ""
     style_lbl = html.escape(str(metadata.get("visual_style", config.visual_style)))
     tone_lbl = html.escape(str(metadata.get("narrative_tone", config.narrative_tone)))
+    arch_lbl = html.escape(str(metadata.get("archetype_label") or "").strip())
+    arch_line = f"<b>Enfoque:</b> {arch_lbl}\n" if arch_lbl else ""
     engine_line = (
         f"<b>Motor:</b> ⚛️ Remotion ({style_lbl} · {tone_lbl})\n"
         if str(metadata.get("render_engine") or "").lower() == "remotion"
@@ -92,7 +94,8 @@ def send_approval_video(
         f"🎬 <b>document_ai V2 — Video listo</b>\n"
         f"<b>Formato:</b> {html.escape(str(metadata.get('video_format', config.video_format)))} · "
         f"<b>Estilo:</b> {html.escape(str(metadata.get('visual_style', config.visual_style)))}\n"
-        f"<b>Voz:</b> {voice_lbl}\n"
+        + arch_line
+        + f"<b>Voz:</b> {voice_lbl}\n"
         f"<b>Duración:</b> {mins}m {secs:02d}s · <b>Run ID:</b> <code>{html.escape(config.github_run_id)}</code>\n"
         + engine_line
         + research_line
