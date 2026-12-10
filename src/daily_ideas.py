@@ -116,6 +116,10 @@ def build_topic_step1_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
             [
+                {"text": "✨ Auto · Corto 9:16", "callback_data": "tone:auto:short"},
+                {"text": "✨ Auto · Largo 16:9", "callback_data": "tone:auto:long"},
+            ],
+            [
                 {"text": "🔬 Técnico · Corto 9:16", "callback_data": "tone:tecnico:short"},
                 {"text": "🔬 Técnico · Largo 16:9", "callback_data": "tone:tecnico:long"},
             ],
