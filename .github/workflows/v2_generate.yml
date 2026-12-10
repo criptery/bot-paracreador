@@ -32,11 +32,12 @@ on:
           - real
           - pokemon
       narrative_tone:
-        description: "Tono narrativo: tecnico o mistico"
+        description: "Tono narrativo: auto (Auto-Director inteligente), tecnico o mistico"
         required: false
-        default: "tecnico"
+        default: "auto"
         type: choice
         options:
+          - auto
           - tecnico
           - mistico
       tts_provider:
