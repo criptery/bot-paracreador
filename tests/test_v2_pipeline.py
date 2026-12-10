@@ -1112,6 +1112,186 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
         self.assertIn("RITMO VARIABLE DE ESCENAS", script_prompt)
         self.assertIn("biblia_visual", script_prompt)
 
+    def test_dual_backend_switch_routes_vertex_and_reverts_to_aistudio(self) -> None:
+        """GOOGLE_AI_BACKEND='vertex' routes script, TTS Alnilam, and Imagen 3 to GCP; 'aistudio' reverts cleanly."""
+        import wave as _wave
+        from src.tts_engine import _synthesize_gemini_tts
+        from src.vertex_ai import is_vertex_active, vertex_synthesize_tts
+
+        fake_sa = '{"type":"service_account","project_id":"demo-gcp-123","client_email":"bot@demo.iam.gserviceaccount.com"}'
+        cfg_vtx = Config(google_ai_backend="vertex", gcp_sa_json=fake_sa, gemini_api_key="AIzaShouldNotBeUsed")
+        cfg_ais = Config(google_ai_backend="aistudio", gcp_sa_json=fake_sa, gemini_api_key="AIzaStudioActive")
+        cfg_missing = Config(google_ai_backend="vertex", gcp_sa_json="", gemini_api_key="AIzaFallback")
+
+        self.assertTrue(is_vertex_active(cfg_vtx))
+        self.assertFalse(is_vertex_active(cfg_ais))
+        self.assertFalse(is_vertex_active(cfg_missing))
+        self.assertIn("Vertex TTS (Alnilam", cfg_vtx.voice_profile_label)
+        self.assertIn("Gemini TTS (Alnilam", cfg_ais.voice_profile_label)
+
+        # 1) Vertex Cloud TTS fallback uses Chirp3-HD-Alnilam + Bearer token (zero AI Studio calls)
+        buf = io.BytesIO()
+        with _wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(b"\x00\x00" * 24000)
+        wav_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        seen_vtx_urls: list[str] = []
+
+        def fake_vtx_tts_post(url, headers=None, json=None, timeout=120):
+            seen_vtx_urls.append(url)
+            if "texttospeech.googleapis.com" in url:
+                resp = mock.MagicMock(status_code=200, ok=True, text="ok")
+                resp.json.return_value = {"audioContent": wav_b64}
+                return resp
+            return mock.MagicMock(status_code=404, ok=False, text="not enabled")
+
+        with (
+            mock.patch("src.vertex_ai.get_vertex_auth", return_value=("ya29.fake_token", "demo-gcp-123")),
+            mock.patch("src.vertex_ai.requests.post", side_effect=fake_vtx_tts_post),
+        ):
+            audio_bytes, tts_lbl = vertex_synthesize_tts("Relato nocturno de prueba.", "Narra:", cfg_vtx)
+            self.assertTrue(audio_bytes.startswith(b"RIFF"))
+            self.assertIn("Chirp3-HD-Alnilam", tts_lbl)
+            self.assertTrue(any("texttospeech.googleapis.com" in u for u in seen_vtx_urls))
+            self.assertFalse(any("generativelanguage.googleapis.com" in u for u in seen_vtx_urls))
+
+            with tempfile.TemporaryDirectory() as tmp:
+                out_mp3 = Path(tmp) / "vtx.mp3"
+                dur, _ = _synthesize_gemini_tts("Relato nocturno de prueba.", out_mp3, cfg_vtx)
+                self.assertTrue(out_mp3.exists())
+                self.assertGreater(dur, 0.5)
+
+        # 2) Vertex Imagen 3 image generation routes through aiplatform :predict
+        png_buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (20, 40, 70)).save(png_buf, format="PNG")
+        img_b64 = base64.b64encode(png_buf.getvalue()).decode("ascii")
+
+        def fake_vtx_img_post(url, headers=None, json=None, timeout=90):
+            self.assertIn("aiplatform.googleapis.com", url)
+            self.assertIn(":predict", url)
+            resp = mock.MagicMock(status_code=200, ok=True, text="ok")
+            resp.json.return_value = {"predictions": [{"bytesBase64Encoded": img_b64}]}
+            return resp
+
+        state = VisualRunState()
+        with (
+            mock.patch("src.vertex_ai.get_vertex_auth", return_value=("ya29.fake_token", "demo-gcp-123")),
+            mock.patch("src.vertex_ai.requests.post", side_effect=fake_vtx_img_post),
+        ):
+            img, lbl = _fetch_gemini_image("Ancient Maya temple at dusk", cfg_vtx, state, biome="ruins")
+        self.assertIsNotNone(img)
+        self.assertIn("Vertex Imagen 3", lbl)
+        self.assertEqual(state.google_image_calls, 1)
+
+    def test_video_catalog_tracks_pending_partial_and_published_videos(self) -> None:
+        """Video catalog DB records 90-day generated videos and updates per-platform publish status."""
+        from src.video_catalog import (
+            list_pending_videos,
+            load_video_catalog,
+            record_generated_video,
+            record_published_video,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            meta = {
+                "titulo": "Hunahpú e Ixbalanqué contra Xibalbá",
+                "topic": "Los Héroes Gemelos del Popol Vuh",
+                "video_format": "short",
+                "visual_style": "cinematic",
+                "narrative_tone": "mistico",
+                "archetype_label": "📜 Mito / Leyenda inmersiva",
+                "duration_seconds": 105.4,
+                "google_ai_backend": "vertex",
+            }
+            record_generated_video(state_dir, meta, run_id="123456789", retention_days=90)
+            pending = list_pending_videos(state_dir)
+            self.assertEqual(len(pending), 1)
+            self.assertEqual(pending[0]["status"], "pending")
+            self.assertEqual(pending[0]["run_id"], "123456789")
+
+            # Publish to FB & TikTok -> partial (still shows up in /pendientes for YouTube!)
+            record_published_video(
+                state_dir,
+                "123456789",
+                {
+                    "facebook": "OK: https://fb.com/v/1",
+                    "tiktok": "OK: TikTok OK (inbox)",
+                    "youtube": "ERROR: token expired",
+                },
+            )
+            pending_after = list_pending_videos(state_dir)
+            self.assertEqual(len(pending_after), 1)
+            self.assertEqual(pending_after[0]["status"], "partial")
+            self.assertTrue(pending_after[0]["published"]["facebook"].startswith("https://"))
+            self.assertEqual(pending_after[0]["published"]["youtube"], "")
+
+            # Now publish to YouTube -> fully published (leaves pending list!)
+            record_published_video(
+                state_dir,
+                "123456789",
+                {"youtube": "OK: https://youtube.com/shorts/abc"},
+            )
+            self.assertEqual(list_pending_videos(state_dir), [])
+            all_rows = load_video_catalog(state_dir)
+            self.assertEqual(all_rows[0]["status"], "published")
+
+            # Sync existing GitHub artifacts: imports new live video-bundle-999, skips expired & existing 123456789
+            import zipfile as _zipfile
+            from src.video_catalog import sync_existing_github_artifacts
+
+            zbuf = io.BytesIO()
+            with _zipfile.ZipFile(zbuf, "w") as zf:
+                zf.writestr(
+                    "metadata.json",
+                    '{"titulo":"El Barco Mary Celeste","video_format":"short","visual_style":"atlas","duration_seconds":92.0}',
+                )
+            zip_bytes = zbuf.getvalue()
+
+            def fake_get(url, headers=None, timeout=45):
+                if "/actions/artifacts" in url:
+                    r = mock.MagicMock(status_code=200, ok=True)
+                    r.json.return_value = {
+                        "artifacts": [
+                            {
+                                "name": "video-bundle-999",
+                                "expired": False,
+                                "created_at": "2026-12-09T10:00:00Z",
+                                "expires_at": "2026-12-16T10:00:00Z",
+                                "archive_download_url": "https://api.github.com/download/999",
+                            },
+                            {
+                                "name": "video-bundle-123456789",
+                                "expired": False,
+                                "created_at": "2026-12-08T10:00:00Z",
+                                "expires_at": "2026-12-15T10:00:00Z",
+                                "archive_download_url": "https://api.github.com/download/123",
+                            },
+                            {
+                                "name": "video-bundle-old",
+                                "expired": True,
+                                "created_at": "2026-11-01T10:00:00Z",
+                                "expires_at": "2026-11-08T10:00:00Z",
+                                "archive_download_url": "https://api.github.com/download/old",
+                            },
+                        ]
+                    }
+                    return r
+                r = mock.MagicMock(status_code=200, ok=True, content=zip_bytes)
+                return r
+
+            with mock.patch("src.video_catalog.requests.get", side_effect=fake_get):
+                imp, skp = sync_existing_github_artifacts(state_dir, "user/bot-paranormalV2", "ghp_fake")
+            self.assertEqual(imp, 1)
+            self.assertEqual(skp, 1)
+            pending_sync = list_pending_videos(state_dir)
+            self.assertEqual(len(pending_sync), 1)
+            self.assertEqual(pending_sync[0]["run_id"], "999")
+            self.assertEqual(pending_sync[0]["titulo"], "El Barco Mary Celeste")
+
 
 if __name__ == "__main__":
     unittest.main()
