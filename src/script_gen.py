@@ -12,6 +12,7 @@ import requests
 from groq import Groq
 
 from .config import Config
+from .vertex_ai import is_vertex_active, vertex_generate_text
 
 PREFERRED_GROQ_MODELS = [
     "llama-3.3-70b-versatile",
@@ -125,6 +126,22 @@ def _call_gemini(prompt: str, api_key: str, model: str, temperature: float = 0.3
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={api_key}"
     )
+    if use_vertex:
+        try:
+            raw_brief, sources, vtx_model = vertex_generate_text(
+                research_prompt, config, temperature=0.2, json_mode=False, use_google_search=True
+            )
+            if raw_brief and len(raw_brief) >= 80:
+                brief, entities = _parse_archive_entities(raw_brief)
+                print(
+                    f"🔎 Investigación en vivo en Vertex AI ({vtx_model}): {len(sources)} fuentes"
+                    + (f" · entidades archivo: {', '.join(entities[:3])}" if entities else "")
+                )
+                return brief[:4500], sources[:6], entities
+        except Exception as exc:
+            print(f"   ℹ️ Investigación Google Search en Vertex AI omitida ({exc}).")
+        return "", [], []
+
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": temperature, "responseMimeType": "application/json"},
@@ -141,11 +158,14 @@ def call_llm_json(
     prefer_gemini: bool = True,
     temperature: float = 0.35,
 ) -> dict[str, Any]:
-    """Call Gemini (Flash/Pro) or Groq with retries and strict JSON extraction."""
+    """Call Vertex AI Gemini, AI Studio Gemini, or Groq with retries and strict JSON extraction."""
     groq_providers: list[tuple[str, str]] = []
     gemini_providers: list[tuple[str, str]] = []
+    use_vertex = is_vertex_active(config)
 
-    if config.gemini_api_key:
+    if use_vertex:
+        gemini_providers.append(("vertex", config.gemini_model or "gemini-2.5-flash"))
+    elif config.gemini_api_key:
         for gm in (config.gemini_model, "gemini-3.8-flash", "gemini-2.5-flash"):
             if ("gemini", gm) not in gemini_providers:
                 gemini_providers.append(("gemini", gm))
@@ -155,23 +175,26 @@ def call_llm_json(
 
     providers = (gemini_providers + groq_providers) if prefer_gemini else (groq_providers + gemini_providers)
     if not providers:
-        raise RuntimeError("Configura GEMINI_API_KEY o GROQ_API_KEY para generar el guion V2.")
+        raise RuntimeError("Configura GCP_SA_JSON (Vertex), GEMINI_API_KEY o GROQ_API_KEY para generar el guion V2.")
 
     last_err = "Sin respuesta"
     for provider, model in providers:
         for attempt in range(3):
             try:
-                raw = (
-                    _call_gemini(prompt, config.gemini_api_key, model, temperature=temperature)
-                    if provider == "gemini"
-                    else _call_groq(prompt, config.groq_api_key, model, temperature=temperature)
-                )
+                if provider == "vertex":
+                    raw, _, _ = vertex_generate_text(
+                        prompt, config, temperature=temperature, json_mode=True, use_google_search=False
+                    )
+                elif provider == "gemini":
+                    raw = _call_gemini(prompt, config.gemini_api_key, model, temperature=temperature)
+                else:
+                    raw = _call_groq(prompt, config.groq_api_key, model, temperature=temperature)
                 parsed = json.loads(strip_json_fences(raw))
                 if isinstance(parsed, dict):
                     return parsed
             except Exception as exc:
                 last_err = f"{provider}/{model}: {exc}"
-                if any(tok in str(exc) for tok in ("404", "400", "401", "403", "decommissioned")):
+                if any(tok in str(exc) for tok in ("404", "400", "401", "403", "decommissioned", "Permiso denegado")):
                     break
                 time.sleep(2 * (attempt + 1))
     raise RuntimeError(f"No se pudo generar JSON válido: {last_err}")
@@ -250,7 +273,7 @@ def classify_narrative_archetype(
         fallback_arch = "expediente"
 
     # Grounded low-temperature LLM classification when Auto-Director ('auto') is active
-    if (config.gemini_api_key or config.groq_api_key) and req_tone == "auto":
+    if (config.gemini_api_key or config.groq_api_key or is_vertex_active(config)) and req_tone == "auto":
         opts_desc = "\n".join(
             f'- "{k}": {ARCHETYPE_LABELS[k]}' for k in allowed
         )
@@ -346,8 +369,9 @@ def _parse_archive_entities(brief: str) -> tuple[str, list[str]]:
 
 
 def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, list[str], list[str]]:
-    """Run live Google Search Grounding via Gemini to build a verified factual dossier + archive entities."""
-    if not (config.gemini_api_key and config.enable_google_search_research):
+    """Run live Google Search Grounding via Vertex AI or AI Studio Gemini to build a verified dossier."""
+    use_vertex = is_vertex_active(config)
+    if not ((use_vertex or config.gemini_api_key) and config.enable_google_search_research):
         return "", [], []
 
     if config.narrative_tone == "auto":
@@ -407,6 +431,22 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
             "(lugares exactos, edificios, aeronaves, monumentos o artefactos históricos del caso), separadas por '|':\n"
             "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
         )
+    if use_vertex:
+        try:
+            raw_brief, sources, vtx_model = vertex_generate_text(
+                research_prompt, config, temperature=0.2, json_mode=False, use_google_search=True
+            )
+            if raw_brief and len(raw_brief) >= 80:
+                brief, entities = _parse_archive_entities(raw_brief)
+                print(
+                    f"🔎 Investigación en vivo en Vertex AI ({vtx_model}): {len(sources)} fuentes"
+                    + (f" · entidades archivo: {', '.join(entities[:3])}" if entities else "")
+                )
+                return brief[:4500], sources[:6], entities
+        except Exception as exc:
+            print(f"   ℹ️ Investigación Google Search en Vertex AI omitida ({exc}).")
+        return "", [], []
+
     payload = {
         "contents": [{"parts": [{"text": research_prompt}]}],
         "tools": [{"google_search": {}}],

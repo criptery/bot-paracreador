@@ -79,7 +79,12 @@ def send_approval_video(
     src_line = " · ".join(f"{html.escape(str(k))} x{int(v)}" for k, v in sources.items()) if sources else ""
     voice_lbl = html.escape(str(metadata.get("voice_profile_label") or config.voice_profile_label))
     est_usd = float(metadata.get("estimated_google_usd") or 0.0)
-    usd_line = f"<b>Crédito Google API est.:</b> ~${est_usd:.2f} USD\n" if est_usd > 0 else ""
+    backend_tag = (
+        "GCP Free Credit · Vertex AI"
+        if str(metadata.get("google_ai_backend") or config.google_ai_backend).lower() == "vertex"
+        else "AI Studio $10/mes"
+    )
+    usd_line = f"<b>Crédito ({backend_tag}) est.:</b> ~${est_usd:.2f} USD\n" if est_usd > 0 else f"<b>Backend IA:</b> {backend_tag}\n"
     research_line = "<b>Investigación:</b> 🔎 Google Search en vivo\n" if metadata.get("grounded_with_search") else ""
     style_lbl = html.escape(str(metadata.get("visual_style", config.visual_style)))
     tone_lbl = html.escape(str(metadata.get("narrative_tone", config.narrative_tone)))

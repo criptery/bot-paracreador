@@ -128,7 +128,11 @@ class Config:
     gemini_tts_voice: str = _env("GEMINI_TTS_VOICE", "Alnilam")
     gemini_tts_speed: float = float(_env("GEMINI_TTS_SPEED", "1.05"))
 
-    # LLM Providers
+    # LLM & Google AI Backend ('aistudio' = $10/mo dev credit, 'vertex' = GCP Free Credit via Service Account)
+    google_ai_backend: str = _env("GOOGLE_AI_BACKEND", "aistudio").lower()
+    gcp_sa_json: str = _env("GCP_SA_JSON")
+    gcp_project_id: str = _env("GCP_PROJECT_ID")
+    gcp_location: str = _env("GCP_LOCATION", "us-central1")
     groq_api_key: str = _env("GROQ_API_KEY")
     gemini_api_key: str = _env("GEMINI_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -211,11 +215,13 @@ class Config:
             g_pool = GEMINI_TTS_POOLS.get(self.narrative_tone, GEMINI_TTS_POOLS["tecnico"])
             object.__setattr__(self, "gemini_tts_voice", random.choice(g_pool))
         if not self.voice_profile_label:
-            if self.tts_provider == "gemini" and self.gemini_api_key:
+            use_vtx = self.google_ai_backend in {"vertex", "auto"} and bool(self.gcp_sa_json)
+            if self.tts_provider == "gemini" and (self.gemini_api_key or use_vtx):
+                tag = "Vertex TTS" if use_vtx and self.google_ai_backend == "vertex" else "Gemini TTS"
                 object.__setattr__(
                     self,
                     "voice_profile_label",
-                    f"Gemini TTS ({self.gemini_tts_voice} · x{self.gemini_tts_speed:.2f})",
+                    f"{tag} ({self.gemini_tts_voice} · x{self.gemini_tts_speed:.2f})",
                 )
             else:
                 object.__setattr__(self, "voice_profile_label", profile["label"])

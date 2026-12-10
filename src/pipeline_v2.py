@@ -21,6 +21,7 @@ from .atlas_gfx import (
 from .branding import generate_cover_flash_clip, generate_outro_clip, generate_thumbnail
 from .budget_guard import format_budget_report, record_video_usage
 from .config import Config, load_config
+from .vertex_ai import is_vertex_active
 from .daily_ideas import record_topics_in_history
 from .editor_ffmpeg import (
     assemble_final_video,
@@ -124,6 +125,10 @@ async def run_build(
         gemini_tts_model=config.gemini_tts_model,
         gemini_tts_voice=config.gemini_tts_voice,
         gemini_tts_speed=config.gemini_tts_speed,
+        google_ai_backend=config.google_ai_backend,
+        gcp_sa_json=config.gcp_sa_json,
+        gcp_project_id=config.gcp_project_id,
+        gcp_location=config.gcp_location,
         groq_api_key=config.groq_api_key,
         gemini_api_key=config.gemini_api_key,
         gemini_model=config.gemini_model,
@@ -149,10 +154,12 @@ async def run_build(
     explicit_biome = str(script_data.get("tipo_bioma") or "").strip()
     active_biome = detect_biome(topic, str(script_data.get("entorno_visual") or ""), explicit_biome)
     use_remotion = should_use_remotion(work_cfg)
+    active_backend = "vertex" if is_vertex_active(work_cfg) else "aistudio"
+    script_data["google_ai_backend"] = active_backend
     engine_tag = f"⚛️ Remotion ({work_cfg.visual_style} · {work_cfg.narrative_tone})" if use_remotion else "🎞️ FFmpeg"
     arch_lbl = str(script_data.get("archetype_label") or "").strip()
     print(
-        f"🎙️ Voz activa: {work_cfg.voice_profile_label} · Motor: {engine_tag}"
+        f"🎙️ Voz activa: {work_cfg.voice_profile_label} · Backend IA: {active_backend} · Motor: {engine_tag}"
         + (f" · Enfoque: {arch_lbl}" if arch_lbl else "")
     )
 

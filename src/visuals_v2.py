@@ -18,6 +18,7 @@ import requests
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from .config import Config
+from .vertex_ai import is_vertex_active, vertex_generate_image
 
 USER_AGENT = "DocumentAIBotV2/2.1 (hybrid Google AI Pro documentary pipeline)"
 VIDEO_EXTS = (".mp4", ".mov", ".webm")
@@ -527,9 +528,10 @@ def _fetch_gemini_image(
     topic: str = "",
     scene_idx: int = 0,
 ) -> tuple[Image.Image | None, str]:
-    """Generate a visually distinct, biome-safe image via Nano Banana API (with Image Search Grounding)."""
+    """Generate a visually distinct, biome-safe image via Vertex AI (Imagen 3) or AI Studio (Nano Banana)."""
+    use_vertex = is_vertex_active(config)
     if (
-        not config.gemini_api_key
+        not (use_vertex or config.gemini_api_key)
         or config.google_genmedia_mode not in {"nano_banana", "veo_hybrid"}
         or "google_image" in state.disabled_providers
     ):
@@ -567,6 +569,24 @@ def _fetch_gemini_image(
         )
     )
     aspect = "16:9" if config.is_long else "9:16"
+    if use_vertex:
+        est_cost = 0.040
+        if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
+            print(
+                f"   💰 Tope por video alcanzado (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f}); "
+                "usando respaldo gratuito."
+            )
+            state.disabled_providers.add("google_image")
+            return None, ""
+        raw_bytes, vtx_label = vertex_generate_image(full_prompt, aspect, config)
+        if raw_bytes:
+            img = Image.open(io.BytesIO(raw_bytes))
+            img.load()
+            state.google_image_calls += 1
+            state.estimated_google_usd += est_cost
+            return img, vtx_label
+        return None, ""
+
     headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
 
     for model in candidates:

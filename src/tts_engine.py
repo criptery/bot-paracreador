@@ -17,6 +17,7 @@ import edge_tts
 import requests
 
 from .config import VOICE_PROFILES, Config
+from .vertex_ai import is_vertex_active, vertex_synthesize_tts
 
 SUB_STOPWORDS = {
     "EL", "LA", "LOS", "LAS", "UN", "UNA", "UNOS", "UNAS", "DE", "DEL", "AL",
@@ -369,36 +370,41 @@ def _synthesize_gemini_tts(
     block_idx: int = 0,
     total_blocks: int = 1,
 ) -> tuple[float, list[WordTiming]]:
-    """Synthesize with Gemini TTS (3.8 Interactions primary -> 3.8 Lite -> 2.5 classic) keeping ONE voice."""
-    if not config.gemini_api_key:
-        raise RuntimeError("GEMINI_API_KEY no configurada para Gemini TTS")
-
-    # Build ordered cascade: configured model first, then modern 3.8 Flash / Lite, then classic 2.5 preview
-    candidates: list[tuple[str, str]] = []
-    cfg_model = (config.gemini_tts_model or "").strip()
-    if cfg_model:
-        api_kind = "classic" if "2.5" in cfg_model else "interactions"
-        candidates.append((api_kind, cfg_model))
-    for kind, mdl in (
-        ("interactions", "gemini-3.8-flash-tts"),
-        ("interactions", "gemini-3.8-flash-lite-tts"),
-        ("classic", "gemini-2.5-flash-preview-tts"),
-    ):
-        if (kind, mdl) not in candidates:
-            candidates.append((kind, mdl))
+    """Synthesize with Vertex AI / Cloud TTS (when GOOGLE_AI_BACKEND=vertex) or AI Studio Gemini TTS keeping ONE voice."""
+    use_vertex = is_vertex_active(config)
+    if not (use_vertex or config.gemini_api_key):
+        raise RuntimeError("Ni GCP_SA_JSON (Vertex) ni GEMINI_API_KEY están configuradas para TTS")
 
     audio_bytes: bytes | None = None
     errors: list[str] = []
-    for api_kind, model in candidates:
-        try:
-            if api_kind == "interactions":
-                audio_bytes = _call_gemini_tts_interactions(text, model, config, block_idx, total_blocks)
-            else:
-                audio_bytes = _call_gemini_tts_classic(text, model, config, block_idx, total_blocks)
-            break
-        except Exception as exc:
-            errors.append(str(exc))
-            print(f"   ℹ️ Gemini TTS {model} ({api_kind}) no respondió: {exc}")
+    if use_vertex:
+        _, style_dir = _gemini_tts_persona_prompts(config.narrative_tone, block_idx, total_blocks)
+        audio_bytes, _ = vertex_synthesize_tts(text, style_dir, config)
+    else:
+        # Build ordered cascade: configured model first, then modern 3.8 Flash / Lite, then classic 2.5 preview
+        candidates: list[tuple[str, str]] = []
+        cfg_model = (config.gemini_tts_model or "").strip()
+        if cfg_model:
+            api_kind = "classic" if "2.5" in cfg_model else "interactions"
+            candidates.append((api_kind, cfg_model))
+        for kind, mdl in (
+            ("interactions", "gemini-3.8-flash-tts"),
+            ("interactions", "gemini-3.8-flash-lite-tts"),
+            ("classic", "gemini-2.5-flash-preview-tts"),
+        ):
+            if (kind, mdl) not in candidates:
+                candidates.append((kind, mdl))
+
+        for api_kind, model in candidates:
+            try:
+                if api_kind == "interactions":
+                    audio_bytes = _call_gemini_tts_interactions(text, model, config, block_idx, total_blocks)
+                else:
+                    audio_bytes = _call_gemini_tts_classic(text, model, config, block_idx, total_blocks)
+                break
+            except Exception as exc:
+                errors.append(str(exc))
+                print(f"   ℹ️ Gemini TTS {model} ({api_kind}) no respondió: {exc}")
 
     if audio_bytes is None:
         raise RuntimeError(" | ".join(errors) or "Todos los modelos Gemini TTS fallaron")
@@ -475,11 +481,11 @@ async def synthesize_scene_audio(
     text: str, out_mp3: Path, config: Config
 ) -> tuple[float, list[WordTiming]]:
     """Single-scene helper (kept for compatibility; pipeline uses synthesize_all_scenes_consistent)."""
-    if config.tts_provider == "gemini" and config.gemini_api_key:
+    if config.tts_provider == "gemini" and (config.gemini_api_key or is_vertex_active(config)):
         try:
             return _synthesize_gemini_tts(text, out_mp3, config)
         except Exception as exc:
-            print(f"   ⚠️ Gemini TTS no disponible ({exc}); usando edge-tts ({config.tts_voice})...")
+            print(f"   ⚠️ Gemini/Vertex TTS no disponible ({exc}); usando edge-tts ({config.tts_voice})...")
     return await _synthesize_edge_tts(text, out_mp3, config)
 
 
@@ -535,8 +541,10 @@ async def synthesize_all_scenes_consistent(
     edge_label = VOICE_PROFILES.get(config.voice_style, {}).get("label") or config.tts_voice
     pace_sec = float(os.getenv("GEMINI_TTS_PACE_SEC", "2.0"))
 
-    if config.tts_provider == "gemini" and config.gemini_api_key:
-        label = f"Gemini TTS ({config.gemini_tts_voice} · x{config.gemini_tts_speed:.2f})"
+    use_vertex = is_vertex_active(config)
+    if config.tts_provider == "gemini" and (config.gemini_api_key or use_vertex):
+        tag = "Vertex TTS" if use_vertex else "Gemini TTS"
+        label = f"{tag} ({config.gemini_tts_voice} · x{config.gemini_tts_speed:.2f})"
 
         # 1) Preferred path: Short studio takes (3 scenes / <=135 words ~30-40s per take)
         # Prevents Gemini 2.5 preview-tts long-audio hiss buildup while avoiding per-scene tonal jumps.
