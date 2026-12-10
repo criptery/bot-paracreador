@@ -33,10 +33,11 @@ No necesitas tener tu computadora encendida ni saber programar para usarlo día 
 
 ## 🎨 2. Modos de narración, estilos visuales y voz
 
-### Tonos narrativos
-| Tono | Ideal para | Cómo construye el guion |
+### Tonos narrativos y Auto-Director (Personalidad A+C)
+| Modo | Ideal para | Cómo construye el guion |
 | :--- | :--- | :--- |
-| **🔬 Técnico** (`tecnico`) | Casos OVNI, misterios históricos, anomalías científicas, desapariciones. | Narración investigativa estilo expediente/archivo. Presenta cronología, testimonios y contrasta evidencia científica vs. misterio. |
+| **✨ Auto-Director** (`auto`, *Recomendado*) | Cualquier tema. | Investiga primero de forma **neutral** en Google Search y clasifica el tema en 1 de **5 arquetipos** (`📜 Mito`, `📂 Expediente`, `🕰️ Crónica histórica`, `🔬 Ciencia asombrosa` o `🏛️ Civilización perdida`), aplicando personalidad elegante + giro revelador, gancho de 3 segundos, ritmo variable y *biblia visual* coherente. |
+| **🔬 Técnico** (`tecnico`) | Casos OVNI, misterios históricos, ciencia y crónicas. | Narración investigativa ágil estilo expediente/archivo con giro revelador. |
 | **🔮 Místico** (`mistico`) | Mitología (*Popol Vuh*, dioses, héroes), leyendas tradicionales y folclore. | Relato 100% inmersivo del mito/leyenda **sin cuestionar su veracidad**. En **Corto (9:16)** sigue *Gancho → Relato → Legado y cierre*; en **Largo (16:9)** añade además sus posibles **funciones políticas, religiosas y sociales**. |
 
 ### Estilos visuales (todos con animaciones Remotion + respaldo automático FFmpeg)
