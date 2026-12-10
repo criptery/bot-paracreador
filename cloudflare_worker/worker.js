@@ -123,6 +123,121 @@ async function dispatchWorkflow(env, workflowFile, inputs) {
   }
 }
 
+async function fetchVideoCatalog(env) {
+  const branch = env.GITHUB_BRANCH || "main";
+  const url = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/state/video_catalog.json?ref=${encodeURIComponent(branch)}`;
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      Accept: "application/vnd.github.raw+json",
+      "User-Agent": "telegram-video-bot-v2-worker",
+    },
+  });
+  if (res.status === 404) {
+    return [];
+  }
+  if (!res.ok) {
+    throw new Error(`GitHub catalog ${res.status}`);
+  }
+  const data = await res.json();
+  return Array.isArray(data?.videos) ? data.videos : Array.isArray(data) ? data : [];
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+async function handlePendingCatalog(env, chatId) {
+  let videos = [];
+  try {
+    videos = await fetchVideoCatalog(env);
+  } catch (err) {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: `⚠️ No pude leer el catálogo en GitHub (${err.message}).`,
+    });
+    return;
+  }
+
+  const nowMs = Date.now();
+  let publishedCount = 0;
+  const pending = [];
+  for (let i = videos.length - 1; i >= 0; i--) {
+    const v = videos[i] || {};
+    if (v.status === "published") {
+      publishedCount++;
+      continue;
+    }
+    const expMs = v.expires_at ? Date.parse(v.expires_at) : 0;
+    if (expMs && expMs < nowMs) {
+      continue;
+    }
+    pending.push(v);
+  }
+
+  if (pending.length === 0) {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text:
+        `📚 <b>Biblioteca V2</b>\n` +
+        `No tienes videos pendientes por publicar.\n` +
+        `Total generados: <b>${videos.length}</b> · Publicados completos: <b>${publishedCount}</b>`,
+    });
+    return;
+  }
+
+  const shown = pending.slice(0, 8);
+  await tgApi(env, "sendMessage", {
+    chat_id: chatId,
+    parse_mode: "HTML",
+    text:
+      `📚 <b>Biblioteca V2 — Videos pendientes (${pending.length})</b>\n` +
+      `Total registrados: <b>${videos.length}</b> · Completos: <b>${publishedCount}</b>\n` +
+      `Mostrando los <b>${shown.length}</b> más recientes listos para publicar:`,
+  });
+
+  for (const v of shown) {
+    const rid = String(v.run_id || "");
+    const pub = v.published || {};
+    const ytMark = pub.youtube ? "✅" : "⬜";
+    const fbMark = pub.facebook ? "✅" : "⬜";
+    const ttMark = pub.tiktok ? "✅" : "⬜";
+    const expMs = v.expires_at ? Date.parse(v.expires_at) : 0;
+    const daysLeft = expMs ? Math.max(0, Math.ceil((expMs - nowMs) / 86400000)) : 90;
+    const dur = Math.round(Number(v.duration_seconds || 0));
+    const mins = Math.floor(dur / 60);
+    const secs = String(dur % 60).padStart(2, "0");
+
+    const buttons = [];
+    const missing = [];
+    if (!pub.youtube) missing.push({ text: "📺 YouTube", callback_data: `pub:${rid}:youtube` });
+    if (!pub.facebook) missing.push({ text: "📘 Facebook", callback_data: `pub:${rid}:facebook` });
+    if (!pub.tiktok) missing.push({ text: "🎵 TikTok", callback_data: `pub:${rid}:tiktok` });
+    if (missing.length > 1) {
+      buttons.push([{ text: "✅ Publicar en todas", callback_data: `pub:${rid}:all` }]);
+    }
+    if (missing.length > 0) {
+      buttons.push(missing);
+    }
+
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text:
+        `🎬 <b>${escapeHtml(v.titulo || v.topic || "Sin título")}</b>\n` +
+        `• ${escapeHtml(v.video_format || "short")} · ${escapeHtml(v.visual_style || "")} · ${mins}m ${secs}s\n` +
+        (v.archetype_label ? `• ${escapeHtml(v.archetype_label)}\n` : "") +
+        `• Estado: YT ${ytMark} · FB ${fbMark} · TT ${ttMark}\n` +
+        `• ⏳ Artifact disponible: <b>${daysLeft} días</b> · ID <code>${escapeHtml(rid)}</code>`,
+      reply_markup: { inline_keyboard: buttons },
+    });
+  }
+}
+
 async function handleMessage(env, message) {
   const chatId = String(message.chat.id);
   if (chatId !== String(env.ALLOWED_CHAT_ID)) {
@@ -140,9 +255,15 @@ async function handleMessage(env, message) {
         "🎬 <b>document_ai V2 — Bot Automatizado</b>\n\n" +
         "Envía el tema directamente o usa:\n" +
         "<code>/crear La Zona del Silencio (Mapimí, Durango, desde 1970)</code>\n" +
-        "<code>/ideas</code> — Recibe 3 temas verificados de tu nicho listos para generar con 1 toque\n\n" +
+        "<code>/ideas</code> — Recibe 3 temas verificados de tu nicho listos para generar con 1 toque\n" +
+        "<code>/pendientes</code> — Ver tu biblioteca de videos pendientes y publicarlos con 1 toque\n\n" +
         "El bot crea el guion, la voz única, los visuales bloqueados por bioma, mapas 3D Atlas, subtítulos y portada automáticamente, y te envía la vista previa para aprobar y publicar.",
     });
+    return;
+  }
+
+  if (text.startsWith("/pendientes") || text.startsWith("/catalogo")) {
+    await handlePendingCatalog(env, chatId);
     return;
   }
 
