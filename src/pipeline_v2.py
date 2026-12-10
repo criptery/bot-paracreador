@@ -23,6 +23,7 @@ from .budget_guard import format_budget_report, record_video_usage
 from .config import Config, load_config
 from .vertex_ai import is_vertex_active
 from .daily_ideas import record_topics_in_history
+from .video_catalog import record_generated_video
 from .editor_ffmpeg import (
     assemble_final_video,
     extract_frame_for_thumbnail,
@@ -446,6 +447,10 @@ async def run_build(
             record_topics_in_history(config.state_dir, [topic])
         except Exception:
             pass
+    try:
+        record_generated_video(config.state_dir, script_data, work_cfg.github_run_id, retention_days=90)
+    except Exception:
+        pass
 
     record_video_usage(
         config,

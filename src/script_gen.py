@@ -319,11 +319,11 @@ def _tone_instructions(narrative_tone: str, is_long: bool = False, archetype: st
         )
         return (
             f"{CHANNEL_PERSONALITY_AC}\n"
-            "ENFOQUE MITOLÓGICO E INMERSIVO: cuenta el mito o la leyenda desde adentro, con respeto "
-            "profundo por la tradición, los símbolos y la cosmovisión que le dieron vida; ritmo vivo y "
-            "cinematográfico (sin relleno ni lentitud). PROHIBIDO cuestionar la veracidad literal de los "
-            "hechos, desmentir la leyenda o usar lenguaje escéptico ('no hay pruebas', 'es solo un mito', "
-            f"'no ocurrió realmente').{extra}"
+            "ENFOQUE MITOLÓGICO E INMERSIVO CON RITMO ÁGIL: cuenta el mito o la leyenda desde adentro, con respeto "
+            "profundo por la tradición y los símbolos, PERO usando frases cortas, verbos de acción y giros rápidos "
+            "(PROHIBIDO escribir párrafos lentos, solemnes o descriptivos que aburran; cada escena debe avanzar la acción). "
+            "PROHIBIDO cuestionar la veracidad literal de los hechos, desmentir la leyenda o usar lenguaje escéptico "
+            f"('no hay pruebas', 'es solo un mito', 'no ocurrió realmente').{extra}"
         )
     if archetype == "cronica":
         return (

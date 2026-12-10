@@ -291,7 +291,7 @@ def vertex_synthesize_tts(
         "x-goog-user-project": project_id,
         "Content-Type": "application/json",
     }
-    # Slightly deeper/calmer cadence for mistico vs brisk investigative for tecnico
+    # Keep mistico snappy and engaging (never slow/sleepy) while preserving Alnilam's deep timber
     is_mistico = (config.narrative_tone or "").lower() == "mistico"
     chirp_voices = [
         ("es-US", f"es-US-Chirp3-HD-{voice_name}"),
@@ -305,7 +305,7 @@ def vertex_synthesize_tts(
             "audioConfig": {
                 "audioEncoding": "LINEAR16",
                 "sampleRateHertz": 24000,
-                "speakingRate": 0.97 if is_mistico else 1.03,
+                "speakingRate": 1.04 if is_mistico else 1.05,
             },
         }
         try:

@@ -199,15 +199,14 @@ def _gemini_tts_persona_prompts(
     )
     if narrative_tone == "mistico":
         sys_inst = (
-            "Eres un único narrador nocturno de relatos paranormales y leyendas oscuras en español neutro "
-            "latinoamericano. REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva de principio a fin el mismo registro "
-            "grave, íntimo, envolvente y enigmático, INCLUSO cuando el texto mencione fechas, nombres técnicos, "
-            "radares o informes oficiales. Jamás cambies a tono de noticiero, documental académico ni locutor "
-            "comercial. Ritmo fluido, continuo y natural, sin pausas largas."
+            "Eres un único narrador de mitología y leyendas en español neutro latinoamericano. "
+            "REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva de principio a fin un registro grave, envolvente "
+            "y enigmático (sin cambiar jamás a tono de noticiero), PERO con RITMO ÁGIL, DINÁMICO Y "
+            "CINEMATOGRÁFICO (prohibido narrar lento, monótono o con pausas largas). Avanza cada frase con energía narrativa viva."
         )
         inline_dir = (
-            "Narra en español latinoamericano con voz constante de relato nocturno místico y envolvente "
-            f"(prohibido volverla técnica o informativa aunque leas datos duros, ritmo fluido sin pausas largas).{cont_note} "
+            "Narra en español latinoamericano con voz mística envolvente pero RITMO ÁGIL, VIVO Y DINÁMICO "
+            f"(cero lentitud, cero pausas largas, energía cinematográfica constante).{cont_note} "
             "Texto a narrar: "
         )
     else:
@@ -238,9 +237,9 @@ def _gemini_tts_style_metadata(
     )
     if narrative_tone == "mistico":
         return (
-            "Neutral Latin American Spanish nocturnal storyteller, deep intimate enigmatic documentary voice, "
-            "consistent atmospheric mystery tone from start to finish even on dates or facts, fluid natural pace "
-            f"without long pauses.{cont}"
+            "Neutral Latin American Spanish cinematic mythology storyteller, deep enigmatic voice with "
+            "BRISK, DYNAMIC, ENERGETIC pacing — never slow, never sleepy, zero long pauses, crisp momentum "
+            f"from start to finish.{cont}"
         )
     return (
         "Neutral Latin American Spanish investigative documentary narrator, sober firm precise analytical voice, "
