@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-10T19:26:20+00:00",
-  "total": 38,
+  "updated_at": "2026-12-10T22:32:14+00:00",
+  "total": 39,
   "videos": [
     {
       "run_id": "47180613081",
@@ -717,6 +717,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-10T18:49:45Z",
       "expires_at": "2026-12-17T18:49:41Z",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48662124965",
+      "titulo": "El Juicio de Osiris y el secreto del pesaje del corazón",
+      "topic": "El Juicio de Osiris y el pesaje del corazón en el Libro de los Muertos (Antiguo Egipto, capítulo 125 — Ritual funerario donde el corazón se ",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Mito / Leyenda inmersiva",
+      "duration_seconds": 136.72,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-10T22:32:14+00:00",
+      "expires_at": "2027-03-10T22:32:14+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
