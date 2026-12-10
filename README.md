@@ -94,7 +94,8 @@ En tu repositorio de GitHub ve a:
 
 | Secreto | Obligatorio | Para qué sirve |
 | :--- | :---: | :--- |
-| `GEMINI_API_KEY` | **Sí** | Investigación con Google Search, guion, voz `Alnilam` e imágenes Nano Banana. |
+| `GEMINI_API_KEY` | **Sí** *(modo `aistudio`)* | Investigación con Google Search, guion, voz `Alnilam` e imágenes en AI Studio (\$10 USD/mes). |
+| `GCP_SA_JSON` | Opcional *(modo `vertex`)* | JSON completo de tu Cuenta de Servicio de Google Cloud para usar **Vertex AI + Cloud TTS** (*GCP Free Credit*). |
 | `TELEGRAM_BOT_TOKEN` | **Sí** | Permite a Actions enviarte la miniatura y vista previa a Telegram. |
 | `TELEGRAM_CHAT_ID` | **Sí** | Tu ID de chat personal de Telegram. |
 | `GROQ_API_KEY` | Recomendado | Respaldo gratuito de LLM para generar guiones. |
@@ -116,7 +117,9 @@ En tu repositorio de GitHub ve a:
 
 | Variable | Valor por defecto | Qué controla |
 | :--- | :--- | :--- |
-| `GOOGLE_GENMEDIA_MODE` | `nano_banana` | `nano_banana` (solo imágenes IA, ~$0.25/video), `veo_hybrid` (1 clip video + imágenes) u `off` (100% gratis). |
+| `GOOGLE_AI_BACKEND` | `aistudio` | **`aistudio`** (consume los \$10 USD/mes de AI Studio) o **`vertex`** (consume *GCP Free Credit* vía `GCP_SA_JSON`). Cambia en 5s sin tocar código. |
+| `GCP_LOCATION` | `us-central1` | Región de Vertex AI (opcional, `us-central1` recomendado). |
+| `GOOGLE_GENMEDIA_MODE` | `nano_banana` | `nano_banana` (solo imágenes IA, ~\$0.25–0.35/video), `veo_hybrid` (1 clip video + imágenes) u `off` (100% gratis). |
 | `GEMINI_TTS_VOICE` | `Alnilam` | Voz única fija de Gemini TTS para todos los modos. |
 | `GEMINI_TTS_SPEED` | `1.05` | Velocidad de narración (`1.00` normal, `1.05` ágil). |
 | `RENDER_ENGINE` | `auto` | `auto` (usa Remotion con respaldo automático FFmpeg), `remotion` o `ffmpeg`. |
