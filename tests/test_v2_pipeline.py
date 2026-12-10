@@ -292,7 +292,13 @@ class BudgetAndPlanningTests(unittest.TestCase):
             mock.patch("src.script_gen.research_topic_with_google_search", return_value=(brief, sources, entities)),
             mock.patch("src.script_gen.call_llm_json", side_effect=batch_responses),
         ):
-            script = create_script_v2("El OVNI de Coyame", cfg)
+            cfg_tec = Config(
+                gemini_api_key="AIzaTest",
+                video_format="short",
+                narrative_tone="tecnico",
+                num_scenes=10,
+            )
+            script = create_script_v2("El OVNI de Coyame", cfg_tec)
         self.assertEqual(len(script["escenas"]), 9)
         self.assertTrue(script["grounded_with_search"])
         self.assertEqual(script["entidades_archivo"], ["Coyame del Sotol", "Desierto de Chihuahua"])
@@ -1024,6 +1030,87 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
         self.assertIn("MODO MÍSTICO CORTO — GANCHO, RELATO Y LEGADO", sp_short)
         self.assertIn("PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO", sp_short)
         self.assertNotIn("FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES", sp_short)
+
+    def test_auto_director_classifies_grounded_archetypes_and_visual_bible(self) -> None:
+        """Auto-Director runs neutral research, classifies into 5 closed archetypes (temp 0.1), and sets biblia_visual."""
+        from src.script_gen import ARCHETYPE_LABELS
+
+        research_prompts: list[str] = []
+        llm_calls: list[tuple[float, str]] = []
+
+        def fake_post(url, headers=None, json=None, timeout=45):
+            research_prompts.append(json["contents"][0]["parts"][0]["text"])
+            resp = mock.MagicMock(status_code=200)
+            resp.json.return_value = {
+                "candidates": [{
+                    "content": {
+                        "parts": [{
+                            "text": (
+                                "En julio de 1518 en Estrasburgo ocurrió un evento histórico documentado donde decenas "
+                                "de personas bailaron sin parar durante días por estrés colectivo y crisis social.\n"
+                                "ENTIDADES_ARCHIVO: Estrasburgo | Catedral de Estrasburgo"
+                            )
+                        }]
+                    },
+                    "groundingMetadata": {"groundingChunks": [{"web": {"title": "Strasbourg 1518"}}]},
+                }]
+            }
+            return resp
+
+        def fake_llm_json(prompt, config, prefer_gemini=True, temperature=0.35):
+            llm_calls.append((temperature, prompt))
+            if "ARQUETIPOS PERMITIDOS" in prompt:
+                return {"arquetipo": "cronica", "razon": "Suceso histórico real documentado en 1518"}
+            return {
+                "titulo": "El verano en que Estrasburgo no pudo dejar de bailar",
+                "tipo_bioma": "medieval",
+                "entorno_visual": "16th century Strasbourg medieval plaza",
+                "biblia_visual": "1518 Strasbourg twilight cobblestone, warm torchlight and slate blue shadows, 35mm grain",
+                "ubicacion_lugar": "Strasbourg, France",
+                "ubicacion_etiqueta": "ESTRASBURGO, FRANCIA",
+                "pregunta_gancho": "¿Por qué bailaron sin parar en 1518?",
+                "epoca_o_dato": "JULIO DE 1518",
+                "pregunta_debate": "¿Crees que el estrés extremo puede quebrar a toda una ciudad?",
+                "comparativa": {
+                    "titulo_izq": "LO QUE OCURRIÓ",
+                    "texto_izq": "Decenas bailaron sin control en 1518.",
+                    "titulo_der": "EL GIRO HISTÓRICO",
+                    "texto_der": "Crisis extrema y presión social colectiva.",
+                },
+                "escenas": [
+                    {
+                        "narracion": f"Escena histórica {i + 1} sobre Estrasburgo en 1518.",
+                        "prompt_imagen": "Medieval Strasbourg square at dusk",
+                        "prompt_veo": "",
+                        "search_query": "Strasbourg",
+                        "capitulo": "EL ESTALLIDO",
+                        "pie_foto": "",
+                        "ubicacion_mapa": "Strasbourg, France" if i == 0 else "",
+                    }
+                    for i in range(config.num_scenes)
+                ],
+            }
+
+        cfg_auto = Config(gemini_api_key="AIzaTest", video_format="short", narrative_tone="auto", num_scenes=4)
+        with (
+            mock.patch("src.script_gen.requests.post", side_effect=fake_post),
+            mock.patch("src.script_gen.call_llm_json", side_effect=fake_llm_json),
+        ):
+            data = create_script_v2("La Plaga del Baile de 1518 en Estrasburgo", cfg_auto)
+
+        self.assertEqual(len(research_prompts), 1)
+        self.assertIn("NEUTRAL", research_prompts[0])
+        self.assertEqual(data["narrative_archetype"], "cronica")
+        self.assertEqual(data["archetype_label"], ARCHETYPE_LABELS["cronica"])
+        self.assertEqual(data["narrative_tone"], "tecnico")
+        self.assertIn("1518 Strasbourg", data["biblia_visual"])
+        # Classifier ran at low temperature 0.1; script prompt contains A+C + Hook 3s + Variable Pacing
+        self.assertAlmostEqual(llm_calls[0][0], 0.1, places=2)
+        script_prompt = llm_calls[1][1]
+        self.assertIn("CRÓNICA HISTÓRICA INSÓLITA", script_prompt)
+        self.assertIn("REGLA DE LOS PRIMEROS 3 SEGUNDOS", script_prompt)
+        self.assertIn("RITMO VARIABLE DE ESCENAS", script_prompt)
+        self.assertIn("biblia_visual", script_prompt)
 
 
 if __name__ == "__main__":
