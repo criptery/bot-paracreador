@@ -44,8 +44,8 @@ const computeSceneSeam = (
   const isPixel = visualStyle === "retro16" || visualStyle === "pokemon";
   const isMistico = narrativeTone === "mistico";
 
-  const enterFrames = Math.max(4, Math.round((isMistico ? 0.52 : 0.36) * fps));
-  const exitFrames = Math.max(4, Math.round((isMistico ? 0.42 : 0.30) * fps));
+  const enterFrames = Math.max(4, Math.round((isMistico ? 0.38 : 0.34) * fps));
+  const exitFrames = Math.max(4, Math.round((isMistico ? 0.28 : 0.26) * fps));
   const exitStart = Math.max(enterFrames + 1, sceneDur - exitFrames);
 
   let opacity = 1;
