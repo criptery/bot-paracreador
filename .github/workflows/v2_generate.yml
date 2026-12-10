@@ -64,6 +64,10 @@ jobs:
       REMOTION_LICENSE_KEY: ${{ secrets.REMOTION_LICENSE_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GOOGLE_AI_BACKEND: ${{ vars.GOOGLE_AI_BACKEND || 'aistudio' }}
+      GCP_SA_JSON: ${{ secrets.GCP_SA_JSON }}
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || '' }}
+      GCP_LOCATION: ${{ vars.GCP_LOCATION || 'us-central1' }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       ENABLE_GOOGLE_SEARCH_RESEARCH: ${{ vars.ENABLE_GOOGLE_SEARCH_RESEARCH || 'true' }}
       GOOGLE_GENMEDIA_MODE: ${{ vars.GOOGLE_GENMEDIA_MODE || 'nano_banana' }}

@@ -33,6 +33,10 @@ jobs:
       PYTHONUNBUFFERED: "1"
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GOOGLE_AI_BACKEND: ${{ vars.GOOGLE_AI_BACKEND || 'aistudio' }}
+      GCP_SA_JSON: ${{ secrets.GCP_SA_JSON }}
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || '' }}
+      GCP_LOCATION: ${{ vars.GCP_LOCATION || 'us-central1' }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
