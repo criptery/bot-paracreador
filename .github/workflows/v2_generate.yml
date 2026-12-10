@@ -141,14 +141,15 @@ jobs:
         with:
           name: video-bundle-${{ github.run_id }}
           path: output/
-          retention-days: 7
+          retention-days: 90
 
-      - name: Persist generated topic to ideas history
+      - name: Persist generated topic and video catalog
         if: always()
         run: |
-          if [ -f state/ideas_history.json ]; then
+          if [ -f state/ideas_history.json ] || [ -f state/video_catalog.json ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -f state/ideas_history.json
-            git diff --staged --quiet || (git commit -m "chore: record generated V2 topic [skip ci]" && git pull --rebase origin main && git push)
+            [ -f state/ideas_history.json ] && git add -f state/ideas_history.json
+            [ -f state/video_catalog.json ] && git add -f state/video_catalog.json
+            git diff --staged --quiet || (git commit -m "chore: update V2 ideas and video catalog [skip ci]" && git pull --rebase origin main && git push)
           fi
