@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-11T04:06:40+00:00",
-  "total": 40,
+  "updated_at": "2026-12-11T04:27:22+00:00",
+  "total": 41,
   "videos": [
     {
       "run_id": "47180613081",
@@ -756,6 +756,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-11T04:06:40+00:00",
       "expires_at": "2027-03-11T04:06:40+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48711651555",
+      "titulo": "El Misterio del Tepeyac: Historia de la Virgen de Guadalupe",
+      "topic": "Historia de La Virgen de Guadalupe",
+      "video_format": "long",
+      "visual_style": "real",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Mito / Leyenda inmersiva",
+      "duration_seconds": 275.88,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-11T04:27:22+00:00",
+      "expires_at": "2027-03-11T04:27:22+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
