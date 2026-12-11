@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-11T16:25:04+00:00",
-  "total": 44,
+  "updated_at": "2026-12-11T18:45:33+00:00",
+  "total": 45,
   "videos": [
     {
       "run_id": "47180613081",
@@ -834,6 +834,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-11T15:42:15+00:00",
       "expires_at": "2027-03-11T15:42:15+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48849637517",
+      "titulo": "Christa McAuliffe y el secreto del Challenger",
+      "topic": "Christa McAuliffe y la explosión del Challenger.",
+      "video_format": "short",
+      "visual_style": "real",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕰️ Crónica histórica insólita",
+      "duration_seconds": 136.09,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-11T18:45:33+00:00",
+      "expires_at": "2027-03-11T18:45:33+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
