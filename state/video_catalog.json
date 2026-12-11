@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-11T15:42:15+00:00",
+  "updated_at": "2026-12-11T16:25:04+00:00",
   "total": 44,
   "videos": [
     {
@@ -777,11 +777,12 @@
       "created_at": "2026-12-11T04:27:22+00:00",
       "expires_at": "2027-03-11T04:27:22+00:00",
       "published": {
-        "youtube": "",
+        "youtube": "https://www.youtube.com/watch?v=Zwy42sjyko0 (miniatura aplicada)",
         "facebook": "",
         "tiktok": ""
       },
-      "status": "pending"
+      "status": "partial",
+      "last_published_at": "2026-12-11T16:25:04+00:00"
     },
     {
       "run_id": "48715453078",
