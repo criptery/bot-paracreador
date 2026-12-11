@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-11T04:51:27+00:00",
-  "total": 42,
+  "updated_at": "2026-12-11T05:35:09+00:00",
+  "total": 43,
   "videos": [
     {
       "run_id": "47180613081",
@@ -794,6 +794,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-11T04:51:27+00:00",
       "expires_at": "2027-03-11T04:51:27+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48720837498",
+      "titulo": "La civilización perdida oculta bajo los cañones de EE. UU.",
+      "topic": "Teoría de civilización escondida en las cuevas de USA",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Mito / Leyenda inmersiva",
+      "duration_seconds": 140.1,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-11T05:35:09+00:00",
+      "expires_at": "2027-03-11T05:35:09+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
