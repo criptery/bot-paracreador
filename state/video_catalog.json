@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-11T13:49:55+00:00",
-  "total": 43,
+  "updated_at": "2026-12-11T15:42:15+00:00",
+  "total": 44,
   "videos": [
     {
       "run_id": "47180613081",
@@ -814,6 +814,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-11T05:35:09+00:00",
       "expires_at": "2027-03-11T05:35:09+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48815151740",
+      "titulo": "El pacto oculto del Ingenio Ledesma",
+      "topic": "El Familiar del Ingenio Ledesma (Jujuy, Argentina, 1920 — Entidad pactada que devoraba obreros azucareros durante la zafra)",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Mito / Leyenda inmersiva",
+      "duration_seconds": 124.1,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-11T15:42:15+00:00",
+      "expires_at": "2027-03-11T15:42:15+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
