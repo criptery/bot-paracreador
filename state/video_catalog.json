@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-11T13:15:05+00:00",
+  "updated_at": "2026-12-11T13:49:55+00:00",
   "total": 43,
   "videos": [
     {
@@ -759,10 +759,10 @@
       "published": {
         "youtube": "https://youtube.com/shorts/YIA-cPhjabM (miniatura aplicada)",
         "facebook": "https://www.facebook.com/1515624008300372/videos/1928394588150477",
-        "tiktok": "TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7718033731440658439)"
+        "tiktok": "TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7718042833738909704)"
       },
       "status": "published",
-      "last_published_at": "2026-12-11T13:15:05+00:00"
+      "last_published_at": "2026-12-11T13:49:55+00:00"
     },
     {
       "run_id": "48711651555",
