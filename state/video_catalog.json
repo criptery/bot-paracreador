@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-11T04:27:22+00:00",
-  "total": 41,
+  "updated_at": "2026-12-11T04:51:27+00:00",
+  "total": 42,
   "videos": [
     {
       "run_id": "47180613081",
@@ -775,6 +775,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-11T04:27:22+00:00",
       "expires_at": "2027-03-11T04:27:22+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "48715453078",
+      "titulo": "Los milagros de la Virgen de Guadalupe y sus enigmas",
+      "topic": "Los milagros más increíbles atribuidos a la Virgen de Guadalupe",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Mito / Leyenda inmersiva",
+      "duration_seconds": 152.72,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-11T04:51:27+00:00",
+      "expires_at": "2027-03-11T04:51:27+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
