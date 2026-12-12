@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-12T21:28:35+00:00",
-  "total": 47,
+  "updated_at": "2026-12-12T21:38:22+00:00",
+  "total": 48,
   "videos": [
     {
       "run_id": "47180613081",
@@ -895,6 +895,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-12T15:11:57+00:00",
       "expires_at": "2027-03-12T15:11:57+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49028990263",
+      "titulo": "El mito de las cuevas y personas desaparecidas en EE. UU.",
+      "topic": "Personas desaparecidas y las cuevas de Estados Unidos",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕰️ Crónica histórica insólita",
+      "duration_seconds": 110.85,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-12T21:38:22+00:00",
+      "expires_at": "2027-03-12T21:38:22+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
