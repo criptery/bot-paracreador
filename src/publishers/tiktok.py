@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -10,7 +12,6 @@ import requests
 
 from ..config import Config
 from . import get_platform_meta, get_social_post_caption
-from .instagram import stage_public_github_asset
 
 TIKTOK_CHUNK_SIZE = 10 * 1024 * 1024
 TIKTOK_SINGLE_CHUNK_MAX = 64 * 1024 * 1024
@@ -121,51 +122,114 @@ def publish_tiktok(video_path: Path, metadata: dict[str, Any], config: Config) -
     return f"TikTok OK ({status}, publish_id={publish_id})"
 
 
+def _render_card_to_tiktok_mp4(img_path: Path, out_mp4: Path, duration_sec: float = 6.0) -> Path:
+    """Convert a 4:5 or 9:16 social card JPG into a crisp 1080x1920 MP4 for TikTok FILE_UPLOAD (zero domain verification)."""
+    fps = 30
+    frames = max(60, int(round(duration_sec * fps)))
+    vf = (
+        "split[bg][fg];"
+        "[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:4[bgb];"
+        "[fg]scale=1080:1920:force_original_aspect_ratio=decrease[fgf];"
+        "[bgb][fgf]overlay=(W-w)/2:(H-h)/2,"
+        f"zoompan=z='min(zoom+0.0005,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps={fps},"
+        "format=yuv420p"
+    )
+    res = subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-loop", "1", "-i", str(img_path),
+            "-f", "lavfi", "-t", f"{duration_sec:.2f}", "-i", "anullsrc=r=44100:cl=stereo",
+            "-vf", vf,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+            "-c:a", "aac", "-b:a", "128k",
+            "-shortest", "-movflags", "+faststart",
+            str(out_mp4),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if res.returncode != 0 or not out_mp4.exists():
+        raise RuntimeError(f"FFmpeg no pudo preparar la tarjeta para TikTok: {res.stderr[-300:]}")
+    return out_mp4
+
+
+def _upload_tiktok_mp4_file(
+    mp4_path: Path,
+    access_token: str,
+    *,
+    is_direct: bool = False,
+    caption_text: str = "",
+) -> tuple[str, str]:
+    """Upload a local MP4 via TikTok FILE_UPLOAD (works without PULL_FROM_URL domain verification)."""
+    file_size = mp4_path.stat().st_size
+    chunk_size, total_chunks = compute_tiktok_chunks(file_size)
+    endpoint = (
+        "https://open.tiktokapis.com/v2/post/publish/video/init/"
+        if is_direct
+        else "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/"
+    )
+    payload: dict[str, Any] = {
+        "source_info": {
+            "source": "FILE_UPLOAD",
+            "video_size": file_size,
+            "chunk_size": chunk_size,
+            "total_chunk_count": total_chunks,
+        }
+    }
+    if is_direct:
+        payload["post_info"] = {
+            "title": (caption_text or "document_ai").strip()[:2200],
+            "privacy_level": "SELF_ONLY",
+        }
+    init_resp = requests.post(
+        endpoint,
+        headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"},
+        json=payload,
+        timeout=30,
+    )
+    if not init_resp.ok:
+        raise RuntimeError(f"TikTok FILE_UPLOAD init error ({init_resp.status_code}): {init_resp.text[:300]}")
+    data = init_resp.json().get("data", {})
+    upload_url, publish_id = data.get("upload_url"), str(data.get("publish_id") or "unknown")
+    with open(mp4_path, "rb") as vf:
+        for idx in range(total_chunks):
+            start = idx * chunk_size
+            end_excl = file_size if idx == total_chunks - 1 else min(file_size, start + chunk_size)
+            vf.seek(start)
+            put = requests.put(
+                upload_url,
+                headers={"Content-Range": f"bytes {start}-{end_excl - 1}/{file_size}", "Content-Type": "video/mp4"},
+                data=vf.read(end_excl - start),
+                timeout=180,
+            )
+            if not put.ok:
+                raise RuntimeError(f"TikTok upload chunk {idx + 1} error ({put.status_code}): {put.text[:250]}")
+    status = _poll_status(publish_id, access_token)
+    return status, publish_id
+
+
 def publish_tiktok_photo_post(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
-    """Publish a Photo Mode Story-Excerpt post to TikTok (inbox draft or direct) via /v2/post/publish/content/init/."""
+    """Publish post_card.jpg as a crisp 6s animated card via TikTok FILE_UPLOAD (no domain verification required)."""
     access_token = _refresh_tiktok_token(config)
     post_img = video_path.with_name("post_card.jpg")
     if not post_img.exists():
         post_img = video_path.with_name("thumbnail.jpg")
     if not post_img.exists():
-        raise FileNotFoundError("No se encontró post_card.jpg ni thumbnail.jpg para TikTok Photo Post.")
+        raise FileNotFoundError("No se encontró post_card.jpg ni thumbnail.jpg para TikTok Post.")
 
-    title, _, _ = get_platform_meta(metadata, "tiktok")
     caption = get_social_post_caption(metadata, mode=config.post_text_mode, platform="tiktok")
     is_direct = config.tiktok_mode.lower() == "direct"
-
-    with stage_public_github_asset(post_img, config) as public_img_url:
-        payload: dict[str, Any] = {
-            "post_info": {
-                "title": title[:90],
-                "description": caption[:4000],
-            },
-            "source_info": {
-                "source": "PULL_FROM_URL",
-                "photo_cover_index": 0,
-                "photo_images": [public_img_url],
-            },
-            "post_mode": "DIRECT_POST" if is_direct else "MEDIA_UPLOAD",
-            "media_type": "PHOTO",
-        }
-        if is_direct:
-            payload["post_info"]["privacy_level"] = "SELF_ONLY"
-
-        resp = requests.post(
-            "https://open.tiktokapis.com/v2/post/publish/content/init/",
-            headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"},
-            json=payload,
-            timeout=45,
+    with tempfile.TemporaryDirectory(prefix="tt_post_") as td:
+        card_mp4 = _render_card_to_tiktok_mp4(post_img, Path(td) / "tiktok_post_card.mp4", duration_sec=6.0)
+        status, publish_id = _upload_tiktok_mp4_file(
+            card_mp4, access_token, is_direct=is_direct, caption_text=caption
         )
-        if not resp.ok:
-            raise RuntimeError(f"TikTok Photo init error ({resp.status_code}): {resp.text[:280]}")
-        publish_id = str((resp.json().get("data") or {}).get("publish_id") or "unknown")
-        status = _poll_status(publish_id, access_token)
-    return f"TikTok Photo Post OK ({status}, publish_id={publish_id})"
+    return f"TikTok Post enviado ({status}, publish_id={publish_id})"
 
 
 def publish_tiktok_story(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
-    """Send 9:16 story.jpg to TikTok Inbox (MEDIA_UPLOAD) ready to publish as a 24h TikTok Story in 1 tap."""
+    """Send 9:16 story.jpg as a 5s HD clip to TikTok Inbox via FILE_UPLOAD ready to post as a 24h Story in 1 tap."""
     access_token = _refresh_tiktok_token(config)
     story_img = video_path.with_name("story.jpg")
     if not story_img.exists():
@@ -178,28 +242,9 @@ def publish_tiktok_story(video_path: Path, metadata: dict[str, Any], config: Con
     hook = str(social.get("story_hook") or title).strip()
     story_caption = f"{hook} {' '.join(tags_list[:4])}".strip()[:300]
 
-    with stage_public_github_asset(story_img, config) as public_img_url:
-        payload: dict[str, Any] = {
-            "post_info": {
-                "title": hook[:90],
-                "description": story_caption,
-            },
-            "source_info": {
-                "source": "PULL_FROM_URL",
-                "photo_cover_index": 0,
-                "photo_images": [public_img_url],
-            },
-            "post_mode": "MEDIA_UPLOAD",
-            "media_type": "PHOTO",
-        }
-        resp = requests.post(
-            "https://open.tiktokapis.com/v2/post/publish/content/init/",
-            headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"},
-            json=payload,
-            timeout=45,
+    with tempfile.TemporaryDirectory(prefix="tt_story_") as td:
+        story_mp4 = _render_card_to_tiktok_mp4(story_img, Path(td) / "tiktok_story_card.mp4", duration_sec=5.0)
+        status, publish_id = _upload_tiktok_mp4_file(
+            story_mp4, access_token, is_direct=False, caption_text=story_caption
         )
-        if not resp.ok:
-            raise RuntimeError(f"TikTok Story inbox error ({resp.status_code}): {resp.text[:280]}")
-        publish_id = str((resp.json().get("data") or {}).get("publish_id") or "unknown")
-        status = _poll_status(publish_id, access_token)
     return f"TikTok Story enviada a Bandeja ({status}, toca 'Tu Historia' en la app · id={publish_id})"
