@@ -87,9 +87,9 @@ function handleGet(url) {
     APP_NAME,
     `<p>Herramienta automatizada V2 de creación y publicación de videos documentales cortos (9:16) y largos (16:9).</p>
     <ul>
-      <li>Estilos: Cinemático, Atlas 3D / Expediente, Pixel Art Retro 16-bit, Fotos Reales y Pixel Art Pokémon.</li>
+      <li>Estilos: Auto-Director Inteligente, Cinemático (IA + Fotos Reales), Atlas Satelital y Pixel Art Retro 16-bit.</li>
       <li>Aprobación manual previa mediante bot privado de Telegram.</li>
-      <li>Distribución automatizada en YouTube, Facebook y TikTok del propietario.</li>
+      <li>Distribución automatizada de Videos, Posts con Extracto e Historias en YouTube, Instagram, Facebook y TikTok.</li>
     </ul>`
   );
 }
@@ -150,7 +150,7 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
-async function handlePendingCatalog(env, chatId) {
+async function handlePendingCatalog(env, chatId, includePostsAndStories = false) {
   let videos = [];
   try {
     videos = await fetchVideoCatalog(env);
@@ -167,9 +167,14 @@ async function handlePendingCatalog(env, chatId) {
   const pending = [];
   for (let i = videos.length - 1; i >= 0; i--) {
     const v = videos[i] || {};
+    const pub = v.published || {};
+    const hasPost = Boolean(pub.post_instagram || pub.post_facebook || pub.post_tiktok);
+    const hasStory = Boolean(pub.story_instagram || pub.story_facebook || pub.story_tiktok);
     if (v.status === "published") {
       publishedCount++;
-      continue;
+      if (!includePostsAndStories || (hasPost && hasStory)) {
+        continue;
+      }
     }
     const expMs = v.expires_at ? Date.parse(v.expires_at) : 0;
     if (expMs && expMs < nowMs) {
@@ -206,6 +211,7 @@ async function handlePendingCatalog(env, chatId) {
     const ytMark = pub.youtube ? "✅" : "⬜";
     const fbMark = pub.facebook ? "✅" : "⬜";
     const ttMark = pub.tiktok ? "✅" : "⬜";
+    const igMark = pub.instagram ? "✅" : "⬜";
     const expMs = v.expires_at ? Date.parse(v.expires_at) : 0;
     const daysLeft = expMs ? Math.max(0, Math.ceil((expMs - nowMs) / 86400000)) : 90;
     const dur = Math.round(Number(v.duration_seconds || 0));
@@ -214,15 +220,23 @@ async function handlePendingCatalog(env, chatId) {
 
     const buttons = [];
     const missing = [];
-    if (!pub.youtube) missing.push({ text: "📺 YouTube", callback_data: `pub:${rid}:youtube` });
-    if (!pub.facebook) missing.push({ text: "📘 Facebook", callback_data: `pub:${rid}:facebook` });
-    if (!pub.tiktok) missing.push({ text: "🎵 TikTok", callback_data: `pub:${rid}:tiktok` });
+    if (!pub.youtube) missing.push({ text: "📺 YT", callback_data: `pub:${rid}:youtube` });
+    if (!pub.facebook) missing.push({ text: "📘 FB", callback_data: `pub:${rid}:facebook` });
+    if (!pub.tiktok) missing.push({ text: "🎵 TT", callback_data: `pub:${rid}:tiktok` });
+    if (!pub.instagram) missing.push({ text: "📸 IG", callback_data: `pub:${rid}:instagram` });
     if (missing.length > 1) {
-      buttons.push([{ text: "✅ Publicar en todas", callback_data: `pub:${rid}:all` }]);
+      buttons.push([{ text: "✅ Publicar Video en todas", callback_data: `pub:${rid}:all` }]);
     }
     if (missing.length > 0) {
       buttons.push(missing);
     }
+    buttons.push([
+      { text: "📰 Post Extracto", callback_data: `pub:${rid}:posts` },
+      { text: "📲 Historias 24h", callback_data: `pub:${rid}:stories` },
+    ]);
+
+    const postMark = pub.post_instagram || pub.post_facebook || pub.post_tiktok ? "✅" : "⬜";
+    const storyMark = pub.story_instagram || pub.story_facebook || pub.story_tiktok ? "✅" : "⬜";
 
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
@@ -231,7 +245,8 @@ async function handlePendingCatalog(env, chatId) {
         `🎬 <b>${escapeHtml(v.titulo || v.topic || "Sin título")}</b>\n` +
         `• ${escapeHtml(v.video_format || "short")} · ${escapeHtml(v.visual_style || "")} · ${mins}m ${secs}s\n` +
         (v.archetype_label ? `• ${escapeHtml(v.archetype_label)}\n` : "") +
-        `• Estado: YT ${ytMark} · FB ${fbMark} · TT ${ttMark}\n` +
+        `• Video: YT ${ytMark} · FB ${fbMark} · TT ${ttMark} · IG ${igMark}\n` +
+        `• Extras: Post ${postMark} · Story ${storyMark}\n` +
         `• ⏳ Artifact disponible: <b>${daysLeft} días</b> · ID <code>${escapeHtml(rid)}</code>`,
       reply_markup: { inline_keyboard: buttons },
     });
@@ -256,14 +271,20 @@ async function handleMessage(env, message) {
         "Envía el tema directamente o usa:\n" +
         "<code>/crear La Zona del Silencio (Mapimí, Durango, desde 1970)</code>\n" +
         "<code>/ideas</code> — Recibe 3 temas verificados de tu nicho listos para generar con 1 toque\n" +
-        "<code>/pendientes</code> — Ver tu biblioteca de videos pendientes y publicarlos con 1 toque\n\n" +
+        "<code>/pendientes</code> — Ver videos pendientes por subir\n" +
+        "<code>/social</code> — Ver episodios pendientes de Post o Historia 24h (para publicar en otro horario)\n\n" +
         "El bot crea el guion, la voz única, los visuales bloqueados por bioma, mapas 3D Atlas, subtítulos y portada automáticamente, y te envía la vista previa para aprobar y publicar.",
     });
     return;
   }
 
+  if (text.startsWith("/social")) {
+    await handlePendingCatalog(env, chatId, true);
+    return;
+  }
+
   if (text.startsWith("/pendientes") || text.startsWith("/catalogo")) {
-    await handlePendingCatalog(env, chatId);
+    await handlePendingCatalog(env, chatId, false);
     return;
   }
 
@@ -294,20 +315,28 @@ async function handleMessage(env, message) {
   await tgApi(env, "sendMessage", {
     chat_id: chatId,
     parse_mode: "HTML",
-    text: `📝 <b>Paso 1/2 — Elige tono y formato (V2)</b>\n<b>Tema:</b> ${topic}`,
+    text: `📝 <b>Paso 1/2 — Elige modo y formato (V2)</b>\n<b>Tema:</b> ${topic}`,
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "✨ Auto · Corto 9:16", callback_data: "tone:auto:short" },
-          { text: "✨ Auto · Largo 16:9", callback_data: "tone:auto:long" },
+          { text: "⚡ Todo Auto · Corto 9:16", callback_data: "go:auto:short:auto" },
+          { text: "⚡ Todo Auto · Largo 16:9", callback_data: "go:auto:long:auto" },
         ],
         [
-          { text: "🔬 Técnico · Corto 9:16", callback_data: "tone:tecnico:short" },
-          { text: "🔬 Técnico · Largo 16:9", callback_data: "tone:tecnico:long" },
+          { text: "✨ Guion Auto (elegir visual) · 9:16", callback_data: "tone:auto:short" },
+          { text: "✨ Guion Auto (elegir visual) · 16:9", callback_data: "tone:auto:long" },
         ],
         [
-          { text: "🔮 Místico · Corto 9:16", callback_data: "tone:mistico:short" },
-          { text: "🔮 Místico · Largo 16:9", callback_data: "tone:mistico:long" },
+          { text: "🕵️ Thriller Expediente · 9:16", callback_data: "tone:expediente:short" },
+          { text: "⏱️ Bitácora Crónica · 9:16", callback_data: "tone:cronica:short" },
+        ],
+        [
+          { text: "🧪 Ensayo Paradoja · 9:16", callback_data: "tone:ciencia:short" },
+          { text: "🏛️ Efecto Dominó · 9:16", callback_data: "tone:civilizacion:short" },
+        ],
+        [
+          { text: "📜 Códice Mito · 9:16", callback_data: "tone:mito:short" },
+          { text: "🖼️ Retrato Icono · 9:16", callback_data: "tone:retrato:short" },
         ],
         [{ text: "❌ Cancelar", callback_data: "tone:cancel:0" }],
       ],
@@ -348,12 +377,18 @@ async function handleCallback(env, callback) {
     }
 
     await tgApi(env, "answerCallbackQuery", { callback_query_id: callback.id });
-    const toneLabel =
-      narrativeTone === "auto"
-        ? "✨ Auto-Director"
-        : narrativeTone === "mistico"
-          ? "🔮 Místico"
-          : "🔬 Técnico";
+    const toneNames = {
+      auto: "✨ Auto-Director (Deep Research)",
+      tecnico: "🔬 Técnico",
+      mistico: "🔮 Místico",
+      expediente: "🕵️ Thriller In Media Res",
+      cronica: "⏱️ Bitácora Minuto a Minuto",
+      ciencia: "🧪 Ensayo de Paradoja",
+      civilizacion: "🏛️ Efecto Dominó",
+      mito: "📜 Códice Vivo (Mito)",
+      retrato: "🖼️ Retrato de un Símbolo",
+    };
+    const toneLabel = toneNames[narrativeTone] || narrativeTone;
     const fmtLabel = videoFormat === "long" ? "Largo 16:9" : "Corto 9:16";
     await tgApi(env, "editMessageText", {
       chat_id: chatId,
@@ -363,15 +398,14 @@ async function handleCallback(env, callback) {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: "🗺️ Atlas / Expediente", callback_data: `go:${narrativeTone}:${videoFormat}:atlas` },
-            { text: "🕹️ Retro 16-bit", callback_data: `go:${narrativeTone}:${videoFormat}:retro16` },
+            { text: "✨ Visual Auto (Recomendado)", callback_data: `go:${narrativeTone}:${videoFormat}:auto` },
           ],
           [
-            { text: "🎬 Cinemático", callback_data: `go:${narrativeTone}:${videoFormat}:cinematic` },
-            { text: "📷 Fotos Reales", callback_data: `go:${narrativeTone}:${videoFormat}:real` },
+            { text: "🎬 Cinemático (IA + Fotos Reales)", callback_data: `go:${narrativeTone}:${videoFormat}:cinematic` },
+            { text: "🗺️ Atlas Satelital", callback_data: `go:${narrativeTone}:${videoFormat}:atlas` },
           ],
           [
-            { text: "🎮 Pixel Art Pokémon", callback_data: `go:${narrativeTone}:${videoFormat}:pokemon` },
+            { text: "🕹️ Pixel Art 16-bit", callback_data: `go:${narrativeTone}:${videoFormat}:retro16` },
             { text: "❌ Cancelar", callback_data: "tone:cancel:0" },
           ],
         ],
@@ -443,21 +477,34 @@ async function handleCallback(env, callback) {
     text: platforms === "cancel" ? "Video descartado" : `Publicando en ${platforms}...`,
   });
 
+  const hasCaption = Boolean(callback.message && callback.message.caption);
+  const editMethod = hasCaption ? "editMessageCaption" : "editMessageText";
+  const textField = hasCaption ? "caption" : "text";
+
   if (platforms === "cancel") {
-    await tgApi(env, "editMessageCaption", {
+    await tgApi(env, editMethod, {
       chat_id: chatId,
       message_id: messageId,
-      caption: `🗑️ Video V2 descartado (Run ID: ${runId}). No se publicó en redes.`,
+      [textField]: `🗑️ Video V2 descartado (Run ID: ${runId}). No se publicó en redes.`,
       reply_markup: { inline_keyboard: [] },
     });
     return;
   }
 
-  await tgApi(env, "editMessageCaption", {
+  // Keep the inline buttons alive so the user can trigger Video, Post Extracto, and Stories at DIFFERENT times!
+  const existingKeyboard = (callback.message && callback.message.reply_markup) || undefined;
+  const origContent = (hasCaption ? callback.message.caption : callback.message.text) || "";
+  const cleanBase = origContent.replace(/\n\n⏳ Última acción enviada:.+$/s, "");
+  const updatedContent = `${cleanBase}\n\n⏳ Última acción enviada: ${platforms} (Run ID: ${runId})`.slice(
+    0,
+    hasCaption ? 1000 : 3900,
+  );
+
+  await tgApi(env, editMethod, {
     chat_id: chatId,
     message_id: messageId,
-    caption: `⏳ Publicación V2 aprobada para: ${platforms} (Run ID: ${runId})...`,
-    reply_markup: { inline_keyboard: [] },
+    [textField]: updatedContent,
+    reply_markup: existingKeyboard,
   });
 
   await dispatchWorkflow(env, "v2_publish.yml", {
