@@ -458,7 +458,7 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             timings = fallback_word_timings("EN EL DESIERTO DE DURANGO", d1 + d2)
             cues = group_words_progressive(timings, words_per_cue=6, max_chars_per_line=22)
             ass = build_ass_subtitles(cues, cfg.temp_dir / "subs.ass", cfg.width, cfg.height, visual_style="cinematic", already_styled=True)
-            self.assertIn(",8,75,75,230,1", ass.read_text(encoding="utf-8"))
+            self.assertIn(",2,86,112,470,1", ass.read_text(encoding="utf-8"))
 
             final_vid, preview_vid, total_dur = assemble_final_video(
                 [cover_clip, c1, c2, outro], ass, cfg.output_dir / "video.mp4", cfg, total_duration=d0 + d1 + d2 + d3
@@ -659,7 +659,10 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             self.assertEqual(state.veo_api_clips, 1)
 
     def test_daily_ideas_supports_all_five_v2_styles(self) -> None:
-        self.assertEqual(VALID_STYLES, {"atlas", "cinematic", "retro16", "real", "pokemon"})
+        self.assertEqual(VALID_STYLES, {"atlas", "cinematic", "retro16"})
+        # Retired modes normalize cleanly in Config
+        self.assertEqual(Config(visual_style="real").visual_style, "cinematic")
+        self.assertEqual(Config(visual_style="pokemon").visual_style, "retro16")
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp) / "state"
             record_topics_in_history(state_dir, ["El OVNI de Coyame (Chihuahua, 1974 — Supuesta colisión)"])
@@ -677,10 +680,10 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
                 ideas = generate_daily_ideas(Config(gemini_api_key="AIzaFake", state_dir=state_dir), count=3)
             # Coyame was filtered out automatically because it is already in state/ideas_history.json!
             self.assertEqual(len(ideas), 3)
-            self.assertEqual([i["estilo_sugerido"] for i in ideas], ["retro16", "pokemon", "real"])
+            self.assertEqual([i["estilo_sugerido"] for i in ideas], ["retro16", "cinematic", "cinematic"])
             self.assertFalse(any("Coyame" in i["tema"] for i in ideas))
             card = format_idea_card(1, ideas[1])
-            self.assertIn("pokemon", card)
+            self.assertIn("cinematic (IA + fotos reales)", card)
             self.assertIn("Tema:", card)
 
     def test_publishers_helpers(self) -> None:
@@ -852,7 +855,7 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             _, props_real, _ = prepare_remotion_bundle(
                 script_data, scene_assets, thumb, cfg_real, allow_network=False
             )
-            self.assertEqual(props_real["visualStyle"], "real")
+            self.assertEqual(props_real["visualStyle"], "cinematic")
             self.assertEqual(props_real["narrativeTone"], "mistico")
             self.assertEqual(props_real["mapPlateSrc"], "")
             self.assertTrue(props_real["scenes"][1]["isLandscapePhoto"])
@@ -1107,7 +1110,7 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
         # Classifier ran at low temperature 0.1; script prompt contains A+C + Hook 3s + Variable Pacing
         self.assertAlmostEqual(llm_calls[0][0], 0.1, places=2)
         script_prompt = llm_calls[1][1]
-        self.assertIn("CRÓNICA HISTÓRICA INSÓLITA", script_prompt)
+        self.assertIn("BITÁCORA MINUTO A MINUTO", script_prompt)
         self.assertIn("REGLA DE LOS PRIMEROS 3 SEGUNDOS", script_prompt)
         self.assertIn("RITMO VARIABLE DE ESCENAS", script_prompt)
         self.assertIn("biblia_visual", script_prompt)
@@ -1291,6 +1294,139 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             self.assertEqual(len(pending_sync), 1)
             self.assertEqual(pending_sync[0]["run_id"], "999")
             self.assertEqual(pending_sync[0]["titulo"], "El Barco Mary Celeste")
+
+    def test_main_subject_lock_copyright_ai_recreation_waveform_sync_and_instagram_suite(self) -> None:
+        """Verify Virgen de Guadalupe main subject lock, copyright AI recreation, waveform/Whisper sync, and IG/Post/Story suite."""
+        import math as _math
+        import struct as _struct
+        import wave as _wave
+        from src.branding import generate_feed_post_card, generate_story_card
+        from src.publishers import get_social_post_caption
+        from src.tts_engine import _align_words_via_groq_whisper, align_words_by_waveform
+        from src.visuals_v2 import _select_contextual_wiki_queries, _validate_and_download_wiki_imageinfo
+
+        # 1) Main Subject Guarantee + Context Gate:
+        # Scene 1 introduces Virgen de Guadalupe -> selects primary_subject;
+        # Scene 4 talks purely about emotion/prayer without mentioning 'Fray Juan de Zumárraga' -> does NOT pull Zumárraga!
+        st = VisualRunState()
+        q1, is_prim1 = _select_contextual_wiki_queries(
+            {"narracion": "En el cerro del Tepeyac quedó grabada una imagen imposible.", "search_query": ""},
+            0,
+            "Nuestra Señora de Guadalupe",
+            ["Nuestra Señora de Guadalupe", "Juan de Zumárraga"],
+            st,
+        )
+        self.assertTrue(is_prim1)
+        self.assertEqual(q1[0], "Nuestra Señora de Guadalupe")
+        st.primary_subject_shown = True
+        st.used_archive_entities.add("nuestra senora de guadalupe")
+
+        q_unrelated, _ = _select_contextual_wiki_queries(
+            {"narracion": "Miles caminaron en silencio bajo la lluvia fría del amanecer.", "search_query": ""},
+            3,
+            "Nuestra Señora de Guadalupe",
+            ["Nuestra Señora de Guadalupe", "Juan de Zumárraga"],
+            st,
+        )
+        self.assertEqual(q_unrelated, [])
+
+        # 2) Copyright-safe AI Reference Capture + Rose/Flower description NOT rejected on primary subject!
+        copyrighted_pages = {
+            "1": {
+                "title": "Archivo:Tilma_moderna.jpg",
+                "imageinfo": [{
+                    "mime": "image/jpeg",
+                    "width": 900,
+                    "height": 1200,
+                    "extmetadata": {
+                        "LicenseShortName": {"value": "Copyrighted / Fair use"},
+                        "ObjectName": {"value": "Tilma del Tepeyac"},
+                        "ImageDescription": {"value": "<p>Imagen rodeada de rosas y estrellas doradas</p>"},
+                    },
+                }],
+            }
+        }
+        img_cp, _ = _validate_and_download_wiki_imageinfo(
+            copyrighted_pages, {"rose", "roses", "flowers"}, st, "Wiki", relax_biome_for_primary=True
+        )
+        self.assertIsNone(img_cp)
+        self.assertIn("Tilma del Tepeyac", st.last_copyright_reference)
+        self.assertIn("rosas", st.last_copyright_reference)
+
+        # 3) Waveform energy & pause alignment + Whisper forced alignment
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            wav_p = tmp_p / "bursts.wav"
+            sr = 16000
+            # 0.40s leading silence + 0.60s burst 1 + 0.70s dramatic pause + 0.60s burst 2 + 0.20s tail = 2.50s
+            samples: list[int] = []
+            for i in range(int(2.5 * sr)):
+                t = i / sr
+                if (0.40 <= t <= 1.00) or (1.70 <= t <= 2.30):
+                    val = int(14000 * _math.sin(2 * _math.pi * 220 * t))
+                else:
+                    val = 0
+                samples.append(val)
+            with _wave.open(str(wav_p), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(_struct.pack(f"<{len(samples)}h", *samples))
+
+            aligned = align_words_by_waveform("Primera frase corta. Segunda frase final.", wav_p, 2.5)
+            self.assertEqual(len(aligned), 6)
+            # First word starts near speech onset (~0.38s+), NOT at 0.0s!
+            self.assertGreaterEqual(aligned[0].start, 0.35)
+            # Second burst ("Segunda") begins after the 0.70s middle pause (>1.0s)!
+            self.assertGreaterEqual(aligned[3].end, 1.55)
+
+            # Mocked Groq Whisper word-level alignment preserves exact script spelling & Whisper timestamps
+            fake_w_resp = mock.MagicMock(status_code=200, ok=True)
+            fake_w_resp.json.return_value = {
+                "words": [
+                    {"word": "Primera", "start": 0.42, "end": 0.68},
+                    {"word": "frase", "start": 0.69, "end": 0.98},
+                    {"word": "final", "start": 1.72, "end": 2.25},
+                ]
+            }
+            with mock.patch("src.tts_engine.requests.post", return_value=fake_w_resp):
+                w_aligned = _align_words_via_groq_whisper("Primera frase final.", wav_p, 2.5, "gsk_test")
+            self.assertIsNotNone(w_aligned)
+            assert w_aligned is not None
+            self.assertAlmostEqual(w_aligned[0].start, 0.42, places=2)
+            self.assertEqual(w_aligned[2].text, "final.")
+            self.assertAlmostEqual(w_aligned[2].start, 1.72, places=2)
+
+            # 4) Branding Post (4:5) & Story (9:16) cards + Instagram/Posts/Stories platform routing
+            src_im = tmp_p / "base.jpg"
+            Image.new("RGB", (800, 1200), (24, 38, 66)).save(src_im)
+            cfg_ig = Config(ig_user_id="17841400001", fb_page_id="12345", tiktok_access_token="tok_tt")
+            post_card = generate_feed_post_card(src_im, "¿Qué oculta el ayate original?", tmp_p / "post_card.jpg", cfg_ig)
+            story_card = generate_story_card(src_im, "El detalle microscópico que nadie explicó", "El Ayate", tmp_p / "story.jpg", cfg_ig)
+            self.assertTrue(post_card.exists())
+            self.assertTrue(story_card.exists())
+            with Image.open(post_card) as pim:
+                self.assertEqual(pim.size, (1080, 1350))
+            with Image.open(story_card) as sim:
+                self.assertEqual(sim.size, (1080, 1920))
+
+            self.assertEqual(resolve_platforms("all", cfg_ig), ["youtube", "facebook", "tiktok", "instagram"])
+            self.assertEqual(resolve_platforms("posts", cfg_ig), ["post_instagram", "post_facebook", "post_tiktok"])
+            self.assertEqual(resolve_platforms("stories", cfg_ig), ["story_instagram", "story_facebook", "story_tiktok"])
+
+            meta_social = {
+                "titulo": "El Misterio del Tepeyac",
+                "pregunta_debate": "¿Símbolo o milagro?",
+                "social_posts": {
+                    "extracto": "En diciembre de 1531 algo quedó impreso en fibras de maguey... Mira el video completo.",
+                    "historia_completa": "Historia completa detallada de principio a fin.",
+                },
+                "plataformas": {"instagram": {"hashtags": ["#document_ai", "#historia"]}},
+            }
+            cap_ext = get_social_post_caption(meta_social, mode="extracto", platform="instagram")
+            cap_full = get_social_post_caption(meta_social, mode="completo", platform="facebook")
+            self.assertIn("fibras de maguey", cap_ext)
+            self.assertIn("Historia completa detallada", cap_full)
 
 
 if __name__ == "__main__":
