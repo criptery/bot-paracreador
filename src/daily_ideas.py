@@ -16,13 +16,11 @@ from .config import Config, load_config
 from .script_gen import call_llm_json
 from .telegram_client import send_message
 
-VALID_STYLES = {"atlas", "cinematic", "retro16", "real", "pokemon"}
+VALID_STYLES = {"atlas", "cinematic", "retro16"}
 STYLE_BADGES: dict[str, str] = {
     "atlas": "🗺️ atlas",
-    "cinematic": "🎬 cinematic",
-    "real": "📷 real",
+    "cinematic": "🎬 cinematic (IA + fotos reales)",
     "retro16": "🕹️ retro16",
-    "pokemon": "🎮 pokemon",
 }
 
 SUB_NICHE_POOL: tuple[str, ...] = (
@@ -170,21 +168,19 @@ def _build_ideas_prompt(
         "4. Formato OBLIGATORIO del campo 'tema':\n"
         "   'Nombre del Caso (Lugar exacto, época/año — Breve hecho verificable en máximo 12 palabras)'\n"
         "5. Evita violencia gráfica o suicidios.\n"
-        "6. Elige el mejor 'estilo_sugerido' entre TODOS los modos V2 disponibles (varíalos en las propuestas de hoy):\n"
-        "   - 'atlas': casos geográficos, OVNI o anomalías de zona con mapa 3D + fotos reales + gancho animado.\n"
-        "   - 'cinematic': expedientes de alto impacto combinando fotos reales de Wikipedia + reconstrucciones cinematográficas.\n"
-        "   - 'real': casos históricos con abundante archivo fotográfico real en Wikipedia/prensa.\n"
+        "6. Elige el mejor 'estilo_sugerido' entre los 3 modos V2 activos (varíalos en las propuestas de hoy):\n"
+        "   - 'atlas': casos geográficos, OVNI, rutas o anomalías de zona con mapa satelital + fotos reales.\n"
+        "   - 'cinematic': cine documental combinando fotos históricas reales verificadas + reconstrucciones IA.\n"
         "   - 'retro16': leyendas oscuras, críptidos nocturnos y folclore en pixel art 16-bit SNES.\n"
-        "   - 'pokemon': críptidos, criaturas misteriosas o pueblos enigmáticos en pixel art nostálgico GBA.\n"
         "7. Prioriza formato 'short' (90-110s viral para TikTok/Shorts/Reels; ocasionalmente sugiere 'long' si el caso da para documental extenso).\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
         "    {\n"
         '      "tema": "Nombre (Lugar, época — Hecho verificable)",\n'
-        '      "tono_sugerido": "tecnico o mistico",\n'
+        '      "tono_sugerido": "auto, tecnico o mistico",\n'
         '      "formato_sugerido": "short o long",\n'
-        '      "estilo_sugerido": "atlas, cinematic, real, retro16 o pokemon",\n'
+        '      "estilo_sugerido": "atlas, cinematic o retro16",\n'
         '      "gancho": "Pregunta o contraste brutal de 1 frase para los primeros 3 segundos"\n'
         "    }\n"
         "  ]\n"

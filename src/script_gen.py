@@ -33,21 +33,96 @@ EXCLUDED_GROQ_MODELS = {
 }
 
 VALID_BIOMES = {"desert", "forest", "mountain", "ocean", "urban", "medieval", "ruins", "arctic"}
+ACTIVE_VISUAL_STYLES = ("cinematic", "atlas", "retro16")
 
-VALID_ARCHETYPES = ("mito", "expediente", "cronica", "ciencia", "civilizacion")
+VALID_ARCHETYPES = ("mito", "expediente", "cronica", "ciencia", "civilizacion", "retrato")
 
 ARCHETYPE_LABELS: dict[str, str] = {
-    "mito": "📜 Mito / Leyenda inmersiva",
-    "expediente": "📂 Expediente / Enigma abierto",
-    "cronica": "🕰️ Crónica histórica insólita",
-    "ciencia": "🔬 Fenómeno / Ciencia asombrosa",
-    "civilizacion": "🏛️ Civilización / Lugar olvidado",
+    "mito": "📜 Códice Vivo · Relato Mitológico",
+    "expediente": "🕵️ Thriller In Media Res · Expediente",
+    "cronica": "⏱️ Bitácora Minuto a Minuto · Crónica",
+    "ciencia": "🧪 Ensayo de Paradoja · Ciencia",
+    "civilizacion": "🏛️ Efecto Dominó · Mundo Perdido",
+    "retrato": "🖼️ Retrato Íntimo · Icono Cultural",
+}
+
+# 1-to-1 coupling: each narrative archetype owns a distinct script format AND a distinct Alnilam vocal delivery
+SCRIPT_STYLE_BLUEPRINTS: dict[str, dict[str, str]] = {
+    "mito": {
+        "script_style": "codice_vivo",
+        "narration_delivery": "epico_inmersivo",
+        "voice_tone": "mistico",
+        "default_visual": "cinematic",
+        "grammar": (
+            "FORMATO DE GUION 'CÓDICE VIVO / TRADICIÓN ORAL' (Storytelling literario puro): "
+            "escribe con imágenes sensoriales vivas (fuego, piedra, obsiana, viento), verbos de acción directa "
+            "y ritmo cinematográfico ágil. CERO lenguaje de expediente, CERO escepticismo y CERO explicaciones académicas secas."
+        ),
+    },
+    "expediente": {
+        "script_style": "in_media_res",
+        "narration_delivery": "suspenso_tenso",
+        "voice_tone": "tecnico",
+        "default_visual": "atlas",
+        "grammar": (
+            "FORMATO DE GUION 'THRILLER IN MEDIA RES' (estilo Lemmino / documental de suspenso): "
+            "la Escena 1 lanza al espectador EN MITAD del instante más tenso sin preámbulos; la Escena 2 hace un "
+            "corte temporal hacia atrás («Horas antes…» / «Todo había empezado cuando…») para reconstruir las pistas "
+            "hasta regresar al punto crítico con la pieza que faltaba."
+        ),
+    },
+    "cronica": {
+        "script_style": "cronica_forense",
+        "narration_delivery": "cronista_urgente",
+        "voice_tone": "tecnico",
+        "default_visual": "cinematic",
+        "grammar": (
+            "FORMATO DE GUION 'BITÁCORA FORENSE MINUTO A MINUTO' (estilo CartoVerso / Damián Kuc): "
+            "avanza por marcas concretas de tiempo y lugar; trata cartas, crónicas, médicos o testigos como "
+            "personajes activos en presente histórico («Es julio de 1518. En medio de la plaza…»). Ritmo eléctrico."
+        ),
+    },
+    "ciencia": {
+        "script_style": "ensayo_paradoja",
+        "narration_delivery": "analitico_curioso",
+        "voice_tone": "tecnico",
+        "default_visual": "cinematic",
+        "grammar": (
+            "FORMATO DE GUION 'ENSAYO DE PARADOJA' (estilo Veritasium / Vox): "
+            "abre con una contradicción que desafía la intuición, avanza encadenando micro-preguntas donde cada "
+            "respuesta abre una pregunta más grande, desmonta la creencia superficial y revela el mecanismo real con asombro."
+        ),
+    },
+    "civilizacion": {
+        "script_style": "efecto_domino",
+        "narration_delivery": "revelador_agil",
+        "voice_tone": "tecnico",
+        "default_visual": "atlas",
+        "grammar": (
+            "FORMATO DE GUION 'EFECTO DOMINÓ' (Micro-ensayo arqueológico/histórico): "
+            "parte de un hallazgo físico concreto (una piedra tallada, una inscripción, una ruina imposible) y "
+            "muestra eslabón por eslabón cómo ese detalle obligó a reescribir la historia de toda una civilización."
+        ),
+    },
+    "retrato": {
+        "script_style": "retrato_icono",
+        "narration_delivery": "intimo_emotivo",
+        "voice_tone": "mistico",
+        "default_visual": "cinematic",
+        "grammar": (
+            "FORMATO DE GUION 'RETRATO ÍNTIMO DE UN SÍMBOLO / ICONO' (biografía cultural o aparición histórica): "
+            "abre haciendo foco directo en la imagen, reliquia, obra o figura central (ej. el ayate de la Virgen de Guadalupe, "
+            "un retrato, un manuscrito), explora el momento humano e histórico de su origen y revela por qué se convirtió "
+            "en un símbolo capaz de mover millones de personas, con respeto cultural absoluto."
+        ),
+    },
 }
 
 CHANNEL_PERSONALITY_AC = (
-    "PERSONALIDAD DEL CANAL (A+C — EL ARCHIVO INTELIGENTE CON GIRO CULTURAL, estilo Lemmino/CartoVerso + Damián Kuc/Veritasium): "
-    "narración elegante, curiosa, cinematográfica y rigurosa, PERO conversacional y ágil (cero tono robótico o enciclopédico). "
-    "Construye tensión real y revela un GIRO claro que haga pensar al espectador («lo que parecía X, en realidad revelaba Y»)."
+    "PERSONALIDAD DEL CANAL (A+C — EL ARCHIVO INTELIGENTE CON GIRO CULTURAL): "
+    "narración orgánica, humana, curiosa y cinematográfica. ESTRICTAMENTE PROHIBIDO sonar a plantilla o "
+    "decir frases meta-narrativas robóticas como 'Llega el clímax', 'Aquí viene el giro', 'En conclusión', "
+    "'Acto dos' o 'Para resumir'. Cada transición entre escenas debe fluir como voz humana natural."
 )
 
 
@@ -126,6 +201,12 @@ def _call_gemini(prompt: str, api_key: str, model: str, temperature: float = 0.3
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={api_key}"
     )
+    # Optional official Deep Research Agent when explicitly enabled on AI Studio
+    agent_raw = _try_deep_research_background_agent(topic, config)
+    if agent_raw:
+        brief, entities = _parse_archive_entities(agent_raw)
+        return brief[:4800], ["Gemini Deep Research Agent"], entities
+
     if use_vertex:
         try:
             raw_brief, sources, vtx_model = vertex_generate_text(
@@ -162,6 +243,12 @@ def call_llm_json(
     groq_providers: list[tuple[str, str]] = []
     gemini_providers: list[tuple[str, str]] = []
     use_vertex = is_vertex_active(config)
+
+    # Optional official Deep Research Agent when explicitly enabled on AI Studio
+    agent_raw = _try_deep_research_background_agent(topic, config)
+    if agent_raw:
+        brief, entities = _parse_archive_entities(agent_raw)
+        return brief[:4800], ["Gemini Deep Research Agent"], entities
 
     if use_vertex:
         gemini_providers.append(("vertex", config.gemini_model or "gemini-2.5-flash"))
@@ -228,24 +315,41 @@ def load_dossier_text(dossier_path: Path | None, max_chars: int = 12000) -> str:
 def _style_visual_direction(visual_style: str) -> str:
     if visual_style == "atlas":
         return "Archival documentary photography and historical scenes for dark Atlas PiP cards (no pixel art, no text)"
-    if visual_style == "pokemon":
-        return "Game Boy Advance Pokemon FireRed/Emerald pixel art aesthetic (no HUD, no text)"
     if visual_style == "retro16":
         return "16-bit SNES atmospheric pixel art documentary illustration (no text, no HUD)"
-    if visual_style == "real":
-        return "Authentic archival historical documentary photography and realistic terrain"
     return (
-        "Dark cinematic documentary cinematography, 35mm anamorphic lens, moody volumetric lighting, "
-        "photorealistic historical & geographic accuracy, zero text or watermarks"
+        "Dark cinematic documentary cinematography blended with authentic historical photography, "
+        "35mm anamorphic lens, moody volumetric lighting, photorealistic historical & cultural accuracy, zero text or watermarks"
     )
+
+
+def _heuristic_visual_style(topic: str, dossier: str, archetype: str) -> str:
+    """Pick the ideal visual style ('atlas', 'cinematic', or 'retro16') from topic + Deep Research dossier."""
+    blob = f"{topic} {dossier}".lower()
+    geo_hits = sum(
+        1
+        for k in (
+            "isla", "estrecho", "océano", "oceano", "ruta", "expedición", "expedicion",
+            "frontera", "marina", "radar", "vuelo", "coordenadas", "triángulo", "triangulo",
+            "desierto de", "antártida", "antartida", "mapa", "territorio",
+        )
+        if k in blob
+    )
+    if geo_hits >= 2 or (archetype == "expediente" and geo_hits >= 1):
+        return "atlas"
+    if any(k in blob for k in ("videojuego", "arcade", "16-bit", "leyenda urbana de internet", "creepypasta")):
+        return "retro16"
+    return SCRIPT_STYLE_BLUEPRINTS.get(archetype, {}).get("default_visual", "cinematic")
 
 
 def _heuristic_archetype(topic: str, dossier: str = "") -> str:
     """Deterministic zero-LLM fallback classifier grounded on topic + dossier text."""
     blob = f"{topic} {dossier}".lower()
+    if any(k in blob for k in ("virgen de guadalupe", "aparición", "aparicion", "santo", "santa ", "reliquia sagrada", "tilma", "juan diego", "biografía", "biografia", "pintura", "retrato")):
+        return "retrato"
     if any(k in blob for k in ("popol vuh", "mito", "mitolog", "leyenda", "dioses", "dios ", "inframundo", "xibalb", "quetzalc", "charro negro", "llorona", "folclor", "deidad", "héroes gemelos", "heroes gemelos", "nahual")):
         return "mito"
-    if any(k in blob for k in ("civilizaci", "ciudad perdida", "ruinas", "pirámide", "piramide", "templo", "arqueolog", "göbekli", "gobekli", "atlántida", "atlantida", "catacumb", "reliquia", "antiguo imperio")):
+    if any(k in blob for k in ("civilizaci", "ciudad perdida", "ruinas", "pirámide", "piramide", "templo", "arqueolog", "göbekli", "gobekli", "atlántida", "atlantida", "catacumb", "antiguo imperio")):
         return "civilizacion"
     if any(k in blob for k in ("fenómeno natural", "fenomeno natural", "geolog", "plasma", "atmósfer", "atmosfer", "acústic", "acustic", "ojo del sahara", "hessdalen", "biolog", "científico", "cientifico", "anomalía magnética", "anomalia magnetica")):
         return "ciencia"
@@ -254,118 +358,199 @@ def _heuristic_archetype(topic: str, dossier: str = "") -> str:
     return "expediente"
 
 
-def classify_narrative_archetype(
+def classify_editorial_plan(
     topic: str,
     dossier: str,
     config: Config,
-) -> tuple[str, str, str]:
-    """Grounded Auto-Director: pick 1 of 5 narrative archetypes from real dossier (temp 0.1) + map voice tone.
-
-    Returns (archetype, effective_tone, brief_reason).
-    """
+) -> tuple[str, str, str, str]:
+    """Stage 2 (post-Deep Research): choose (archetype, effective_tone, resolved_visual_style, reason)."""
     req_tone = (config.narrative_tone or "auto").strip().lower()
+    req_vis = (config.visual_style or "auto").strip().lower()
+    fixed_vis = req_vis if req_vis in ACTIVE_VISUAL_STYLES else ""
+
+    if req_tone in VALID_ARCHETYPES:
+        bp = SCRIPT_STYLE_BLUEPRINTS[req_tone]
+        vis = fixed_vis or _heuristic_visual_style(topic, dossier, req_tone)
+        return req_tone, bp["voice_tone"], vis, f"Estilo '{req_tone}' seleccionado"
+
     if req_tone == "mistico":
-        return "mito", "mistico", "Modo místico seleccionado manualmente"
+        arch = "retrato" if _heuristic_archetype(topic, dossier) == "retrato" else "mito"
+        vis = fixed_vis or _heuristic_visual_style(topic, dossier, arch)
+        return arch, "mistico", vis, "Modo místico seleccionado manualmente"
 
     allowed = VALID_ARCHETYPES if req_tone == "auto" else ("expediente", "cronica", "ciencia", "civilizacion")
     fallback_arch = _heuristic_archetype(topic, dossier)
     if fallback_arch not in allowed:
         fallback_arch = "expediente"
+    fallback_vis = fixed_vis or _heuristic_visual_style(topic, dossier, fallback_arch)
 
-    # Grounded low-temperature LLM classification when Auto-Director ('auto') is active
     if (config.gemini_api_key or config.groq_api_key or is_vertex_active(config)) and req_tone == "auto":
         opts_desc = "\n".join(
-            f'- "{k}": {ARCHETYPE_LABELS[k]}' for k in allowed
+            f'- "{k}": {ARCHETYPE_LABELS[k]} ({SCRIPT_STYLE_BLUEPRINTS[k]["script_style"]})' for k in allowed
         )
         cls_prompt = (
-            "Clasifica el siguiente tema documental en EXACTAMENTE UNO de los arquetipos permitidos, "
-            "basándote ÚNICAMENTE en los hechos reales del dossier (prohibido inventar o asumir que todo es paranormal).\n\n"
+            "Eres el director editorial de un canal documental. Con base ÚNICAMENTE en el dossier de Deep Research, "
+            "elige el ARQUETIPO DE GUION + NARRACIÓN y el ESTILO VISUAL más orgánicos para esta historia.\n\n"
             f'TEMA: "{topic}"\n'
-            + (f"DOSSIER VERIFICADO:\n{dossier[:1800]}\n\n" if dossier else "\n")
+            + (f"DOSSIER DEEP RESEARCH:\n{dossier[:2200]}\n\n" if dossier else "\n")
             + f"ARQUETIPOS PERMITIDOS:\n{opts_desc}\n\n"
-            "GUÍA RÁPIDA:\n"
-            "- 'mito': mitología, dioses, héroes tradicionales, leyendas folclóricas o relatos sagrados.\n"
-            "- 'cronica': sucesos históricos reales insólitos o sorprendentes (epidemias raras, hechos históricos verificados).\n"
-            "- 'ciencia': fenómenos naturales, físicos, geológicos o descubrimientos científicos asombrosos.\n"
-            "- 'civilizacion': culturas antiguas, ciudades perdidas, arquitectura monumental o hallazgos arqueológicos.\n"
-            "- 'expediente': misterios modernos sin resolver, avistamientos documentados, desapariciones o archivos desclasificados.\n\n"
-            'Devuelve ÚNICAMENTE JSON válido: {"arquetipo": "<uno_de_los_permitidos>", "razon": "Máx 12 palabras"}'
+            "GUÍA DE ARQUETIPOS (CADA UNO TIENE SU PROPIA ESTRUCTURA DE GUION):\n"
+            "- 'mito' (codice_vivo): mitología, dioses, héroes sagrados o leyendas folclóricas puras.\n"
+            "- 'retrato' (retrato_icono): apariciones/iconos religiosos o culturales (ej. Virgen de Guadalupe), reliquias famosas o personajes históricos.\n"
+            "- 'cronica' (cronica_forense): episodios históricos reales sorprendentes reconstruidos minuto a minuto.\n"
+            "- 'ciencia' (ensayo_paradoja): fenómenos naturales, astronómicos, físicos o paradojas científicas.\n"
+            "- 'civilizacion' (efecto_domino): ciudades perdidas, hallazgos arqueológicos o caída de civilizaciones.\n"
+            "- 'expediente' (in_media_res): misterios modernos abiertos, incidentes aéreos/navales o archivos desclasificados.\n\n"
+            "ESTILOS VISUALES PERMITIDOS ('estilo_visual'):\n"
+            "- 'cinematic': fotografía histórica real verificada + cine documental 35mm (ideal para 'retrato', 'cronica', 'mito', 'ciencia').\n"
+            "- 'atlas': mapas satelitales tácticos + tarjetas de archivo (ideal cuando la geografía, islas, rutas o coordenadas son protagonistas).\n"
+            "- 'retro16': pixel art atmosférico de 16 bits (solo para leyendas nocturnas/folclore donde la estética retro potencie la atmósfera).\n\n"
+            'Devuelve ÚNICAMENTE JSON válido: {"arquetipo": "<permitido>", "estilo_visual": "cinematic|atlas|retro16", "razon": "Máx 14 palabras"}'
         )
         try:
             res = call_llm_json(cls_prompt, config, prefer_gemini=True, temperature=0.1)
             picked = str(res.get("arquetipo") or "").strip().lower()
-            reason = str(res.get("razon") or "").strip()[:100]
+            picked_vis = str(res.get("estilo_visual") or "").strip().lower()
+            reason = str(res.get("razon") or "").strip()[:110]
             if picked in allowed:
-                eff_tone = "mistico" if picked == "mito" else "tecnico"
+                eff_tone = SCRIPT_STYLE_BLUEPRINTS[picked]["voice_tone"]
+                final_vis = fixed_vis or (picked_vis if picked_vis in ACTIVE_VISUAL_STYLES else _heuristic_visual_style(topic, dossier, picked))
                 print(
-                    f"🧠 Auto-Director: {ARCHETYPE_LABELS[picked]} (tono vocal: {eff_tone})"
+                    f"🧠 Auto-Director: {ARCHETYPE_LABELS[picked]} · Guion: {SCRIPT_STYLE_BLUEPRINTS[picked]['script_style']} "
+                    f"· Visual: {final_vis} · Voz: {eff_tone}"
                     + (f" — {reason}" if reason else "")
                 )
-                return picked, eff_tone, reason or ARCHETYPE_LABELS[picked]
+                return picked, eff_tone, final_vis, reason or ARCHETYPE_LABELS[picked]
         except Exception as exc:
             print(f"   ℹ️ Clasificador Auto-Director usó respaldo heurístico ({exc}).")
 
-    eff_tone = "mistico" if fallback_arch == "mito" else "tecnico"
-    return fallback_arch, eff_tone, f"Clasificación heurística ({ARCHETYPE_LABELS[fallback_arch]})"
+    eff_tone = SCRIPT_STYLE_BLUEPRINTS[fallback_arch]["voice_tone"]
+    return fallback_arch, eff_tone, fallback_vis, f"Clasificación heurística ({ARCHETYPE_LABELS[fallback_arch]})"
+
+
+def classify_narrative_archetype(
+    topic: str,
+    dossier: str,
+    config: Config,
+) -> tuple[str, str, str]:
+    """Backward-compatible wrapper returning (archetype, effective_tone, reason)."""
+    arch, eff_tone, _vis, reason = classify_editorial_plan(topic, dossier, config)
+    return arch, eff_tone, reason
 
 
 def _tone_instructions(narrative_tone: str, is_long: bool = False, archetype: str = "expediente") -> str:
-    if archetype == "mito" or narrative_tone == "mistico":
+    bp_grammar = SCRIPT_STYLE_BLUEPRINTS.get(archetype, SCRIPT_STYLE_BLUEPRINTS["expediente"])["grammar"]
+    if archetype == "mito" or (narrative_tone == "mistico" and archetype != "retrato"):
         extra = (
             " Complementa el relato con su origen histórico-cultural y sus posibles funciones políticas, "
-            "religiosas y sociales."
+            "religiosas y sociales tejidas dentro de la historia."
             if is_long
             else " Céntrate en contar el mito completo (su breve origen, el relato principal y su legado simbólico) con ritmo ágil."
         )
         return (
-            f"{CHANNEL_PERSONALITY_AC}\n"
-            "ENFOQUE MITOLÓGICO E INMERSIVO CON RITMO ÁGIL: cuenta el mito o la leyenda desde adentro, con respeto "
-            "profundo por la tradición y los símbolos, PERO usando frases cortas, verbos de acción y giros rápidos "
-            "(PROHIBIDO escribir párrafos lentos, solemnes o descriptivos que aburran; cada escena debe avanzar la acción). "
+            f"{CHANNEL_PERSONALITY_AC}\n{bp_grammar}\n"
             "PROHIBIDO cuestionar la veracidad literal de los hechos, desmentir la leyenda o usar lenguaje escéptico "
             f"('no hay pruebas', 'es solo un mito', 'no ocurrió realmente').{extra}"
         )
-    if archetype == "cronica":
+    if archetype == "retrato":
         return (
-            f"{CHANNEL_PERSONALITY_AC}\n"
-            "ENFOQUE CRÓNICA HISTÓRICA INSÓLITA: cuenta un suceso histórico real sorprendente con tensión "
-            "narrativa, contexto humano y un giro revelador sobre qué lo provocó realmente (NO lo fuerces a "
-            "parecer un caso paranormal ni un debate escéptico artificial)."
+            f"{CHANNEL_PERSONALITY_AC}\n{bp_grammar}\n"
+            "Trata el símbolo, aparición o personaje central con máximo respeto histórico y cultural; describe "
+            "su imagen/reliquia icónica con detalle visual concreto y explica su impacto humano y social."
         )
-    if archetype == "ciencia":
-        return (
-            f"{CHANNEL_PERSONALITY_AC}\n"
-            "ENFOQUE FENÓMENO / CIENCIA ASOMBROSA: arranca con lo desconcertante que parecía el fenómeno y "
-            "construye un giro revelador donde la explicación física, geológica o natural resulta aún más "
-            "fascinante que el rumor inicial."
-        )
-    if archetype == "civilizacion":
-        return (
-            f"{CHANNEL_PERSONALITY_AC}\n"
-            "ENFOQUE CIVILIZACIÓN / LUGAR OLVIDADO: combina asombro arqueológico con rigor histórico; muestra "
-            "el hallazgo, cómo vivían sus creadores y el giro que obligó a replantear lo que creíamos saber."
-        )
-    return (
-        f"{CHANNEL_PERSONALITY_AC}\n"
-        "ENFOQUE EXPEDIENTE / ENIGMA ABIERTO: narración directa de archivo con ritmo ágil, cronología "
-        "verificable, testimonios precisos y un giro investigativo que contraste evidencia e incógnita."
-    )
+    return f"{CHANNEL_PERSONALITY_AC}\n{bp_grammar}"
 
 
-def _parse_archive_entities(brief: str) -> tuple[str, list[str]]:
-    """Extract optional 'ENTIDADES_ARCHIVO: A | B | C' line from Google Search research brief."""
+def _parse_research_tags(brief: str) -> tuple[str, list[str], str]:
+    """Extract 'SUJETO_VISUAL_PRINCIPAL: X' and 'ENTIDADES_ARCHIVO: A | B | C' from research output."""
     entities: list[str] = []
+    primary_subject = ""
     clean_lines: list[str] = []
     for line in brief.splitlines():
-        if line.strip().upper().startswith("ENTIDADES_ARCHIVO:"):
+        up = line.strip().upper()
+        if up.startswith("SUJETO_VISUAL_PRINCIPAL:"):
+            val = line.split(":", 1)[1].strip(" .-•*\"'")
+            if 3 <= len(val) <= 80:
+                primary_subject = val
+        elif up.startswith("ENTIDADES_ARCHIVO:"):
             raw = line.split(":", 1)[1]
             for item in re.split(r"[|,;]", raw):
                 ent = item.strip(" .-•*\"'")
-                if 3 <= len(ent) <= 64 and ent not in entities:
+                if 3 <= len(ent) <= 68 and ent not in entities:
                     entities.append(ent)
         else:
             clean_lines.append(line)
-    return "\n".join(clean_lines).strip(), entities[:5]
+    if primary_subject and primary_subject not in entities:
+        entities.insert(0, primary_subject)
+    return "\n".join(clean_lines).strip(), entities[:6], primary_subject
+
+
+def _parse_archive_entities(brief: str) -> tuple[str, list[str]]:
+    clean_brief, entities, _ = _parse_research_tags(brief)
+    return clean_brief, entities[:5]
+
+
+def _try_deep_research_background_agent(topic: str, config: Config) -> str:
+    """Optional official Gemini Deep Research agent (deep-research-preview-04-2026) when enabled on AI Studio."""
+    if not (config.enable_deep_research_agent and config.gemini_api_key and not is_vertex_active(config)):
+        return ""
+    headers = {
+        "x-goog-api-key": config.gemini_api_key,
+        "Content-Type": "application/json",
+        "Api-Revision": "2026-05-20",
+    }
+    prompt = (
+        f'Investiga en profundidad para un documental riguroso el tema: "{topic}". '
+        "Incluye fuentes primarias, cronología exacta, paradojas o giros clave, iconografía real existente en "
+        "Wikimedia/archivos históricos y contexto cultural. Responde en español conciso (máx 550 palabras) "
+        "y añade al final:\nSUJETO_VISUAL_PRINCIPAL: <nombre exacto de la imagen/icono/objeto central>\n"
+        "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3 | Entidad 4"
+    )
+    try:
+        init = requests.post(
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            headers=headers,
+            json={
+                "agent": "deep-research-preview-04-2026",
+                "input": prompt,
+                "tools": [{"type": "google_search"}],
+                "background": True,
+            },
+            timeout=30,
+        )
+        if not init.ok:
+            return ""
+        inter_id = str(init.json().get("id") or "").strip()
+        if not inter_id:
+            return ""
+        print(f"🔬 Deep Research Agent iniciado ({inter_id}); recopilando fuentes profundas...")
+        deadline = time.monotonic() + 110
+        while time.monotonic() < deadline:
+            time.sleep(6)
+            poll = requests.get(
+                f"https://generativelanguage.googleapis.com/v1beta/interactions/{inter_id}",
+                headers=headers,
+                timeout=25,
+            )
+            if not poll.ok:
+                break
+            pdata = poll.json()
+            status = str(pdata.get("status") or "").lower()
+            if status in {"completed", "succeeded", "done"}:
+                texts: list[str] = []
+                for step in pdata.get("steps") or pdata.get("outputs") or []:
+                    for c in (step.get("content") or [step]) if isinstance(step, dict) else []:
+                        if isinstance(c, dict) and c.get("text"):
+                            texts.append(str(c["text"]).strip())
+                joined = "\n".join(texts).strip()
+                if len(joined) >= 120:
+                    return joined[:5000]
+                break
+            if status in {"failed", "cancelled", "error"}:
+                break
+    except Exception:
+        pass
+    return ""
 
 
 def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, list[str], list[str]]:
@@ -375,17 +560,25 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
         return "", [], []
 
     if config.narrative_tone == "auto":
+        depth_note = (
+            "Realiza una SÍNTESIS TIPO DEEP RESEARCH cruzando múltiples ángulos (historia, fuentes primarias, "
+            "iconografía real existente y contexto cultural/científico):\n"
+            if config.enable_deep_research
+            else ""
+        )
         research_prompt = (
             f'Investiga de forma NEUTRAL en fuentes históricas, científicas, antropológicas o periodísticas confiables el tema: "{topic}".\n'
-            "Redacta un dossier factual conciso en español (máximo 350 palabras) sin asumir de antemano si es misterio, ciencia o mito:\n"
-            "1. Naturaleza real del tema (¿es un mito/leyenda tradicional, un evento histórico real, un fenómeno científico, una civilización antigua o un enigma sin resolver?), lugar y época exacta.\n"
-            "2. Cronología fiel y verificable de los hechos, hallazgos o del relato tradicional según sus fuentes originales.\n"
-            "3. El dato o giro más sorprendente o revelador respaldado por fuentes reales.\n"
-            "4. Significado cultural, humano o científico (si es mito, incluye su origen y posibles funciones políticas, religiosas o sociales; si es caso/fenómeno, incluye los datos oficiales o hallazgos clave).\n"
+            f"{depth_note}"
+            "Redacta un dossier factual denso y conciso en español (máximo 420 palabras) sin asumir de antemano si es misterio, ciencia o mito:\n"
+            "1. Naturaleza real del tema (¿mito/leyenda, icono/aparición histórica, crónica real, fenómeno científico, civilización antigua o expediente abierto?), lugar y fecha exacta.\n"
+            "2. Fuentes primarias concretas (códices, crónicas, actas, estudios, testigos históricos reales) y cronología verificable.\n"
+            "3. El detalle menos conocido, paradoja o giro más revelador respaldado por fuentes reales.\n"
+            "4. Iconografía y representación visual real del protagonista/objeto central (ej. cómo luce exactamente la obra, reliquia, tilma, monumento o fenómeno en fotografías de archivo/Wikimedia).\n"
+            "5. Significado cultural, humano o científico.\n"
             "Prohibido inventar datos, porcentajes, citas o testigos.\n"
-            "Al final añade una última línea exacta con hasta 4 entidades reales buscables en Wikipedia/Wikimedia "
-            "(lugares exactos, códices, templos, edificios, monumentos, aeronaves o artefactos históricos del tema), separadas por '|':\n"
-            "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
+            "Al final añade estas DOS líneas exactas (poniendo PRIMERO el icono/protagonista visual principal buscable en Wikipedia/Wikimedia):\n"
+            "SUJETO_VISUAL_PRINCIPAL: Nombre exacto en Wikipedia del icono/protagonista visual principal\n"
+            "ENTIDADES_ARCHIVO: Sujeto principal | Entidad 2 | Entidad 3 | Entidad 4"
         )
     elif config.narrative_tone == "mistico":
         if config.is_long:
@@ -431,6 +624,12 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
             "(lugares exactos, edificios, aeronaves, monumentos o artefactos históricos del caso), separadas por '|':\n"
             "ENTIDADES_ARCHIVO: Entidad 1 | Entidad 2 | Entidad 3"
         )
+    # Optional official Deep Research Agent when explicitly enabled on AI Studio
+    agent_raw = _try_deep_research_background_agent(topic, config)
+    if agent_raw:
+        brief, entities = _parse_archive_entities(agent_raw)
+        return brief[:4800], ["Gemini Deep Research Agent"], entities
+
     if use_vertex:
         try:
             raw_brief, sources, vtx_model = vertex_generate_text(
@@ -498,18 +697,25 @@ def create_script_v2(
     config: Config,
     dossier_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Generate a V2 documentary script with live Google Search research, visual hook subject, and resilient batches."""
+    """Generate a V2 documentary script using Deep Research -> Auto Category (6 Script Styles + Auto Visual) -> Script."""
     dossier = load_dossier_text(dossier_path)
     search_sources: list[str] = []
     archive_entities: list[str] = []
+    primary_visual_subject = ""
     if not dossier:
         dossier, search_sources, archive_entities = research_topic_with_google_search(topic, config)
+    if archive_entities:
+        primary_visual_subject = archive_entities[0]
 
-    archetype, effective_tone, archetype_reason = classify_narrative_archetype(topic, dossier, config)
+    # Stage 2: Deep Research -> Category (Script Format + Narration Delivery + Auto Visual Style)
+    archetype, effective_tone, resolved_visual_style, archetype_reason = classify_editorial_plan(topic, dossier, config)
     archetype_label = ARCHETYPE_LABELS.get(archetype, ARCHETYPE_LABELS["expediente"])
+    bp = SCRIPT_STYLE_BLUEPRINTS.get(archetype, SCRIPT_STYLE_BLUEPRINTS["expediente"])
+    script_style_code = bp["script_style"]
+    narration_delivery = bp["narration_delivery"]
 
     hero_indices = select_hero_scene_indices(config.num_scenes, config.hero_clips_budget)
-    style_dir = _style_visual_direction(config.visual_style)
+    style_dir = _style_visual_direction(resolved_visual_style)
     tone_dir = _tone_instructions(effective_tone, is_long=config.is_long, archetype=archetype)
     aspect = "16:9 widescreen" if config.is_long else "9:16 vertical"
 
@@ -545,24 +751,26 @@ def create_script_v2(
         batch_heroes = [i + 1 for i in range(start, end) if i in hero_indices]
         biome_anchor = str(metadata.get("entorno_visual") or "").strip()
 
-        is_mistico = effective_tone == "mistico" or archetype == "mito"
+        is_mistico = effective_tone == "mistico" or archetype in {"mito", "retrato"}
         comp_titles = {
             "mito": ("ORIGEN Y RELATO", "LEGADO CULTURAL"),
+            "retrato": ("EL SÍMBOLO ORIGINAL", "SU IMPACTO HISTÓRICO"),
             "cronica": ("LO QUE OCURRIÓ", "EL GIRO HISTÓRICO"),
-            "ciencia": ("LO QUE PARECÍA", "LA REVELACIÓN REAL"),
-            "civilizacion": ("EL HALLAZGO", "QUÉ CAMBIÓ"),
-            "expediente": ("EVIDENCIA / ARCHIVO", "INCÓGNITA / GIRO"),
+            "ciencia": ("LA PARADOJA", "LA REVELACIÓN REAL"),
+            "civilizacion": ("EL ESLABÓN INICIAL", "QUÉ CAMBIÓ"),
+            "expediente": ("EVIDENCIA / ARCHIVO", "INCÓGNITA ABIERTA"),
         }
-        comp_left, comp_right = comp_titles.get(archetype, ("EVIDENCIA / ARCHIVO", "INCÓGNITA / GIRO"))
+        comp_left, comp_right = comp_titles.get(archetype, ("EVIDENCIA / ARCHIVO", "INCÓGNITA ABIERTA"))
         meta_schema = (
-            '  "titulo": "Título principal atractivo (máx 65 chars)",\n'
+            '  "titulo": "Título principal magnético y humano (máx 65 chars)",\n'
+            '  "sujeto_visual_principal": "Nombre real exacto en Wikipedia del protagonista/icono visual #1 que DEBE aparecer en imagen real o recreación fiel (ej. Nuestra Señora de Guadalupe)",\n'
             '  "tipo_bioma": "EXACTAMENTE uno de: desert, forest, mountain, ocean, urban, medieval, ruins, arctic",\n'
-            '  "entorno_visual": "Ancla geográfica breve en inglés (ej. arid Mexican Chihuahuan desert)",\n'
-            '  "biblia_visual": "1 concise English sentence defining consistent era, color palette, lighting, and protagonist look across all scenes (e.g. 16th-century Strasbourg cobblestone dusk, muted teal-amber candlelit palette, dark wool cloaks, 35mm documentary film grain)",\n'
-            '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Mapimí, Durango, Mexico)",\n'
-            '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. DURANGO, MÉXICO)",\n'
-            '  "pregunta_gancho": "Titular corto de portada (máx 42 chars, ej. ¿Qué oculta la Zona del Silencio?)",\n'
-            '  "epoca_o_dato": "Año o dato breve (ej. DESDE 1970)",\n'
+            '  "entorno_visual": "Ancla geográfica breve en inglés (ej. 16th century Tepeyac hill Mexico City)",\n'
+            '  "biblia_visual": "1 concise English sentence defining consistent era, color palette, lighting, and protagonist look across all scenes",\n'
+            '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Villa de Guadalupe, Ciudad de México)",\n'
+            '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. TEPEYAC, MÉXICO)",\n'
+            '  "pregunta_gancho": "Titular corto de portada (máx 42 chars)",\n'
+            '  "epoca_o_dato": "Año o dato breve (ej. DICIEMBRE 1531)",\n'
             '  "pregunta_debate": "Pregunta corta para generar comentarios",\n'
             '  "comparativa": {\n'
             f'    "titulo_izq": "{comp_left}",\n'
@@ -570,10 +778,16 @@ def create_script_v2(
             f'    "titulo_der": "{comp_right}",\n'
             '    "texto_der": "Síntesis clara en máx 80 caracteres"\n'
             "  },\n"
+            '  "social_posts": {\n'
+            '    "story_hook": "Frase ultra-impactante de máx 9 palabras para Historia 24h (IG/FB/TikTok)",\n'
+            '    "extracto": "Micro-relato adictivo de 3 párrafos cortos (110-145 palabras) que cuenta el 70% de la historia y corta en el instante de máxima tensión invitando a ver el video completo",\n'
+            '    "historia_completa": "Crónica escrita completa y envolvente (200-260 palabras) lista para leerse como publicación de blog/carrusel en Facebook o Instagram"\n'
+            "  },\n"
             '  "plataformas": {\n'
             '    "youtube": {"titulo": "SEO máx 75 chars", "descripcion": "2 párrafos + pregunta de debate", "hashtags": ["#document_ai", "#historia"]},\n'
             '    "tiktok": {"titulo": "Gancho corto máx 85 chars", "descripcion": "2 frases virales + pregunta", "hashtags": ["#historiasreales", "#curiosidades", "#document_ai"]},\n'
-            '    "facebook": {"titulo": "Título conversacional", "descripcion": "2 párrafos + pregunta final", "hashtags": ["#document_ai", "#documental"]}\n'
+            '    "facebook": {"titulo": "Título conversacional", "descripcion": "2 párrafos + pregunta final", "hashtags": ["#document_ai", "#documental"]},\n'
+            '    "instagram": {"titulo": "Gancho limpio máx 75 chars", "descripcion": "Micro-caption con pregunta abierta", "hashtags": ["#document_ai", "#reelsespanol", "#historia"]}\n'
             "  },\n"
             if need_meta
             else ""
@@ -584,66 +798,76 @@ def create_script_v2(
         turn_end = max(turn_start, total - 2)
         if archetype == "mito" and config.is_long:
             arc_guide = (
-                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (MODO MÍSTICO LARGO — RELATO DEL MITO Y FUNCIÓN CULTURAL PROFUNDA):\n"
-                f"  • ACTO 1 — Escena 1 (GANCHO DE 3 SEGUNDOS): arranca directo en el segundo 0 dentro de la escena más poderosa o simbólica del mito o leyenda. PROHIBIDO saludar, presentarse o decir si es real o falso.\n"
-                f"  • ACTO 2 — Escenas 2 a {mid_end} (ORIGEN Y RELATO COMPLETO DEL MITO): sitúa brevemente de dónde proviene el mito (cultura, región, época y fuente como códices, Popol Vuh o tradición oral) y narra paso a paso la leyenda completa — protagonistas, desafíos, símbolos, enfrentamientos y clímax — como un relato vivo y envolvente, SIN romper jamás la inmersión ni cuestionar su veracidad.\n"
-                f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES): revela el trasfondo profundo del mito para la sociedad que lo creó: sus posibles funciones RELIGIOSAS (cosmovisión, rituales, ciclos de vida/muerte), POLÍTICAS (legitimación de gobernantes, linajes o autoridad sagrada) y SOCIALES (valores, normas morales, cohesión comunitaria o identidad). Aporta un enfoque nuevo en cada escena sin repetir ideas.\n"
-                f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (LEGADO SIMBÓLICO Y CIERRE): conecta la fuerza simbólica del mito con su herencia cultural hoy y cierra con una pregunta reflexiva corta sobre su significado o enseñanza (NUNCA preguntes si fue real o falso)."
+                f"ESTRUCTURA ORGÁNICA DE GUION 'CÓDICE VIVO' EN 4 MOVIMIENTOS (MODO MÍSTICO LARGO — RELATO DEL MITO Y FUNCIÓN CULTURAL PROFUNDA):\n"
+                f"  • Escena 1 (APERTURA ÉPICA DE 3 SEGUNDOS): entra directo en medio de la acción o imagen más poderosa del mito. Cero saludos, cero escepticismo.\n"
+                f"  • Escenas 2 a {mid_end} (ORIGEN Y VIAJE MÍTICO): teje de forma natural de dónde nace el relato (cultura, códice o tradición oral) y cuenta la historia con tensión viva — pruebas, símbolos y desenlace — sin usar palabras meta como 'clímax'.\n"
+                f"  • Escenas {turn_start} a {turn_end} (FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES): revela por qué este relato era vital para su pueblo — sus funciones RELIGIOSAS (rituales, cosmos), POLÍTICAS (legitimación de linajes o poder sagrado) y SOCIALES (cohesión e identidad).\n"
+                f"  • Escenas {turn_end + 1} a {total} (ECO VIVO Y CIERRE): conecta la herencia simbólica con el presente y cierra con una pregunta reflexiva corta (NUNCA preguntes si fue real o falso)."
             )
         elif archetype == "mito":
             relato_end = max(2, total - 2)
             arc_guide = (
-                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 3 ACTOS (MODO MÍSTICO CORTO — GANCHO, RELATO Y LEGADO):\n"
-                f"  • ACTO 1 — Escena 1 (GANCHO DE 3 SEGUNDOS): arranca directo en el segundo 0 dentro del momento más poderoso o magnético del mito o leyenda. PROHIBIDO saludar, presentarse o cuestionar su veracidad.\n"
-                f"  • ACTO 2 — Escenas 2 a {relato_end} (EL RELATO DEL MITO): menciona brevemente de dónde viene (cultura, región o fuente como el Popol Vuh o tradición oral) y dedica estas escenas a narrar la leyenda completa con ritmo cinematográfico — protagonistas, pruebas, enfrentamientos, símbolos, clímax y desenlace — SIN romper jamás la inmersión ni añadir análisis académicos extensos.\n"
-                f"  • ACTO 3 — Escenas {relato_end + 1} a {total} (LEGADO Y CIERRE): conecta la huella simbólica del mito con su herencia cultural hasta hoy y cierra con una pregunta reflexiva corta para comentarios (NUNCA preguntes si fue real o falso)."
+                f"ESTRUCTURA ORGÁNICA DE GUION 'CÓDICE VIVO' (MODO MÍSTICO CORTO — GANCHO, RELATO Y LEGADO):\n"
+                f"  • Escena 1 (APERTURA ÉPICA DE 3 SEGUNDOS): entra directo dentro del instante más magnético del mito o leyenda. PROHIBIDO saludar o cuestionar su veracidad.\n"
+                f"  • Escenas 2 a {relato_end} (EL RELATO VIVO): menciona en media frase su origen cultural y sumerge al espectador en la aventura completa con verbos de acción, diálogos indirectos o imágenes potentes — SIN decir frases de plantilla como 'llega el clímax' ni añadir análisis académicos.\n"
+                f"  • Escenas {relato_end + 1} a {total} (LEGADO Y CIERRE): muestra por qué ese símbolo sigue vivo hoy y cierra con una pregunta evocadora corta (NUNCA preguntes si fue real o falso)."
+            )
+        elif archetype == "retrato":
+            arc_guide = (
+                f"ESTRUCTURA ORGÁNICA DE GUION 'RETRATO ÍNTIMO DE UN SÍMBOLO' ({total} ESCENAS):\n"
+                f"  • Escena 1 (EL ICONO FRENTE A TUS OJOS): abre describiendo un detalle físico fascinante o desconcertante de la imagen, reliquia o personaje principal (ej. el tejido de la tilma de Guadalupe, los ojos, el documento original).\n"
+                f"  • Escenas 2 a {mid_end} (EL MOMENTO HUMANO E HISTÓRICO): viaja al año y lugar exacto donde surgió; narra a las personas reales involucradas, las crónicas antiguas (ej. Nican Mopohua, códices o cartas) y el choque cultural de su época.\n"
+                f"  • Escenas {turn_start} a {turn_end} (EL PODER TRANSFORMADOR): revela qué detalles materiales, artísticos o simbólicos asombran a historiadores e investigadores y cómo unió o transformó a toda una sociedad.\n"
+                f"  • Escenas {turn_end + 1} a {total} (HUELLA ACTUAL): conecta con su presencia viva hoy y lanza una pregunta respetuosa y profunda."
             )
         elif archetype == "cronica":
             arc_guide = (
-                f"ESTRUCTURA NARRATIVA EN 4 ACTOS (CRÓNICA HISTÓRICA INSÓLITA — PERSONALIDAD A+C):\n"
-                f"  • ACTO 1 — Escena 1 (GANCHO DE 3 SEGUNDOS): abre con el hecho real más desconcertante del suceso en una frase corta y magnética. Cero saludos.\n"
-                f"  • ACTO 2 — Escenas 2 a {mid_end} (CÓMO ESCALÓ LO INCREÍBLE): narra paso a paso la cronología real, el contexto de la época y cómo reaccionaron los testigos o autoridades ante lo que parecía inexplicable.\n"
-                f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (EL GIRO HISTÓRICO Y HUMANO): revela la clave real detrás del episodio (factores sociales, políticos, humanos o históricos) que cambia por completo cómo vemos la historia.\n"
-                f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (REFLEXIÓN Y CIERRE): sintetiza la huella que dejó este episodio real y cierra con una pregunta inteligente que dispare debate."
+                f"ESTRUCTURA ORGÁNICA DE GUION 'BITÁCORA MINUTO A MINUTO' (CRÓNICA HISTÓRICA INSÓLITA — PERSONALIDAD A+C):\n"
+                f"  • Escena 1 (FLASH TEMPORAL DE 3 SEGUNDOS): coloca fecha, lugar y el hecho real más insólito en presente histórico directo («Julio de 1518. Una mujer sale a la calle…»).\n"
+                f"  • Escenas 2 a {mid_end} (LA ESCALADA REAL): avanza día por día o semana por semana usando registros médicos, municipales o de prensa reales como motores de la trama.\n"
+                f"  • Escenas {turn_start} a {turn_end} (EL DETONANTE OCULTO — EL GIRO HISTÓRICO): revela la presión humana, social o política real que explica cómo pudo ocurrir algo tan extremo.\n"
+                f"  • Escenas {turn_end + 1} a {total} (ECO HUMANO): cierra mostrando qué cambió después de ese episodio y lanza una pregunta que invite a reflexionar."
             )
         elif archetype == "ciencia":
             arc_guide = (
-                f"ESTRUCTURA NARRATIVA EN 4 ACTOS (FENÓMENO / CIENCIA ASOMBROSA — PERSONALIDAD A+C):\n"
-                f"  • ACTO 1 — Escena 1 (GANCHO DE 3 SEGUNDOS): abre con lo imposible o desconcertante que parecía el fenómeno a primera vista. Cero saludos.\n"
-                f"  • ACTO 2 — Escenas 2 a {mid_end} (EL ENIGMA INICIAL): muestra cómo fue observado, qué teorías despertó y por qué desconcertó incluso a expertos.\n"
-                f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (EL GIRO CIENTÍFICO): revela el mecanismo físico, geológico o natural real que lo produce — explicado de forma visual y fascinante, sin jerga aburrida.\n"
-                f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (ASOMBRO FINAL Y CIERRE): conecta ese hallazgo con lo poco que aún conocemos del planeta/universo y cierra con una pregunta corta para comentarios."
+                f"ESTRUCTURA ORGÁNICA DE GUION 'ENSAYO DE PARADOJA' (CIENCIA ASOMBROSA — PERSONALIDAD A+C):\n"
+                f"  • Escena 1 (LA CONTRADICCIÓN): plantea en ≤12 palabras algo real que parece violar las reglas de la naturaleza.\n"
+                f"  • Escenas 2 a {mid_end} (LA PISTA FALSA): cuenta qué creyó la gente —e incluso los primeros científicos— al verlo por primera vez, encadenando preguntas.\n"
+                f"  • Escenas {turn_start} a {turn_end} (LA EXPLICACIÓN QUE SUPERA AL MITO): revela de forma visual y sencilla el fenómeno físico, químico o geológico real.\n"
+                f"  • Escenas {turn_end + 1} a {total} (PERSPECTIVA FINAL): deja al espectador con asombro genuino y una pregunta curiosa."
             )
         elif archetype == "civilizacion":
             arc_guide = (
-                f"ESTRUCTURA NARRATIVA EN 4 ACTOS (CIVILIZACIÓN / LUGAR OLVIDADO — PERSONALIDAD A+C):\n"
-                f"  • ACTO 1 — Escena 1 (GANCHO DE 3 SEGUNDOS): abre con el hallazgo o detalle arquitectónico/histórico que desafía la lógica. Cero saludos.\n"
-                f"  • ACTO 2 — Escenas 2 a {mid_end} (EL MUNDO QUE LO CREÓ): reconstruye cómo vivía esa civilización, cómo construyeron o usaron el lugar y qué pistas quedaron.\n"
-                f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (EL GIRO QUE CAMBIÓ LA HISTORIA): revela qué descubrió la arqueología reciente y por qué obligó a reescribir lo que creíamos saber.\n"
-                f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (LEGADO Y CIERRE): resume lo que aún permanece bajo tierra o en silencio y lanza una pregunta reflexiva corta."
+                f"ESTRUCTURA ORGÁNICA DE GUION 'EFECTO DOMINÓ' (MUNDO PERDIDO — PERSONALIDAD A+C):\n"
+                f"  • Escena 1 (LA PIEZA FUERA DE LUGAR): abre sobre un objeto, muro o hallazgo concreto cuya edad o precisión no encajaba en los libros.\n"
+                f"  • Escenas 2 a {mid_end} (LA CADENA DE PISTAS): muestra cómo cada excavación o pista reveló cómo vivían, construían o pensaban sus creadores.\n"
+                f"  • Escenas {turn_start} a {turn_end} (EL DERRUMBE DEL PARADIGMA): explica por qué ese sitio cambió nuestra línea del tiempo humana o por qué colapsó.\n"
+                f"  • Escenas {turn_end + 1} a {total} (LO QUE FALTA DESCUBRIR): cierra con lo que sigue oculto y una pregunta abierta."
             )
         else:
             arc_guide = (
-                f"ESTRUCTURA NARRATIVA OBLIGATORIA EN 4 ACTOS (EXPEDIENTE / ENIGMA ABIERTO — PERSONALIDAD A+C):\n"
-                f"  • ACTO 1 — Escena 1 (GANCHO DE 3 SEGUNDOS): arranca directo en el segundo 0 con el momento más magnético o el dato más desconcertante del expediente. PROHIBIDO saludar o decir 'no hay pruebas' aquí.\n"
-                f"  • ACTO 2 — Escenas 2 a {mid_end} (CRONOLOGÍA Y TESTIMONIOS): sumerge al espectador paso a paso en los hechos documentados, testimonios y detalles inquietantes (sin concluir antes de la escena {turn_start}).\n"
-                f"  • ACTO 3 — Escenas {turn_start} a {turn_end} (EL GIRO INVESTIGATIVO): revela qué encontraron los archivos oficiales, la prensa de la época o las hipótesis más sólidas. Aporta un giro o dato nuevo en cada escena.\n"
-                f"  • ACTO 4 — Escenas {turn_end + 1} a {total} (VEREDICTO ABIERTO Y CIERRE): sintetiza el choque entre evidencia e incógnita sin repetir frases previas y cierra con una pregunta binaria corta para comentarios."
+                f"ESTRUCTURA ORGÁNICA DE GUION 'THRILLER IN MEDIA RES' (EXPEDIENTE ABIERTO — PERSONALIDAD A+C):\n"
+                f"  • Escena 1 (IN MEDIA RES — EN PLENO ENCUENTRO): arranca directo en el segundo más crítico del avistamiento o hallazgo, sin introducción.\n"
+                f"  • Escenas 2 a {mid_end} (FLASHBACK Y PISTAS): retrocede brevemente al inicio del caso y reconstruye testimonios, radares o documentos verificados (sin adelantar conclusiones antes de la escena {turn_start}).\n"
+                f"  • Escenas {turn_start} a {turn_end} (LA PIEZA DE ARCHIVO — EL GIRO INVESTIGATIVO): cruza los informes oficiales con el detalle que ninguna hipótesis terminó de cerrar.\n"
+                f"  • Escenas {turn_end + 1} a {total} (EXPEDIENTE ABIERTO): contrasta las dos posturas con elegancia y lanza una pregunta directa para comentarios."
             )
 
         hook_words = "22-30" if config.is_long else "16-22"
         climax_min = config.words_per_scene_max
         climax_max = config.words_per_scene_max + (10 if config.is_long else 6)
+        subj_hint = f' (ej. "{primary_visual_subject}")' if primary_visual_subject else ""
         special_rules: list[str] = [
-            f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras de alto impacto/curiosidad (cero relleno, cero saludos), y la Escena 1 completa debe ser ágil y eléctrica ({hook_words} palabras).",
-            f"RITMO VARIABLE DE ESCENAS: Escena 1 corta y directa ({hook_words} palabras); escenas intermedias ágiles ({config.words_per_scene_min}-{config.words_per_scene_max} palabras); escena del clímax/giro principal ligeramente más rica ({climax_min}-{climax_max} palabras) para dar respiro dramático.",
+            "PROHIBIDO USAR FRASES ACARTONADAS O META-NARRATIVAS: jamás escribas 'Llega el clímax', 'El clímax absoluto', 'Aquí viene el giro', 'En conclusión' o 'Acto tres'. Narra los hechos directamente.",
+            f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras).",
+            f"RITMO VARIABLE DE ESCENAS: Escena 1 corta ({hook_words} palabras); escenas intermedias ágiles ({config.words_per_scene_min}-{config.words_per_scene_max} palabras); escena cumbre ligeramente más amplia ({climax_min}-{climax_max} palabras).",
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
-            "PROHIBIDO repetir la misma idea o conclusión en dos escenas distintas; cada escena DEBE avanzar la historia con un dato, símbolo o giro nuevo.",
-            "PROHIBIDO usar la palabra 'bioma' en 'narracion' o dedicar escenas de relleno a describir el terreno; menciona el lugar brevemente solo cuando sirva a la trama.",
-            "GANCHO VISUAL OBLIGATORIO DEL TEMA CENTRAL: 'prompt_imagen' y 'prompt_veo' de la Escena 1 (y del clímax) DEBEN mostrar explícitamente al PROTAGONISTA CENTRAL DEL CASO O MITO en su escenario auténtico (ej.: Héroes Gemelos frente a Xibalbá, OVNI metálico sobre el desierto, jinete oscuro del Charro Negro, barco espectral). PROHIBIDO mostrar solo un paisaje vacío en la Escena 1.",
-            "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE tener un sujeto, plano y luz distintos a la escena anterior, manteniendo la coherencia de época y paleta definida en 'biblia_visual'. Cada 'prompt_imagen' debe describir UNA ÚNICA fotografía o escena vertical continua sin divisiones ni collages.",
-            "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica el caso o cultura de origen (y en otra escena únicamente si la historia se traslada a OTRA ciudad/región distinta; NUNCA repitas el mismo lugar).",
-            "En 'search_query': escribe el nombre real del lugar, códice, templo u objeto histórico concreto de esa escena (o vacío si es una escena puramente mítica/dramática).",
+            "PROHIBIDO repetir la misma idea en dos escenas distintas; cada escena DEBE empujar la historia hacia adelante.",
+            "PROHIBIDO usar la palabra 'bioma' en 'narracion' o rellenar con descripciones climáticas vacías.",
+            f"PRESENCIA OBLIGATORIA DE LA IMAGEN DEL TEMA PRINCIPAL{subj_hint}: si el tema trata sobre una imagen, figura, aparición, monumento u objeto real famoso (ej. la Virgen de Guadalupe, un códice, una catedral, un artefacto), la Escena 1 y las escenas que hablen directamente de él DEBEN poner su nombre real exacto de Wikipedia en 'search_query' y describirlo con fidelidad exacta en 'prompt_imagen'.",
+            "COHERENCIA ESTRICTA IMAGEN <-> NARRACIÓN (CERO IMÁGENES FUERA DE CONTEXTO): en 'search_query' pon un nombre real de Wikipedia ÚNICAMENTE si el narrador menciona o describe directamente ese objeto/persona/lugar en ESA escena exacta. Si la escena narra una emoción, acción dramática o diálogo donde una foto genérica quedaría fuera de contexto, DEJA 'search_query' VACÍO (\"\") para que se genere una ilustración/fotografía cinematográfica exacta de lo que dice el narrador.",
+            "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE cambiar de plano y sujeto respecto a la anterior, respetando 'biblia_visual'. Un solo cuadro continuo, cero collages.",
+            "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica la historia (y en otra únicamente si viaja a OTRA ciudad/país distinto).",
         ]
         if is_mistico:
             focus_tail = (
@@ -745,8 +969,12 @@ def create_script_v2(
         if need_meta:
             raw_biome = str(data.get("tipo_bioma") or "").strip().lower()
             loc_default = topic.split("(")[0].strip()
+            raw_subj = str(data.get("sujeto_visual_principal") or primary_visual_subject or "").strip()[:80]
+            if raw_subj and raw_subj not in archive_entities:
+                archive_entities.insert(0, raw_subj)
             metadata = {
                 "titulo": str(data.get("titulo") or topic).strip()[:95],
+                "sujeto_visual_principal": raw_subj,
                 "tipo_bioma": raw_biome if raw_biome in VALID_BIOMES else "",
                 "entorno_visual": str(data.get("entorno_visual") or "").strip(),
                 "biblia_visual": str(data.get("biblia_visual") or "").strip()[:220],
@@ -756,6 +984,7 @@ def create_script_v2(
                 "epoca_o_dato": str(data.get("epoca_o_dato") or "").strip()[:30],
                 "pregunta_debate": str(data.get("pregunta_debate") or "").strip(),
                 "comparativa": data.get("comparativa") if isinstance(data.get("comparativa"), dict) else {},
+                "social_posts": data.get("social_posts") if isinstance(data.get("social_posts"), dict) else {},
                 "plataformas": data.get("plataformas") or {},
             }
             biome_anchor = metadata["entorno_visual"]
@@ -803,6 +1032,7 @@ def create_script_v2(
         "topic": topic,
         "slug": slugify_topic(topic),
         "titulo": metadata.get("titulo") or topic,
+        "sujeto_visual_principal": metadata.get("sujeto_visual_principal", ""),
         "tipo_bioma": metadata.get("tipo_bioma", ""),
         "entorno_visual": metadata.get("entorno_visual", ""),
         "biblia_visual": metadata.get("biblia_visual", ""),
@@ -812,11 +1042,14 @@ def create_script_v2(
         "epoca_o_dato": metadata.get("epoca_o_dato", ""),
         "pregunta_debate": metadata.get("pregunta_debate", ""),
         "comparativa": metadata.get("comparativa") or {},
+        "social_posts": metadata.get("social_posts") or {},
         "plataformas": metadata.get("plataformas") or {},
         "video_format": config.video_format,
-        "visual_style": config.visual_style,
+        "visual_style": resolved_visual_style,
         "narrative_tone": effective_tone,
         "narrative_archetype": archetype,
+        "script_style": script_style_code,
+        "narration_delivery": narration_delivery,
         "archetype_label": archetype_label,
         "archetype_reason": archetype_reason,
         "voice_style": config.voice_style,

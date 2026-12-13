@@ -170,7 +170,7 @@ def prepare_remotion_bundle(
                 not is_video
                 and not is_context_map
                 and not bool(item.get("is_full_bleed_hook"))
-                and config.visual_style in {"atlas", "real"}
+                and config.visual_style in {"atlas", "cinematic", "real"}
             ):
                 orig_cand = media_path.with_suffix(".orig.jpg")
                 if orig_cand.is_file():

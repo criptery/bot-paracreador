@@ -100,10 +100,10 @@ class Config:
 
     # Production Profile
     production_mode: str = _env("PRODUCTION_MODE", "studio_hybrid").lower()
-    render_engine: str = _env("RENDER_ENGINE", "auto").lower()  # 'auto' (Remotion for Atlas if available), 'remotion', 'ffmpeg'
+    render_engine: str = _env("RENDER_ENGINE", "auto").lower()  # 'auto', 'remotion', 'ffmpeg'
     video_format: str = _env("VIDEO_FORMAT", "short").lower()  # 'short' (9:16) or 'long' (16:9)
-    visual_style: str = _env("VISUAL_STYLE", "cinematic").lower()  # 'cinematic', 'atlas', 'retro16', 'real', 'pokemon'
-    narrative_tone: str = _env("NARRATIVE_TONE", "auto").lower()  # 'auto', 'tecnico' or 'mistico'
+    visual_style: str = _env("VISUAL_STYLE", "auto").lower()  # 'auto', 'cinematic', 'atlas', 'retro16'
+    narrative_tone: str = _env("NARRATIVE_TONE", "auto").lower()  # 'auto', 'tecnico', 'mistico', or one of the 6 script styles
     voice_style: str = _env("VOICE_STYLE", "auto").lower()
     watermark_text: str = _env("WATERMARK_TEXT", "document_ai")
     keep_veo_ambient_audio: bool = _env("KEEP_VEO_AMBIENT_AUDIO", "true").lower() == "true"
@@ -137,6 +137,8 @@ class Config:
     gemini_api_key: str = _env("GEMINI_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
     enable_google_search_research: bool = _env("ENABLE_GOOGLE_SEARCH_RESEARCH", "true").lower() == "true"
+    enable_deep_research: bool = _env("ENABLE_DEEP_RESEARCH", "true").lower() == "true"
+    enable_deep_research_agent: bool = _env("ENABLE_DEEP_RESEARCH_AGENT", "false").lower() == "true"
 
     # Google AI Pro Automated GenMedia API (uses your $10/mo Gemini API developer credits)
     # Modes: 'off', 'nano_banana' (images only, ~$0.25/video), 'veo_hybrid' (1 clip + Nano Banana, ~$0.60/video)
@@ -166,10 +168,13 @@ class Config:
     telegram_bot_token: str = _env("TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str = _env("TELEGRAM_CHAT_ID")
 
-    # GitHub Actions runtime info
+    # GitHub Actions runtime info (also used for temporary public media staging for Instagram Graph API)
     github_run_id: str = _env("GITHUB_RUN_ID", "local")
+    github_repository: str = _env("GITHUB_REPOSITORY")
+    github_token: str = _env("GITHUB_TOKEN")
 
     # Publishers
+    post_text_mode: str = _env("POST_TEXT_MODE", "extracto").lower()  # 'extracto' (cliffhanger) or 'completo'
     youtube_client_id: str = _env("YOUTUBE_CLIENT_ID")
     youtube_client_secret: str = _env("YOUTUBE_CLIENT_SECRET")
     youtube_refresh_token: str = _env("YOUTUBE_REFRESH_TOKEN")
@@ -178,6 +183,9 @@ class Config:
     fb_page_id: str = _env("FB_PAGE_ID")
     fb_page_access_token: str = _env("FB_PAGE_ACCESS_TOKEN")
 
+    ig_user_id: str = _env("IG_USER_ID")
+    ig_access_token: str = _env("IG_ACCESS_TOKEN")
+
     tiktok_access_token: str = _env("TIKTOK_ACCESS_TOKEN")
     tiktok_client_key: str = _env("TIKTOK_CLIENT_KEY")
     tiktok_client_secret: str = _env("TIKTOK_CLIENT_SECRET")
@@ -185,6 +193,15 @@ class Config:
     tiktok_mode: str = _env("TIKTOK_MODE", "inbox")
 
     def __post_init__(self) -> None:
+        # Retire 'real' (-> 'cinematic' with real archival photos) and 'pokemon' (-> 'retro16')
+        vs = (self.visual_style or "auto").strip().lower()
+        if vs == "real":
+            object.__setattr__(self, "visual_style", "cinematic")
+        elif vs == "pokemon":
+            object.__setattr__(self, "visual_style", "retro16")
+        elif vs not in {"auto", "cinematic", "atlas", "retro16"}:
+            object.__setattr__(self, "visual_style", "cinematic")
+
         is_long = self.video_format == "long"
         if self.width <= 0:
             object.__setattr__(self, "width", 1920 if is_long else 1080)

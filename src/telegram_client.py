@@ -19,11 +19,16 @@ def _bot_url(token: str, method: str) -> str:
 def build_approval_keyboard(run_id: str) -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "✅ Publicar en todas", "callback_data": f"pub:{run_id}:all"}],
+            [{"text": "✅ Publicar Video en todas", "callback_data": f"pub:{run_id}:all"}],
             [
-                {"text": "📺 YouTube", "callback_data": f"pub:{run_id}:youtube"},
-                {"text": "📘 Facebook", "callback_data": f"pub:{run_id}:facebook"},
-                {"text": "🎵 TikTok", "callback_data": f"pub:{run_id}:tiktok"},
+                {"text": "📺 YT", "callback_data": f"pub:{run_id}:youtube"},
+                {"text": "📘 FB", "callback_data": f"pub:{run_id}:facebook"},
+                {"text": "🎵 TT", "callback_data": f"pub:{run_id}:tiktok"},
+                {"text": "📸 IG Reel", "callback_data": f"pub:{run_id}:instagram"},
+            ],
+            [
+                {"text": "📰 Post Extracto", "callback_data": f"pub:{run_id}:posts"},
+                {"text": "📲 Historias 24h", "callback_data": f"pub:{run_id}:stories"},
             ],
             [{"text": "❌ Descartar", "callback_data": f"pub:{run_id}:cancel"}],
         ]

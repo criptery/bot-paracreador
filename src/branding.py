@@ -173,7 +173,7 @@ def generate_thumbnail(source_image: Path, title: str, out_path: Path, config: C
     tw, th = (1280, 720) if config.is_long else (1080, 1920)
     resample_mode = (
         Image.Resampling.NEAREST
-        if config.visual_style in {"retro16", "pokemon"}
+        if config.visual_style == "retro16"
         else Image.Resampling.LANCZOS
     )
     with Image.open(source_image) as base:
@@ -242,9 +242,7 @@ def generate_thumbnail(source_image: Path, title: str, out_path: Path, config: C
     # Kicker badge above headline inside TikTok 3:4 safe grid window (y >= 248 on 9:16)
     kicker_map = {
         "atlas": "ATLAS · EXPEDIENTE GEOGRÁFICO",
-        "real": "ARCHIVO REAL · DOCUMENT_AI",
         "retro16": "ARCHIVO 16-BIT · DOCUMENT_AI",
-        "pokemon": "CRÓNICA RPG · DOCUMENT_AI",
     }
     kicker_txt = kicker_map.get(
         config.visual_style,
@@ -359,3 +357,130 @@ def generate_outro_clip(out_clip: Path, config: Config, duration: float = 2.0) -
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg falló en outro V2: {res.stderr[-500:]}")
     return out_clip, exact_dur
+
+
+def generate_feed_post_card(source_image: Path, title: str, out_path: Path, config: Config) -> Path:
+    """Create a 4:5 (1080x1350) editorial feed post card for Instagram/Facebook/TikTok Photo Posts."""
+    tw, th = 1080, 1350
+    resample_mode = Image.Resampling.NEAREST if config.visual_style == "retro16" else Image.Resampling.LANCZOS
+    with Image.open(source_image) as base:
+        canvas = ImageOps.fit(base.convert("RGBA"), (tw, th), method=resample_mode)
+
+    overlay = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    band_top = int(th * 0.44)
+    for y in range(band_top, th):
+        t = (y - band_top) / max(1, th - band_top)
+        od.line([(0, y), (tw, y)], fill=(5, 10, 20, int(238 * (t ** 1.1))))
+    is_mistico = config.narrative_tone == "mistico"
+    border_col = (255, 212, 71, 88) if is_mistico else (103, 232, 249, 82)
+    od.rounded_rectangle([24, 24, tw - 24, th - 24], radius=16, outline=border_col, width=2)
+    canvas = Image.alpha_composite(canvas, overlay)
+
+    draw = ImageDraw.Draw(canvas)
+    headline = _prepare_cover_headline(title)
+    max_text_w = int(tw * 0.84)
+    chosen_size = 54
+    chosen_font = _load_font(chosen_size)
+    chosen_stroke = 5
+    wrapped: list[str] = []
+    for sz in (68, 62, 56, 50, 44):
+        fnt = _load_font(sz)
+        st_w = max(4, sz // 10)
+        fit = _wrap_headline_balanced_px(draw, headline, fnt, max_text_w, st_w, 4)
+        if fit is not None:
+            chosen_size, chosen_font, chosen_stroke, wrapped = sz, fnt, st_w, fit
+            break
+    if not wrapped:
+        wrapped = textwrap.wrap(headline, width=20)[:4]
+
+    line_step = int(chosen_size * 1.18)
+    block_h = len(wrapped) * line_step
+    start_y = th - block_h - 115
+    for li, line in enumerate(wrapped):
+        lb = draw.textbbox((0, 0), line, font=chosen_font, stroke_width=chosen_stroke)
+        lx = (tw - (lb[2] - lb[0])) // 2
+        ly = start_y + li * line_step
+        fill_col = (255, 212, 71, 255) if li == len(wrapped) - 1 else (255, 255, 255, 255)
+        draw.text((lx, ly), line, font=chosen_font, fill=fill_col, stroke_width=chosen_stroke, stroke_fill=(4, 8, 16, 255))
+
+    cta_font = _load_font(23)
+    cta = f"LEE LA HISTORIA ABAJO · @{config.watermark_text.upper()}"
+    cb = draw.textbbox((0, 0), cta, font=cta_font)
+    cx = (tw - (cb[2] - cb[0])) // 2
+    draw.text((cx, th - 66), cta, font=cta_font, fill=(103, 232, 249, 245))
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.convert("RGB").save(out_path, quality=94)
+    return out_path
+
+
+def generate_story_card(
+    source_image: Path,
+    story_hook: str,
+    title: str,
+    out_path: Path,
+    config: Config,
+) -> Path:
+    """Create a 9:16 (1080x1920) 24h Story teaser card safe inside IG/FB/TikTok Story UI margins."""
+    tw, th = 1080, 1920
+    resample_mode = Image.Resampling.NEAREST if config.visual_style == "retro16" else Image.Resampling.LANCZOS
+    with Image.open(source_image) as base:
+        canvas = ImageOps.fit(base.convert("RGBA"), (tw, th), method=resample_mode)
+
+    overlay = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    for y in range(th):
+        dist_mid = abs(y - th * 0.62) / (th * 0.62)
+        alpha = int(185 * min(1.0, max(0.25, 1.0 - dist_mid * 0.55))) if y > th * 0.42 else int(95 * (1.0 - y / max(1, th * 0.42)))
+        od.line([(0, y), (tw, y)], fill=(5, 10, 20, alpha))
+    canvas = Image.alpha_composite(canvas, overlay)
+
+    draw = ImageDraw.Draw(canvas)
+    hook = _prepare_cover_headline(story_hook or title)
+    max_text_w = int(tw * 0.82)
+    chosen_size = 58
+    chosen_font = _load_font(chosen_size)
+    chosen_stroke = 6
+    wrapped: list[str] = []
+    for sz in (74, 68, 62, 56, 50):
+        fnt = _load_font(sz)
+        st_w = max(5, sz // 10)
+        fit = _wrap_headline_balanced_px(draw, hook, fnt, max_text_w, st_w, 4)
+        if fit is not None:
+            chosen_size, chosen_font, chosen_stroke, wrapped = sz, fnt, st_w, fit
+            break
+    if not wrapped:
+        wrapped = textwrap.wrap(hook, width=18)[:4]
+
+    # Top pill inside Story safe zone (y = 260px, below IG/FB profile bar)
+    pill_font = _load_font(26)
+    pill_txt = "NUEVO VIDEO DISPONIBLE"
+    pb = draw.textbbox((0, 0), pill_txt, font=pill_font)
+    pw, ph = (pb[2] - pb[0]) + 44, (pb[3] - pb[1]) + 22
+    px, py = (tw - pw) // 2, 255
+    draw.rounded_rectangle([px, py, px + pw, py + ph], radius=12, fill=(10, 20, 34, 230), outline=(255, 212, 71, 230), width=3)
+    draw.text((px + 22, py + 9), pill_txt, font=pill_font, fill=(255, 212, 71, 255))
+
+    # Centered hook in safe band (y = 1040..1360)
+    line_step = int(chosen_size * 1.18)
+    start_y = 1060
+    for li, line in enumerate(wrapped):
+        lb = draw.textbbox((0, 0), line, font=chosen_font, stroke_width=chosen_stroke)
+        lx = (tw - (lb[2] - lb[0])) // 2
+        ly = start_y + li * line_step
+        fill_col = (103, 232, 249, 255) if li == 0 else (255, 255, 255, 255)
+        draw.text((lx, ly), line, font=chosen_font, fill=fill_col, stroke_width=chosen_stroke, stroke_fill=(4, 8, 16, 255))
+
+    # Bottom CTA above IG/FB reply box (y = 1560px)
+    cta_font = _load_font(30)
+    cta_txt = f"MIRA EL EPISODIO EN @{config.watermark_text.upper()}"
+    cb = draw.textbbox((0, 0), cta_txt, font=cta_font)
+    cw, ch = (cb[2] - cb[0]) + 52, (cb[3] - cb[1]) + 26
+    cx, cy = (tw - cw) // 2, 1550
+    draw.rounded_rectangle([cx, cy, cx + cw, cy + ch], radius=14, fill=(255, 212, 71, 245))
+    draw.text((cx + 26, cy + 11), cta_txt, font=cta_font, fill=(8, 14, 24, 255))
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.convert("RGB").save(out_path, quality=94)
+    return out_path

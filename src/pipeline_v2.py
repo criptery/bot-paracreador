@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from dataclasses import replace as dc_replace
 import json
 import shutil
 import time
@@ -18,7 +19,13 @@ from .atlas_gfx import (
     compose_atlas_scene_frame,
     detect_scene_location_for_map,
 )
-from .branding import generate_cover_flash_clip, generate_outro_clip, generate_thumbnail
+from .branding import (
+    generate_cover_flash_clip,
+    generate_feed_post_card,
+    generate_outro_clip,
+    generate_story_card,
+    generate_thumbnail,
+)
 from .budget_guard import format_budget_report, record_video_usage
 from .config import Config, load_config
 from .vertex_ai import is_vertex_active
@@ -186,8 +193,10 @@ async def run_build(
     scene_texts = [str(sc["narracion"]) for sc in scenes]
 
     print(f"🔊 Sintetizando {total_scenes} escenas con voz única garantizada...")
+    delivery_key = str(script_data.get("narration_delivery") or work_cfg.narrative_tone).strip() or work_cfg.narrative_tone
+    tts_cfg = dc_replace(work_cfg, narrative_tone=delivery_key)
     audio_results, actual_tts_provider, actual_voice_label = await synthesize_all_scenes_consistent(
-        scene_texts, audio_paths, work_cfg
+        scene_texts, audio_paths, tts_cfg
     )
     script_data["tts_provider"] = actual_tts_provider
     script_data["voice_profile_label"] = actual_voice_label
@@ -273,6 +282,7 @@ async def run_build(
                     explicit_biome=active_biome,
                     archive_entities=list(script_data.get("entidades_archivo") or []),
                     visual_bible=str(script_data.get("biblia_visual") or ""),
+                    primary_subject=str(script_data.get("sujeto_visual_principal") or ""),
                 )
                 raw_media_first = raw_visuals[0] if raw_visuals else None
                 if (
@@ -325,9 +335,18 @@ async def run_build(
             scene_clips.append(clip_path)
 
     thumb_path = out_dir / "thumbnail.jpg"
+    post_card_path = out_dir / "post_card.jpg"
+    story_card_path = out_dir / "story.jpg"
     if thumb_source is not None:
         cover_title = str(script_data.get("pregunta_gancho") or script_data["titulo"])
         generate_thumbnail(thumb_source, cover_title, thumb_path, work_cfg)
+        try:
+            generate_feed_post_card(thumb_source, cover_title, post_card_path, work_cfg)
+            social_meta = script_data.get("social_posts") if isinstance(script_data.get("social_posts"), dict) else {}
+            s_hook = str(social_meta.get("story_hook") or cover_title)
+            generate_story_card(thumb_source, s_hook, cover_title, story_card_path, work_cfg)
+        except Exception as exc:
+            print(f"   ℹ️ Tarjetas extra de Post/Story omitidas ({exc}).")
 
     actual_render_engine = "ffmpeg"
     final_video: Path | None = None
@@ -437,7 +456,7 @@ async def run_build(
 
     if out_dir.resolve() != config.output_dir.resolve():
         config.output_dir.mkdir(parents=True, exist_ok=True)
-        for fname in ("video.mp4", "preview.mp4", "thumbnail.jpg", "metadata.json"):
+        for fname in ("video.mp4", "preview.mp4", "thumbnail.jpg", "post_card.jpg", "story.jpg", "metadata.json"):
             src_f = out_dir / fname
             if src_f.exists():
                 shutil.copy2(src_f, config.output_dir / fname)

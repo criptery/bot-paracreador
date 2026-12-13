@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import math
 import os
 import re
+import struct
 import subprocess
 import time
+import unicodedata
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,6 +84,233 @@ def fallback_word_timings(text: str, total_duration: float) -> list[WordTiming]:
         timings.append(WordTiming(text=word, start=cursor, end=cursor + dur))
         cursor += dur
     return timings
+
+
+def _norm_word_token(w: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", w or "")
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
+    return re.sub(r"[^a-z0-9]", "", ascii_only)
+
+
+def align_words_by_waveform(
+    text: str,
+    audio_path: Path,
+    total_duration: float,
+) -> list[WordTiming]:
+    """Align script words to the actual acoustic speech energy envelope & micro-pauses of the MP3 (100% offline).
+
+    Fixes drift where proportional character math raced ahead during expressive pauses or lagged on fast bursts.
+    """
+    words = [w for w in text.split() if w.strip()]
+    if not words:
+        return []
+    if total_duration <= 0.25 or not audio_path.exists():
+        return fallback_word_timings(text, max(0.25, total_duration))
+
+    try:
+        cmd = [
+            "ffmpeg", "-v", "error", "-i", str(audio_path),
+            "-ac", "1", "-ar", "16000", "-f", "s16le", "-",
+        ]
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+        pcm = res.stdout
+        if res.returncode != 0 or len(pcm) < 1600:
+            return fallback_word_timings(text, total_duration)
+
+        frame_bytes = 640  # 20ms @ 16kHz s16le mono
+        n_frames = len(pcm) // frame_bytes
+        if n_frames < 8:
+            return fallback_word_timings(text, total_duration)
+
+        frame_dt = total_duration / float(n_frames)
+        rms_vals: list[float] = []
+        for fi in range(n_frames):
+            chunk = pcm[fi * frame_bytes : (fi + 1) * frame_bytes]
+            samples = struct.unpack("<320h", chunk)
+            sq = sum(s * s for s in samples) / 320.0
+            rms_vals.append(math.sqrt(sq))
+
+        peak_rms = max(rms_vals) if rms_vals else 0.0
+        if peak_rms < 40.0:
+            return fallback_word_timings(text, total_duration)
+
+        sorted_rms = sorted(rms_vals)
+        noise_floor = sorted_rms[max(0, int(n_frames * 0.12))]
+        speech_thresh = max(noise_floor * 2.2, peak_rms * 0.065, 55.0)
+
+        first_speech = next((i for i, v in enumerate(rms_vals) if v >= speech_thresh), 0)
+        last_speech = next((i for i in range(n_frames - 1, -1, -1) if rms_vals[i] >= speech_thresh), n_frames - 1)
+        if last_speech <= first_speech + 3:
+            first_speech, last_speech = 0, n_frames - 1
+
+        voiced_weights: list[float] = []
+        for fi in range(n_frames):
+            if fi < first_speech or fi > last_speech:
+                voiced_weights.append(0.0)
+            else:
+                v = rms_vals[fi]
+                if v < speech_thresh:
+                    voiced_weights.append(0.02 * (speech_thresh ** 0.65))
+                else:
+                    voiced_weights.append(v ** 0.65)
+
+        total_energy = sum(voiced_weights)
+        if total_energy <= 1e-6:
+            return fallback_word_timings(text, total_duration)
+
+        cum_energy = [0.0]
+        acc = 0.0
+        for vw in voiced_weights:
+            acc += vw
+            cum_energy.append(acc / total_energy)
+
+        def _energy_fraction_to_time(frac: float) -> float:
+            target = max(0.0, min(1.0, frac))
+            lo, hi = 0, n_frames
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if cum_energy[mid + 1] < target:
+                    lo = mid + 1
+                else:
+                    hi = mid
+            idx = min(n_frames - 1, lo)
+            c0 = cum_energy[idx]
+            c1 = cum_energy[idx + 1]
+            sub = (target - c0) / max(1e-9, c1 - c0) if c1 > c0 else 0.0
+            return round(min(total_duration, max(0.0, (idx + max(0.0, min(1.0, sub))) * frame_dt)), 4)
+
+        word_weights = [_word_weight(w) for w in words]
+        w_sum = sum(word_weights) or 1.0
+        timings: list[WordTiming] = []
+        w_acc = 0.0
+        prev_end = round(first_speech * frame_dt, 4)
+        for wi, (word, ww) in enumerate(zip(words, word_weights)):
+            start_t = prev_end
+            w_acc += ww
+            raw_end = _energy_fraction_to_time(w_acc / w_sum)
+            end_t = max(start_t + 0.04, raw_end)
+            if wi == len(words) - 1:
+                end_t = max(start_t + 0.06, min(total_duration, max(raw_end, (last_speech + 1) * frame_dt)))
+            timings.append(WordTiming(text=word, start=start_t, end=min(total_duration, end_t)))
+            prev_end = timings[-1].end
+        return timings
+    except Exception:
+        return fallback_word_timings(text, total_duration)
+
+
+def _align_words_via_groq_whisper(
+    text: str,
+    audio_path: Path,
+    total_duration: float,
+    groq_api_key: str,
+) -> list[WordTiming] | None:
+    """Use Groq whisper-large-v3-turbo word timestamps to lock exact script words to spoken milliseconds."""
+    words = [w for w in text.split() if w.strip()]
+    if not words or not groq_api_key or not audio_path.exists() or audio_path.stat().st_size < 800:
+        return None
+    if os.getenv("ENABLE_WHISPER_SYNC", "true").strip().lower() == "false":
+        return None
+
+    try:
+        with open(audio_path, "rb") as af:
+            resp = requests.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {groq_api_key}"},
+                files={"file": (audio_path.name, af, "audio/mpeg")},
+                data=[
+                    ("model", "whisper-large-v3-turbo"),
+                    ("language", "es"),
+                    ("response_format", "verbose_json"),
+                    ("timestamp_granularities[]", "word"),
+                ],
+                timeout=18,
+            )
+        if not resp.ok:
+            return None
+        w_items = resp.json().get("words") or []
+        if len(w_items) < max(2, int(len(words) * 0.45)):
+            return None
+
+        spoken: list[tuple[str, float, float]] = []
+        for item in w_items:
+            w_raw = str(item.get("word") or "").strip()
+            st = float(item.get("start") or 0.0)
+            en = max(st + 0.04, float(item.get("end") or st + 0.08))
+            if w_raw:
+                spoken.append((_norm_word_token(w_raw), st, min(total_duration, en)))
+        if not spoken:
+            return None
+
+        anchors: list[tuple[float, float] | None] = [None] * len(words)
+        sp_cursor = 0
+        for idx, sw in enumerate(words):
+            sn = _norm_word_token(sw)
+            if not sn:
+                continue
+            hi = min(len(spoken), sp_cursor + 5)
+            best_j = -1
+            for j in range(sp_cursor, hi):
+                cand = spoken[j][0]
+                if not cand:
+                    continue
+                if sn == cand or (len(sn) >= 4 and (sn[:4] == cand[:4] or sn in cand or cand in sn)):
+                    best_j = j
+                    break
+            if best_j >= 0:
+                anchors[idx] = (spoken[best_j][1], spoken[best_j][2])
+                sp_cursor = best_j + 1
+
+        if sum(1 for a in anchors if a is not None) < max(2, int(len(words) * 0.4)):
+            return None
+
+        out: list[WordTiming] = []
+        i = 0
+        while i < len(words):
+            if anchors[i] is not None:
+                st, en = anchors[i]  # type: ignore[misc]
+                if out and st < out[-1].end:
+                    st = out[-1].end
+                en = max(st + 0.04, en)
+                out.append(WordTiming(text=words[i], start=round(st, 4), end=round(min(total_duration, en), 4)))
+                i += 1
+            else:
+                j = i
+                while j < len(words) and anchors[j] is None:
+                    j += 1
+                left_t = out[-1].end if out else spoken[0][1]
+                right_t = anchors[j][0] if j < len(words) and anchors[j] is not None else spoken[-1][2]
+                span = max(0.05 * (j - i), right_t - left_t)
+                seg_weights = [_word_weight(w) for w in words[i:j]]
+                sw_sum = sum(seg_weights) or 1.0
+                cur = left_t
+                for k_off, ww in enumerate(seg_weights):
+                    d = (ww / sw_sum) * span
+                    out.append(
+                        WordTiming(
+                            text=words[i + k_off],
+                            start=round(cur, 4),
+                            end=round(min(total_duration, cur + max(0.04, d)), 4),
+                        )
+                    )
+                    cur = out[-1].end
+                i = j
+        return out
+    except Exception:
+        return None
+
+
+def align_words_to_audio(
+    text: str,
+    audio_path: Path,
+    total_duration: float,
+    config: Config | None = None,
+) -> list[WordTiming]:
+    """Synchronize script words to real audio: Groq Whisper word-level timestamps -> Waveform energy alignment."""
+    if config is not None and config.groq_api_key:
+        whisper_aligned = _align_words_via_groq_whisper(text, audio_path, total_duration, config.groq_api_key)
+        if whisper_aligned:
+            return whisper_aligned
+    return align_words_by_waveform(text, audio_path, total_duration)
 
 
 def detect_silence_intervals(
@@ -197,31 +427,68 @@ def _gemini_tts_persona_prompts(
         if total_blocks > 1 and block_idx > 0
         else ""
     )
-    if narrative_tone == "mistico":
-        sys_inst = (
-            "Eres un único narrador de mitología y leyendas en español neutro latinoamericano. "
+    delivery_map_es: dict[str, tuple[str, str]] = {
+        "epico_inmersivo": (
+            "Eres un único narrador de mitología y códices antiguos en español neutro latinoamericano. "
             "REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva de principio a fin un registro grave, envolvente "
             "y enigmático (sin cambiar jamás a tono de noticiero), PERO con RITMO ÁGIL, DINÁMICO Y "
-            "CINEMATOGRÁFICO (prohibido narrar lento, monótono o con pausas largas). Avanza cada frase con energía narrativa viva."
-        )
-        inline_dir = (
-            "Narra en español latinoamericano con voz mística envolvente pero RITMO ÁGIL, VIVO Y DINÁMICO "
-            f"(cero lentitud, cero pausas largas, energía cinematográfica constante).{cont_note} "
-            "Texto a narrar: "
-        )
-    else:
-        sys_inst = (
-            "Eres un único periodista de investigación documental estilo expediente desclasificado en español "
-            "neutro latinoamericano. REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva de principio a fin el mismo "
-            "registro sobrio, firme, preciso y analítico, tanto en preguntas iniciales como en testimonios y "
-            "datos duros. Jamás cambies a tono teatral de cuento ni alteres la energía entre párrafos. "
-            "Ritmo ágil, claro y constante, sin pausas largas."
-        )
-        inline_dir = (
-            "Narra en español latinoamericano con voz constante de documental de investigación técnica, sobria y ágil "
-            f"(mismo registro analítico de principio a fin, sin pausas largas).{cont_note} "
-            "Texto a narrar: "
-        )
+            "CINEMATOGRÁFICO (cero lentitud, cero pausas largas). Avanza cada frase con energía narrativa viva.",
+            "Narra en español latinoamericano con voz épica envolvente pero RITMO ÁGIL, VIVO Y DINÁMICO "
+            f"(cero lentitud, cero pausas largas).{cont_note} Texto a narrar: ",
+        ),
+        "intimo_emotivo": (
+            "Eres un único cronista humano e íntimo de símbolos históricos en español neutro latinoamericano. "
+            "REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva calidez cercana, respeto profundo y emoción contenida "
+            "(sin cambiar jamás a tono de noticiero), con ritmo fluido, vivo y sin pausas largas.",
+            "Narra en español latinoamericano con voz cercana, humana, respetuosa y ritmo fluido constante "
+            f"(sin pausas largas).{cont_note} Texto a narrar: ",
+        ),
+        "suspenso_tenso": (
+            "Eres un único narrador de thriller documental estilo Lemmino en español neutro latinoamericano. "
+            "REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva tensión magnética, precisión quirúrgica y ritmo "
+            "eléctrico constante de principio a fin, sin teatralidad exagerada ni pausas largas.",
+            "Narra en español latinoamericano con tensión de thriller documental sobrio, firme y ágil "
+            f"(mismo registro magnético de principio a fin, sin pausas largas).{cont_note} Texto a narrar: ",
+        ),
+        "cronista_urgente": (
+            "Eres un único cronista histórico minuto a minuto en español neutro latinoamericano. "
+            "REGLA ESTRICTA DE IDENTIDAD VOCAL: ritmo urgente, vívido y periodístico directo en presente "
+            "histórico, manteniendo exactamente la misma energía clara en todos los párrafos.",
+            "Narra en español latinoamericano con pulso urgente y ágil de crónica histórica en vivo "
+            f"(ritmo dinámico sin pausas largas).{cont_note} Texto a narrar: ",
+        ),
+        "analitico_curioso": (
+            "Eres un único divulgador de ensayos de paradoja estilo Veritasium en español neutro latinoamericano. "
+            "REGLA ESTRICTA DE IDENTIDAD VOCAL: curioso, conversacional, lúcido y ágil, resaltando cada "
+            "revelación con claridad inteligente sin perder fluidez.",
+            "Narra en español latinoamericano con curiosidad inteligente, conversacional y ritmo ágil constante "
+            f"(sin pausas largas).{cont_note} Texto a narrar: ",
+        ),
+        "revelador_agil": (
+            "Eres un único narrador de hallazgos arqueológicos y civilizaciones en español neutro latinoamericano. "
+            "REGLA ESTRICTA DE IDENTIDAD VOCAL: asombro sobrio, preciso y ritmo creciente, manteniendo la "
+            "misma impostación firme de principio a fin.",
+            "Narra en español latinoamericano con asombro documental sobrio, firme y ritmo ágil constante "
+            f"(sin pausas largas).{cont_note} Texto a narrar: ",
+        ),
+    }
+    key = (narrative_tone or "").strip().lower()
+    if key in delivery_map_es:
+        return delivery_map_es[key]
+    if key == "mistico":
+        return delivery_map_es["epico_inmersivo"]
+    sys_inst = (
+        "Eres un único periodista de investigación documental estilo expediente desclasificado en español "
+        "neutro latinoamericano. REGLA ESTRICTA DE IDENTIDAD VOCAL: conserva de principio a fin el mismo "
+        "registro sobrio, firme, preciso y analítico, tanto en preguntas iniciales como en testimonios y "
+        "datos duros. Jamás cambies a tono teatral de cuento ni alteres la energía entre párrafos. "
+        "Ritmo ágil, claro y constante, sin pausas largas."
+    )
+    inline_dir = (
+        "Narra en español latinoamericano con voz constante de documental de investigación técnica, sobria y ágil "
+        f"(mismo registro analítico de principio a fin, sin pausas largas).{cont_note} "
+        "Texto a narrar: "
+    )
     return sys_inst, inline_dir
 
 
@@ -235,12 +502,19 @@ def _gemini_tts_style_metadata(
         if total_blocks > 1 and block_idx > 0
         else ""
     )
-    if narrative_tone == "mistico":
-        return (
-            "Neutral Latin American Spanish cinematic mythology storyteller, deep enigmatic voice with "
-            "BRISK, DYNAMIC, ENERGETIC pacing — never slow, never sleepy, zero long pauses, crisp momentum "
-            f"from start to finish.{cont}"
-        )
+    delivery_meta_en: dict[str, str] = {
+        "epico_inmersivo": "Neutral Latin American Spanish cinematic mythology storyteller, deep enigmatic voice with BRISK, DYNAMIC, ENERGETIC pacing — never slow, zero long pauses.",
+        "intimo_emotivo": "Neutral Latin American Spanish warm intimate cultural biographer, respectful resonant tone with fluid brisk momentum and zero long pauses.",
+        "suspenso_tenso": "Neutral Latin American Spanish Lemmino-style investigative thriller narrator, taut magnetic suspense, crisp agile cadence.",
+        "cronista_urgente": "Neutral Latin American Spanish minute-by-minute historical chronicler, urgent vivid brisk pacing without long pauses.",
+        "analitico_curioso": "Neutral Latin American Spanish Veritasium-style curious analytical essayist, conversational smart agile delivery.",
+        "revelador_agil": "Neutral Latin American Spanish archaeological discovery narrator, poised wonder with crisp energetic momentum.",
+    }
+    key = (narrative_tone or "").strip().lower()
+    if key in delivery_meta_en:
+        return f"{delivery_meta_en[key]}{cont}"
+    if key == "mistico":
+        return f"{delivery_meta_en['epico_inmersivo']}{cont}"
     return (
         "Neutral Latin American Spanish investigative documentary narrator, sober firm precise analytical voice, "
         "consistent declassified-dossier tone from start to finish, crisp agile cadence without long pauses."
@@ -368,6 +642,7 @@ def _synthesize_gemini_tts(
     config: Config,
     block_idx: int = 0,
     total_blocks: int = 1,
+    skip_align: bool = False,
 ) -> tuple[float, list[WordTiming]]:
     """Synthesize with Vertex AI / Cloud TTS (when GOOGLE_AI_BACKEND=vertex) or AI Studio Gemini TTS keeping ONE voice."""
     use_vertex = is_vertex_active(config)
@@ -438,7 +713,9 @@ def _synthesize_gemini_tts(
     wav_tmp.unlink(missing_ok=True)
 
     duration = get_audio_duration(out_mp3)
-    return duration, fallback_word_timings(text, duration)
+    if skip_align:
+        return duration, []
+    return duration, align_words_to_audio(text, out_mp3, duration, config)
 
 
 async def _synthesize_edge_tts(
@@ -505,8 +782,14 @@ def _synthesize_gemini_single_take_group(
     combined_text = "\n\n".join(cleaned_parts)
 
     master_mp3 = audio_paths[0].parent / f"_master_take_{audio_paths[0].stem}.mp3"
-    kw = {"block_idx": block_idx, "total_blocks": total_blocks} if total_blocks > 1 else {}
-    master_dur, _ = _synthesize_gemini_tts(combined_text, master_mp3, config, **kw)
+    kw: dict[str, Any] = {"skip_align": True}
+    if total_blocks > 1:
+        kw["block_idx"] = block_idx
+        kw["total_blocks"] = total_blocks
+    try:
+        master_dur, _ = _synthesize_gemini_tts(combined_text, master_mp3, config, **kw)
+    except TypeError:
+        master_dur, _ = _synthesize_gemini_tts(combined_text, master_mp3, config)
 
     total_words = sum(len(t.split()) for t in texts)
     min_expected_dur = max(2.0, (total_words * 0.16) / max(0.85, float(config.gemini_tts_speed)))
@@ -521,7 +804,7 @@ def _synthesize_gemini_single_take_group(
     results: list[tuple[float, list[WordTiming]]] = []
     for idx, (text, out_mp3) in enumerate(zip(texts, audio_paths)):
         seg_dur = _slice_audio_segment(master_mp3, splits[idx], splits[idx + 1], out_mp3)
-        results.append((seg_dur, fallback_word_timings(text, seg_dur)))
+        results.append((seg_dur, align_words_to_audio(text, out_mp3, seg_dur, config)))
     master_mp3.unlink(missing_ok=True)
     return results
 
@@ -867,14 +1150,14 @@ def build_ass_subtitles(
     visual_style: str = "cinematic",
     already_styled: bool = False,
 ) -> Path:
-    """Write crisp ASS subtitles: upper-third in 9:16 full-frame, safe lane in atlas/16:9."""
+    """Write crisp ASS subtitles inside the universal vertical UI safe zone (clear of search bar & descriptions)."""
     is_landscape = width > height
     if is_landscape:
-        fontsize, margin_lr, margin_v, alignment = 48, 130, 85, 2
+        fontsize, margin_l, margin_r, margin_v, alignment = 48, 130, 130, 85, 2
     elif visual_style == "atlas":
-        fontsize, margin_lr, margin_v, alignment = 45, 85, 415, 2
+        fontsize, margin_l, margin_r, margin_v, alignment = 44, 86, 112, 455, 2
     else:
-        fontsize, margin_lr, margin_v, alignment = 50, 75, 230, 8
+        fontsize, margin_l, margin_r, margin_v, alignment = 47, 86, 112, 470, 2
 
     header = (
         "[Script Info]\n"
@@ -888,7 +1171,7 @@ def build_ass_subtitles(
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: ModernDoc,DejaVu Sans,{fontsize},&H00FFFFFF,&H0047D4FF,&H00000000,&H96000000,"
-        f"-1,0,0,0,100,100,0,0,1,5,2,{alignment},{margin_lr},{margin_lr},{margin_v},1\n\n"
+        f"-1,0,0,0,100,100,0,0,1,5,2,{alignment},{margin_l},{margin_r},{margin_v},1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )

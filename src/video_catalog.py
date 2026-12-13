@@ -15,6 +15,11 @@ import requests
 
 CATALOG_FILENAME = "video_catalog.json"
 ALL_PLATFORMS = ("youtube", "facebook", "tiktok")
+TRACKED_PLATFORMS = (
+    "youtube", "facebook", "tiktok", "instagram",
+    "post_instagram", "post_facebook", "post_tiktok",
+    "story_instagram", "story_facebook", "story_tiktok",
+)
 
 
 def catalog_file_path(state_dir: Path) -> Path:
@@ -123,10 +128,10 @@ def record_published_video(
             return catalog_file_path(state_dir)
 
     pub = dict(videos[idx].get("published") or {})
-    for plat in ALL_PLATFORMS:
+    for plat in TRACKED_PLATFORMS:
         pub.setdefault(plat, "")
     for plat, outcome in (results or {}).items():
-        if plat in ALL_PLATFORMS and str(outcome).startswith("OK:"):
+        if plat in TRACKED_PLATFORMS and str(outcome).startswith("OK:"):
             pub[plat] = str(outcome)[3:].strip()
 
     videos[idx]["published"] = pub

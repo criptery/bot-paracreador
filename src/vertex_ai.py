@@ -292,7 +292,7 @@ def vertex_synthesize_tts(
         "Content-Type": "application/json",
     }
     # Keep mistico snappy and engaging (never slow/sleepy) while preserving Alnilam's deep timber
-    is_mistico = (config.narrative_tone or "").lower() == "mistico"
+    is_mistico = (config.narrative_tone or "").lower() in {"mistico", "epico_inmersivo", "intimo_emotivo"}
     chirp_voices = [
         ("es-US", f"es-US-Chirp3-HD-{voice_name}"),
         ("es-ES", f"es-ES-Chirp3-HD-{voice_name}"),

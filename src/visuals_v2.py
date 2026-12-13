@@ -222,6 +222,8 @@ class VisualRunState:
     used_urls: set[str] = field(default_factory=set)
     used_archive_entities: set[str] = field(default_factory=set)
     archive_entity_hits: int = 0
+    primary_subject_shown: bool = False
+    last_copyright_reference: str = ""
     attributions: list[str] = field(default_factory=list)
     disabled_providers: set[str] = field(default_factory=set)
     provider_failures: dict[str, int] = field(default_factory=dict)
@@ -1146,15 +1148,22 @@ def _is_line_art_or_document_scan(img: Image.Image) -> bool:
     return near_white > 0.35 and (near_white + near_black) > 0.72
 
 
+def _strip_html(raw: str) -> str:
+    text = re.sub(r"<[^>]+>", " ", raw or "")
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _validate_and_download_wiki_imageinfo(
     pages: dict,
     forbidden: set[str],
     state: VisualRunState,
     source_tag: str,
+    relax_biome_for_primary: bool = False,
 ) -> tuple[Image.Image | None, str]:
+    eff_forbidden = set() if relax_biome_for_primary else forbidden
     for page in pages.values():
         title = str(page.get("title", ""))
-        if not _is_valid_wiki_file_title(title, forbidden):
+        if not _is_valid_wiki_file_title(title, eff_forbidden):
             continue
         info = (page.get("imageinfo") or [{}])[0]
         mime = str(info.get("mime", ""))
@@ -1162,34 +1171,45 @@ def _validate_and_download_wiki_imageinfo(
             continue
         w_px = int(info.get("width") or 0)
         h_px = int(info.get("height") or 0)
-        if w_px < 500 or h_px < 350:
+        if w_px < 420 or h_px < 320:
             continue
         aspect = max(w_px, h_px) / max(1, min(w_px, h_px))
         if aspect > 3.0:
             continue
         extmeta = info.get("extmetadata") or {}
-        lic = str(extmeta.get("LicenseShortName", {}).get("value", ""))
-        desc = str(extmeta.get("ImageDescription", {}).get("value", ""))[:200]
-        if desc and _has_forbidden_word(desc, forbidden | {"map", "mapa", "sketch", "diagram", "drawing"}):
+        lic = _strip_html(str(extmeta.get("LicenseShortName", {}).get("value", "")))
+        desc = _strip_html(str(extmeta.get("ImageDescription", {}).get("value", "")))[:220]
+        obj_name = _strip_html(str(extmeta.get("ObjectName", {}).get("value", "")))[:100]
+        clean_fn = re.sub(r"^(?:File|Archivo):", "", title, flags=re.IGNORECASE).strip()
+
+        # Only reject actual maps/diagrams/flowcharts in description (never reject roses/flowers on an iconic painting!)
+        if desc and _has_forbidden_word(desc, {"map", "mapa", "sketch", "diagram", "flowchart"}):
             continue
+
         lic_low = lic.lower()
-        if any(bad in lic_low for bad in ("non-commercial", "nc", "fair use", "non-free", "copyrighted")):
+        is_free_license = (
+            any(ok in lic_low for ok in ("public domain", "pd", "cc0", "cc by", "cc-by"))
+            and not any(bad in lic_low for bad in ("non-commercial", "nc", "fair use", "non-free", "copyrighted"))
+        )
+        if not is_free_license:
+            # Copyright-safe AI Reference Capture: never use copyrighted bytes, save visual description for AI recreation!
+            ref_parts = [p for p in (obj_name or clean_fn, desc) if p]
+            if ref_parts and not state.last_copyright_reference:
+                state.last_copyright_reference = " — ".join(ref_parts)[:240]
             continue
-        if not any(ok in lic_low for ok in ("public domain", "pd", "cc0", "cc by")):
-            continue
+
         url = info.get("thumburl") or info.get("url")
         if url and url not in state.used_urls:
             img = _download_img(url)
             if (
                 img is not None
-                and img.width >= 500
-                and img.height >= 350
+                and img.width >= 420
+                and img.height >= 320
                 and not _is_line_art_or_document_scan(img)
             ):
                 state.used_urls.add(url)
                 state.archive_entity_hits += 1
-                if "cc by" in lic_low:
-                    clean_fn = re.sub(r"^(?:File|Archivo):", "", title, flags=re.IGNORECASE).strip()
+                if "cc by" in lic_low or "cc-by" in lic_low:
                     state.attributions.append(f"Wikimedia: {clean_fn[:45]} ({lic})")
                 return img, source_tag
     return None, ""
@@ -1218,14 +1238,16 @@ def _fetch_wikipedia_real_photo(
     biome: str,
     topic: str,
     state: VisualRunState,
+    is_primary_subject: bool = False,
 ) -> tuple[Image.Image | None, str]:
-    """Search Spanish & English Wikipedia articles for strictly relevant, free-license real photos."""
+    """Search Spanish & English Wikipedia + Wikimedia Commons for strictly relevant, free-license real photos."""
     if not queries or "wikimedia" in state.disabled_providers:
         return None, ""
 
     bcfg = BIOME_CONFIGS.get(biome, BIOME_CONFIGS["mountain"])
     regional_banned, _ = _extra_regional_exclusions(topic, biome)
     forbidden: set[str] = set(bcfg.get("forbidden_tags", set())) | regional_banned  # type: ignore[arg-type]
+    eff_forbidden = set() if is_primary_subject else forbidden
 
     seen_q: set[str] = set()
     clean_queries: list[str] = []
@@ -1236,10 +1258,12 @@ def _fetch_wikipedia_real_photo(
             seen_q.add(k)
             clean_queries.append(q)
 
-    # 1) Direct Wikipedia article search (es.wikipedia.org & en.wikipedia.org) with strict article-relevance gate
+    # 1) Direct Wikipedia article search (es.wikipedia.org & en.wikipedia.org) prioritizing main lead pageimage
     for q in clean_queries[:3]:
+        q_kws = {t for t in re.findall(r"[a-z]{4,}", _norm_ascii(q)) if t not in {"sobre", "entre", "desde", "nuestra", "senora"}}
         for lang in ("es", "en"):
             api_url = f"https://{lang}.wikipedia.org/w/api.php"
+            file_prefix = "Archivo:" if lang == "es" else "File:"
             try:
                 resp = requests.get(
                     api_url,
@@ -1251,7 +1275,7 @@ def _fetch_wikipedia_real_photo(
                         "gsrlimit": 3,
                         "prop": "pageimages|images|description",
                         "piprop": "name",
-                        "imlimit": 8,
+                        "imlimit": 10,
                         "format": "json",
                     },
                     timeout=12,
@@ -1263,14 +1287,19 @@ def _fetch_wikipedia_real_photo(
                 for p in sorted(pages.values(), key=lambda x: int(x.get("index", 99))):
                     if not _is_relevant_wiki_article(p, q, topic):
                         continue
+                    art_kws = q_kws | {t for t in re.findall(r"[a-z]{4,}", _norm_ascii(str(p.get("title") or "")))}
                     pimg = str(p.get("pageimage") or "").strip()
                     if pimg:
-                        ft = pimg if ":" in pimg else f"File:{pimg}"
-                        if _is_valid_wiki_file_title(ft, forbidden) and ft not in file_titles:
+                        ft = pimg if ":" in pimg else f"{file_prefix}{pimg}"
+                        if _is_valid_wiki_file_title(ft, eff_forbidden) and ft not in file_titles:
                             file_titles.append(ft)
                     for im in p.get("images") or []:
                         ft = str(im.get("title") or "").strip()
-                        if ft and _is_valid_wiki_file_title(ft, forbidden) and ft not in file_titles:
+                        if not ft or not _is_valid_wiki_file_title(ft, eff_forbidden) or ft in file_titles:
+                            continue
+                        # Context gate on secondary article images: filename MUST share a keyword with the entity/article!
+                        ft_tokens = set(re.findall(r"[a-z]{4,}", _norm_ascii(ft)))
+                        if not art_kws or (ft_tokens & art_kws):
                             file_titles.append(ft)
                 if not file_titles:
                     continue
@@ -1294,13 +1323,108 @@ def _fetch_wikipedia_real_photo(
                     info_resp.json().get("query", {}).get("pages", {}),
                     forbidden,
                     state,
-                    f"Wikipedia {lang.upper()} ({q[:20]})",
+                    f"Wikipedia {lang.upper()} ({q[:22]})",
+                    relax_biome_for_primary=is_primary_subject,
                 )
                 if img is not None:
                     return img, lbl
             except Exception:
                 continue
+
+    # 2) Direct Wikimedia Commons search fallback for iconic primary subjects (e.g. Virgen de Guadalupe tilma)
+    if is_primary_subject:
+        for q in clean_queries[:2]:
+            try:
+                c_resp = requests.get(
+                    "https://commons.wikimedia.org/w/api.php",
+                    headers={"User-Agent": USER_AGENT},
+                    params={
+                        "action": "query",
+                        "generator": "search",
+                        "gsrsearch": f"filetype:bitmap {q}",
+                        "gsrnamespace": 6,
+                        "gsrlimit": 6,
+                        "prop": "imageinfo",
+                        "iiprop": "url|mime|extmetadata|size",
+                        "iiurlwidth": 1280,
+                        "format": "json",
+                    },
+                    timeout=14,
+                )
+                if c_resp.ok:
+                    img, lbl = _validate_and_download_wiki_imageinfo(
+                        c_resp.json().get("query", {}).get("pages", {}),
+                        forbidden,
+                        state,
+                        f"Wikimedia ({q[:22]})",
+                        relax_biome_for_primary=True,
+                    )
+                    if img is not None:
+                        return img, lbl
+            except Exception:
+                continue
     return None, ""
+
+
+def _meaningful_tokens(text: str) -> set[str]:
+    stop = {
+        "para", "como", "este", "esta", "estos", "estas", "pero", "desde", "hasta",
+        "sobre", "entre", "cuando", "donde", "habia", "fueron", "tiene", "toda",
+        "todo", "todos", "nuestra", "senora", "historia", "misterio", "caso",
+    }
+    return {t for t in re.findall(r"[a-z]{4,}", _norm_ascii(text)) if t not in stop}
+
+
+def _select_contextual_wiki_queries(
+    scene: dict,
+    scene_idx: int,
+    primary_subject: str,
+    archive_entities: list[str] | None,
+    state: VisualRunState,
+) -> tuple[list[str], bool]:
+    """Return (contextual_queries, is_primary_subject_lookup) strictly matching what the narrator says in THIS scene."""
+    narr = str(scene.get("narracion") or "")
+    cap = str(scene.get("capitulo") or "")
+    sq = str(scene.get("search_query") or "").strip()
+    place = str(scene.get("ubicacion_mapa") or "").strip()
+    scene_tokens = _meaningful_tokens(f"{narr} {cap} {sq}")
+
+    prim_clean = (primary_subject or "").strip()
+    prim_key = _norm_ascii(prim_clean)
+    prim_tokens = _meaningful_tokens(prim_clean)
+
+    # 1) Main Subject Guarantee: on Scene 1 or 2 (or any scene mentioning it) if not yet shown!
+    if prim_clean and not state.primary_subject_shown:
+        mentions_prim = bool(prim_tokens and (prim_tokens & scene_tokens))
+        if scene_idx in {0, 1} or mentions_prim:
+            queries = [prim_clean]
+            if sq and _norm_ascii(sq) != prim_key:
+                queries.append(sq)
+            return queries, True
+
+    # 2) Strict Scene-Context Match: NEVER pull an unused entity unless THIS scene actually speaks about it!
+    matched: list[str] = []
+    if sq and _norm_ascii(sq) not in state.used_archive_entities:
+        sq_tokens = _meaningful_tokens(sq)
+        if sq_tokens and (sq_tokens & _meaningful_tokens(f"{narr} {cap}") or (prim_tokens and (sq_tokens & prim_tokens))):
+            matched.append(sq)
+
+    for ent in archive_entities or []:
+        ek = _norm_ascii(ent)
+        if not ek or ek in state.used_archive_entities:
+            continue
+        ent_tokens = _meaningful_tokens(ent)
+        if ent_tokens and (ent_tokens & _meaningful_tokens(narr)):
+            if ent not in matched:
+                matched.append(ent)
+
+    if not matched and place and _norm_ascii(place) not in state.used_archive_entities:
+        place_tokens = _meaningful_tokens(place)
+        if place_tokens and (place_tokens & _meaningful_tokens(narr)):
+            matched.append(place)
+
+    is_prim = bool(matched and prim_tokens and (_meaningful_tokens(matched[0]) & prim_tokens))
+    return matched[:2], is_prim
 
 
 def _fetch_wikimedia_entity_photo(
@@ -1324,6 +1448,7 @@ def resolve_scene_visuals(
     explicit_biome: str = "",
     archive_entities: list[str] | None = None,
     visual_bible: str = "",
+    primary_subject: str = "",
 ) -> list[Path]:
     """Resolve visuals: Local -> Scene 1 Hook (Veo/Nano Banana) -> Real Wikipedia ES/EN first -> Varied AI/Stock."""
     scene_num = int(scene.get("index", scene_idx + 1))
@@ -1380,12 +1505,8 @@ def resolve_scene_visuals(
     is_hero_scene = bool(scene.get("is_hero")) or is_hook_scene
     if is_hook_scene and config.google_genmedia_mode == "veo_hybrid":
         raw_veo = str(scene.get("prompt_veo") or "").strip() or prompt_en
-        if config.visual_style == "pokemon":
-            veo_prompt = f"Game Boy Advance Pokemon FireRed pixel art RPG animated cutscene, crisp sprites, subtle motion, {raw_veo}, no HUD, no text, ambient retro atmosphere"
-        elif config.visual_style == "retro16":
+        if config.visual_style == "retro16":
             veo_prompt = f"16-bit SNES atmospheric pixel art animated cutscene, crisp pixel art motion, {raw_veo}, no HUD, no text, ambient environmental sound"
-        elif config.visual_style == "real":
-            veo_prompt = f"Authentic archival historical documentary footage, subtle natural camera motion, {raw_veo}, realistic period grain, ambient sound only, no speech"
         else:
             veo_prompt = raw_veo if scene.get("prompt_veo") else (
                 f"Slow cinematic camera motion, {prompt_en}, documentary film style, ambient environmental sound only, no speech"
@@ -1402,29 +1523,34 @@ def resolve_scene_visuals(
         except Exception as exc:
             print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
 
-    # Scenes 2..N in photographic styles ('cinematic', 'atlas', 'real'):
-    # Prioritize strictly relevant real Wikipedia ES/EN photos for verified concrete archive entities FIRST
-    # (capped cleanly at 3 per Short / 6 per Long so generic scenes never pull off-context actors/maps/billboards!).
-    max_wiki_real = 6 if config.is_long else 3
+    # Photographic styles ('cinematic', 'atlas'):
+    # 1) Guarantee iconic main subject (e.g. Virgen de Guadalupe) on Scene 1/2 if real free-license photo exists!
+    # 2) On all scenes, ONLY use a Wikipedia photo if it strictly matches what the narrator says in THIS scene.
+    # 3) If Wikipedia has a copyrighted photo of the subject, capture its visual description to recreate it via AI!
+    max_wiki_real = 7 if config.is_long else 4
+    state.last_copyright_reference = ""
+    eff_primary = (primary_subject or (archive_entities[0] if archive_entities else "")).strip()
     if (
-        not is_hook_scene
-        and config.visual_style in {"cinematic", "atlas", "real"}
+        config.visual_style in {"cinematic", "atlas"}
         and state.archive_entity_hits < max_wiki_real
     ):
-        # Only use verified concrete Google Search entities (and explicit scene place) — NEVER abstract phrases
-        wiki_queries: list[str] = []
-        if archive_entities:
-            unused_entities = [e for e in archive_entities if _norm_ascii(e) not in state.used_archive_entities]
-            wiki_queries.extend(unused_entities[:2])
-        if not wiki_queries and scene_place and _norm_ascii(scene_place) not in state.used_archive_entities:
-            wiki_queries.append(scene_place)
+        wiki_queries, is_prim_lookup = _select_contextual_wiki_queries(
+            scene, scene_idx, eff_primary, archive_entities, state
+        )
+        # On Scene 1, only use real photo immediately when it IS the iconic primary subject (otherwise keep cinematic AI hook + Scene 2 real photo)
+        if is_hook_scene and not is_prim_lookup:
+            wiki_queries = []
 
         if wiki_queries:
-            wm_img, wm_label = _fetch_wikipedia_real_photo(wiki_queries, biome, topic, state)
+            wm_img, wm_label = _fetch_wikipedia_real_photo(
+                wiki_queries, biome, topic, state, is_primary_subject=is_prim_lookup
+            )
             if wm_img is not None:
                 state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
+                if is_prim_lookup:
+                    state.primary_subject_shown = True
                 apply_visual_style(wm_img, config).save(out_path, quality=95)
-                if wm_img.width > wm_img.height * 1.12 and config.visual_style in {"atlas", "real", "cinematic"}:
+                if wm_img.width > wm_img.height * 1.12 and config.visual_style in {"atlas", "cinematic"}:
                     orig_rgb = wm_img.convert("RGB")
                     if orig_rgb.width > 1440:
                         nh = max(1, int(round(orig_rgb.height * (1440.0 / orig_rgb.width))))
@@ -1436,6 +1562,20 @@ def resolve_scene_visuals(
                 print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")
                 return [out_path]
             state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
+            if state.last_copyright_reference:
+                print(
+                    f"   🎨 Escena {scene_num:02d}: referencia con copyright detectada ({state.last_copyright_reference[:65]}...); "
+                    "recreando con IA..."
+                )
+                ai_prompt_en = (
+                    f"Historically faithful documentary recreation inspired by archival reference "
+                    f"({state.last_copyright_reference}): {ai_prompt_en}"
+                )
+                if is_prim_lookup:
+                    state.primary_subject_shown = True
+            elif is_prim_lookup and eff_primary.lower() not in ai_prompt_en.lower():
+                ai_prompt_en = f"Authentic historical portrayal of {eff_primary}: {ai_prompt_en}"
+                state.primary_subject_shown = True
 
     # Optional Veo clip on later hero scene only if Scene 1 Veo didn't already use the cap
     if is_hero_scene and not is_hook_scene and config.google_genmedia_mode == "veo_hybrid":
