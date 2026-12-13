@@ -1,4 +1,4 @@
-# 🎬 document_ai V2 (`bot-paranormalV2`) — Guía Completa Desde Cero
+# 🎬bot-paranormalV2 — Guía Completa Desde Cero
 
 Bot automatizado para crear, editar y publicar **videos documentales y mitológicos** en formato **Corto (9:16)** para TikTok / YouTube Shorts / Facebook Reels y **Largo (16:9)** para YouTube, controlado directamente desde **Telegram** y ejecutado 100% en la nube con **GitHub Actions + Cloudflare Workers + Remotion Studio + Gemini**.
 
@@ -33,21 +33,22 @@ No necesitas tener tu computadora encendida ni saber programar para usarlo día 
 
 ## 🎨 2. Modos de narración, estilos visuales y voz
 
-### Tonos narrativos y Auto-Director (Personalidad A+C)
+### Flujo `Deep Research -> Categoría -> 6 Estilos de Guion + Narración`
 | Modo | Ideal para | Cómo construye el guion |
 | :--- | :--- | :--- |
-| **✨ Auto-Director** (`auto`, *Recomendado*) | Cualquier tema. | Investiga primero de forma **neutral** en Google Search y clasifica el tema en 1 de **5 arquetipos** (`📜 Mito`, `📂 Expediente`, `🕰️ Crónica histórica`, `🔬 Ciencia asombrosa` o `🏛️ Civilización perdida`), aplicando personalidad elegante + giro revelador, gancho de 3 segundos, ritmo variable y *biblia visual* coherente. |
-| **🔬 Técnico** (`tecnico`) | Casos OVNI, misterios históricos, ciencia y crónicas. | Narración investigativa ágil estilo expediente/archivo con giro revelador. |
-| **🔮 Místico** (`mistico`) | Mitología (*Popol Vuh*, dioses, héroes), leyendas tradicionales y folclore. | Relato 100% inmersivo del mito/leyenda **sin cuestionar su veracidad**. En **Corto (9:16)** sigue *Gancho → Relato → Legado y cierre*; en **Largo (16:9)** añade además sus posibles **funciones políticas, religiosas y sociales**. |
+| **⚡ Todo Auto** (`auto`, *Recomendado*) | Cualquier tema. | Ejecuta síntesis **Deep Research** con Google Search y elige entre **6 arquitecturas orgánicas de guion + narración acoplada** (`🕵️ Thriller In Media Res`, `⏱️ Bitácora Minuto a Minuto`, `🧪 Ensayo de Paradoja`, `🏛️ Efecto Dominó`, `📜 Códice Vivo` o `🖼️ Retrato Íntimo de un Símbolo`) + **Estilo Visual automático**. |
+| **🔬 Técnico** (`tecnico`) | Casos OVNI, misterios históricos, ciencia y crónicas. | Narración investigativa ágil con giro revelador. |
+| **🔮 Místico** (`mistico`) | Mitología (*Popol Vuh*, dioses, héroes), leyendas e iconos culturales. | Relato 100% inmersivo **sin cuestionar su veracidad**. En **Corto (9:16)** sigue *Gancho → Relato → Legado*; en **Largo (16:9)** añade **funciones políticas, religiosas y sociales**. |
 
-### Estilos visuales (todos con animaciones Remotion + respaldo automático FFmpeg)
+### Estilos visuales activos (todos con Remotion + subtítulos limpios centrados en zona segura)
 | Estilo | Descripción |
 | :--- | :--- |
-| **🗺️ Atlas / Expediente** (`atlas`) | Mapas satelitales reales en doble escala (macro continental + zoom de detalle), radar animado, tarjetas flotantes con fotos reales/generadas y barra de progreso. |
-| **🎬 Cinemático** (`cinematic`) | Fotografía cinematográfica oscura, transiciones suaves y subtítulos cinéticos. |
-| **📷 Fotos Reales** (`real`) | Prioriza fotografías históricas reales de Wikipedia/Wikimedia y archivo documental. |
-| **🕹️ Retro 16-bit** (`retro16`) | Pixel art atmosférico estilo SNES con efecto CRT sutil y transiciones retro. |
-| **🎮 Pixel Art Pokémon** (`pokemon`) | Estética pixel art Game Boy Advance (FireRed/Emerald) para leyendas y críptidos. |
+| **✨ Auto** (`auto`) | Elige automáticamente entre `cinematic`, `atlas` o `retro16` según el dossier de Deep Research. |
+| **🎬 Cinemático + Fotos Reales** (`cinematic`) | Combina fotografías históricas/iconográficas reales libres de derechos (Wikipedia/Wikimedia) con fotografía cinematográfica IA (y si detecta una referencia con copyright, recrea la escena con IA a partir de su descripción). |
+| **🗺️ Atlas / Expediente** (`atlas`) | Mapas satelitales reales en doble escala (macro continental + zoom de detalle), radar animado y tarjetas flotantes. |
+| **🕹️ Retro 16-bit** (`retro16`) | Pixel art atmosférico estilo SNES con efecto CRT sutil y los mismos subtítulos flotantes limpios (sin recuadros que tapen la imagen). |
+
+> 📸 **Instagram Reels, Posts con Extracto e Historias 24h:** consulta la guía paso a paso en [`GUIA_INSTAGRAM_Y_POSTS.md`](./GUIA_INSTAGRAM_Y_POSTS.md).
 
 ### Voz única de canal
 - El canal utiliza **siempre la voz `Alnilam`** de Google (**Gemini 3.8 Flash TTS**), variando únicamente la **actuación** entre tono `tecnico` (crónica sobria y ágil) y `mistico` (relato nocturno profundo y constante).
