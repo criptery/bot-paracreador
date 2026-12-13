@@ -14,9 +14,28 @@ GRAPH_VIDEO_BASE = "https://graph-video.facebook.com/v21.0"
 GRAPH_API_BASE = "https://graph.facebook.com/v21.0"
 
 
-def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
-    if not (config.fb_page_id and config.fb_page_access_token):
+def _resolve_page_access_token(config: Config) -> str:
+    """Ensure we always hold a real Page Access Token (auto-exchanges a User Token via /{page_id}?fields=access_token)."""
+    raw_token = (config.fb_page_access_token or config.ig_access_token or "").strip()
+    if not (config.fb_page_id and raw_token):
         raise RuntimeError("Faltan credenciales FB_PAGE_ID o FB_PAGE_ACCESS_TOKEN.")
+    try:
+        resp = requests.get(
+            f"{GRAPH_API_BASE}/{config.fb_page_id}",
+            params={"fields": "access_token", "access_token": raw_token},
+            timeout=20,
+        )
+        if resp.ok:
+            page_tok = str(resp.json().get("access_token") or "").strip()
+            if page_tok:
+                return page_tok
+    except Exception:
+        pass
+    return raw_token
+
+
+def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
+    page_token = _resolve_page_access_token(config)
 
     endpoint = f"{GRAPH_VIDEO_BASE}/{config.fb_page_id}/videos"
     title, desc, tags_list = get_platform_meta(metadata, "facebook")
@@ -25,7 +44,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
 
     start_resp = requests.post(
         endpoint,
-        data={"access_token": config.fb_page_access_token, "upload_phase": "start", "file_size": str(file_size)},
+        data={"access_token": page_token, "upload_phase": "start", "file_size": str(file_size)},
         timeout=60,
     )
     if not start_resp.ok:
@@ -41,7 +60,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
             tr = requests.post(
                 endpoint,
                 data={
-                    "access_token": config.fb_page_access_token,
+                    "access_token": page_token,
                     "upload_phase": "transfer",
                     "upload_session_id": session_id,
                     "start_offset": str(start_offset),
@@ -57,7 +76,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
     fin = requests.post(
         endpoint,
         data={
-            "access_token": config.fb_page_access_token,
+            "access_token": page_token,
             "upload_phase": "finish",
             "upload_session_id": session_id,
             "title": title[:255],
@@ -74,7 +93,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
             with open(thumb_path, "rb") as tf:
                 requests.post(
                     f"{GRAPH_API_BASE}/{video_id}/thumbnails",
-                    data={"access_token": config.fb_page_access_token, "is_preferred": "true"},
+                    data={"access_token": page_token, "is_preferred": "true"},
                     files={"source": (thumb_path.name, tf, "image/jpeg")},
                     timeout=60,
                 )
@@ -85,8 +104,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
 
 def publish_facebook_post(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
     """Publish a 4:5 editorial cover card + rich Story-Excerpt caption to the Facebook Page feed."""
-    if not (config.fb_page_id and config.fb_page_access_token):
-        raise RuntimeError("Faltan credenciales FB_PAGE_ID o FB_PAGE_ACCESS_TOKEN.")
+    page_token = _resolve_page_access_token(config)
 
     post_img = video_path.with_name("post_card.jpg")
     if not post_img.exists():
@@ -98,7 +116,7 @@ def publish_facebook_post(video_path: Path, metadata: dict[str, Any], config: Co
     with open(post_img, "rb") as img_f:
         resp = requests.post(
             f"{GRAPH_API_BASE}/{config.fb_page_id}/photos",
-            data={"access_token": config.fb_page_access_token, "message": caption[:8000]},
+            data={"access_token": page_token, "message": caption[:8000]},
             files={"source": (post_img.name, img_f, "image/jpeg")},
             timeout=60,
         )
@@ -110,8 +128,7 @@ def publish_facebook_post(video_path: Path, metadata: dict[str, Any], config: Co
 
 def publish_facebook_story(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
     """Publish a 9:16 24h teaser Story card to Facebook Page Stories (2-step unpublished photo -> photo_stories)."""
-    if not (config.fb_page_id and config.fb_page_access_token):
-        raise RuntimeError("Faltan credenciales FB_PAGE_ID o FB_PAGE_ACCESS_TOKEN.")
+    page_token = _resolve_page_access_token(config)
 
     story_img = video_path.with_name("story.jpg")
     if not story_img.exists():
@@ -122,7 +139,7 @@ def publish_facebook_story(video_path: Path, metadata: dict[str, Any], config: C
     with open(story_img, "rb") as sf:
         up = requests.post(
             f"{GRAPH_API_BASE}/{config.fb_page_id}/photos",
-            data={"access_token": config.fb_page_access_token, "published": "false"},
+            data={"access_token": page_token, "published": "false"},
             files={"source": (story_img.name, sf, "image/jpeg")},
             timeout=60,
         )
@@ -134,7 +151,7 @@ def publish_facebook_story(video_path: Path, metadata: dict[str, Any], config: C
 
     st_resp = requests.post(
         f"{GRAPH_API_BASE}/{config.fb_page_id}/photo_stories",
-        data={"access_token": config.fb_page_access_token, "photo_id": photo_id},
+        data={"access_token": page_token, "photo_id": photo_id},
         timeout=60,
     )
     if not st_resp.ok:
