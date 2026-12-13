@@ -191,6 +191,7 @@ class Config:
     tiktok_client_secret: str = _env("TIKTOK_CLIENT_SECRET")
     tiktok_refresh_token: str = _env("TIKTOK_REFRESH_TOKEN")
     tiktok_mode: str = _env("TIKTOK_MODE", "inbox")
+    tiktok_media_proxy_url: str = _env("TIKTOK_MEDIA_PROXY_URL", "")
 
     def __post_init__(self) -> None:
         # Retire 'real' (-> 'cinematic' with real archival photos) and 'pokemon' (-> 'retro16')

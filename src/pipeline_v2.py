@@ -347,6 +347,18 @@ async def run_build(
             social_meta = script_data.get("social_posts") if isinstance(script_data.get("social_posts"), dict) else {}
             s_hook = str(social_meta.get("story_hook") or cover_title)
             generate_story_card(thumb_source, s_hook, cover_title, story_card_path, work_cfg)
+            # Export up to 3 evenly spaced 4:5 carousel slides for native TikTok Photo Mode swipeable posts
+            extra_imgs = [p for p in state.successful_images[1:] if p.exists() and p != thumb_source]
+            if extra_imgs:
+                from PIL import Image as _PilImg, ImageOps as _PilOps
+
+                step = max(1, len(extra_imgs) // 3)
+                picked_slides = [extra_imgs[min(len(extra_imgs) - 1, i * step)] for i in range(min(3, len(extra_imgs)))]
+                for s_idx, s_src in enumerate(picked_slides, start=1):
+                    with _PilImg.open(s_src) as sim:
+                        _PilOps.fit(sim.convert("RGB"), (1080, 1350), method=_PilImg.Resampling.LANCZOS).save(
+                            out_dir / f"carousel_{s_idx:02d}.jpg", quality=92
+                        )
         except Exception as exc:
             print(f"   ℹ️ Tarjetas extra de Post/Story omitidas ({exc}).")
 
