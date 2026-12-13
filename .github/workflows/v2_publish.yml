@@ -45,6 +45,7 @@ jobs:
       TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
       TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
       TIKTOK_MODE: ${{ vars.TIKTOK_MODE || 'inbox' }}
+      TIKTOK_MEDIA_PROXY_URL: ${{ vars.TIKTOK_MEDIA_PROXY_URL || '' }}
 
     steps:
       - name: Checkout repository
