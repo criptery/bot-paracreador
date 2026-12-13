@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-13T22:34:05+00:00",
-  "total": 51,
+  "updated_at": "2026-12-13T22:50:08+00:00",
+  "total": 52,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1002,6 +1002,25 @@
       },
       "status": "published",
       "last_published_at": "2026-12-13T22:34:05+00:00"
+    },
+    {
+      "run_id": "49174237487",
+      "titulo": "El misterioso salto temporal en el Palacio de Versalles",
+      "topic": "El Incidente Moberly-Jourdain de Charlotte Anne Moberly y Eleanor Jourdain (Palacio de Versalles, Francia, 10 de agosto de 1901 — Dos académ",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 103.55,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-13T22:50:08+00:00",
+      "expires_at": "2027-03-13T22:50:08+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
