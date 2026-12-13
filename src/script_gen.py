@@ -573,9 +573,9 @@ def research_topic_with_google_search(topic: str, config: Config) -> tuple[str, 
             "Redacta un dossier factual denso y conciso en español (máximo 420 palabras) sin asumir de antemano si es misterio, ciencia o mito:\n"
             "1. Naturaleza real del tema (¿mito/leyenda, icono/aparición histórica, crónica real, fenómeno científico, civilización antigua o expediente abierto?), lugar y fecha exacta.\n"
             "2. Fuentes primarias concretas (códices, crónicas, actas, estudios, testigos históricos reales) y cronología verificable.\n"
-            "3. El detalle menos conocido, paradoja o giro más revelador respaldado por fuentes reales.\n"
-            "4. Iconografía y representación visual real del protagonista/objeto central (ej. cómo luce exactamente la obra, reliquia, tilma, monumento o fenómeno en fotografías de archivo/Wikimedia).\n"
-            "5. Significado cultural, humano o científico.\n"
+            "3. El detalle menos conocido, perturbador o giro más revelador respaldado por fuentes reales (incluyendo cómo reaccionaron testigos/sobrevivientes y el motivo exacto por el que el caso se volvió famoso o viral).\n"
+            "4. Iconografía y representación visual real del protagonista/objeto central (ej. cómo luce exactamente la obra, reliquia, foto viral, monumento o fenómeno).\n"
+            "5. Repercusión, teorías populares o debate en internet vs. explicación oficial/científica (distinguiendo con claridad qué es dato confirmado y qué son teorías que circularon entre el público).\n"
             "Prohibido inventar datos, porcentajes, citas o testigos.\n"
             "Al final añade estas DOS líneas exactas (poniendo PRIMERO el icono/protagonista visual principal buscable en Wikipedia/Wikimedia):\n"
             "SUJETO_VISUAL_PRINCIPAL: Nombre exacto en Wikipedia del icono/protagonista visual principal\n"
@@ -861,7 +861,8 @@ def create_script_v2(
         special_rules: list[str] = [
             "PROHIBIDO USAR FRASES ACARTONADAS O META-NARRATIVAS: jamás escribas 'Llega el clímax', 'El clímax absoluto', 'Aquí viene el giro', 'En conclusión' o 'Acto tres'. Narra los hechos directamente.",
             f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras).",
-            f"RITMO VARIABLE DE ESCENAS: Escena 1 corta ({hook_words} palabras); escenas intermedias ágiles ({config.words_per_scene_min}-{config.words_per_scene_max} palabras); escena cumbre ligeramente más amplia ({climax_min}-{climax_max} palabras).",
+            f"PROFUNDIDAD Y RITMO VARIABLE DE ESCENAS (NO RECORTAR NI RESUMIR DE MÁS): Escena 1 directa y magnética ({hook_words} palabras); escenas 2 a {total - 1} ricas en detalle humano y datos concretos ({config.words_per_scene_min}-{config.words_per_scene_max} palabras CADA UNA — PROHIBIDO escribir escenas flacas de 15-20 palabras); escena cumbre aún más envolvente ({climax_min}-{climax_max} palabras).",
+            "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo en las escenas finales/giro, diferenciando con elegancia entre los hechos oficiales y las teorías populares que encendieron el debate.",
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
             "PROHIBIDO repetir la misma idea en dos escenas distintas; cada escena DEBE empujar la historia hacia adelante.",
             "PROHIBIDO usar la palabra 'bioma' en 'narracion' o rellenar con descripciones climáticas vacías.",
