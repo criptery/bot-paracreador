@@ -9,7 +9,8 @@ from typing import Any
 import requests
 
 from ..config import Config
-from . import get_platform_meta
+from . import get_platform_meta, get_social_post_caption
+from .instagram import stage_public_github_asset
 
 TIKTOK_CHUNK_SIZE = 10 * 1024 * 1024
 TIKTOK_SINGLE_CHUNK_MAX = 64 * 1024 * 1024
@@ -118,3 +119,87 @@ def publish_tiktok(video_path: Path, metadata: dict[str, Any], config: Config) -
 
     status = _poll_status(publish_id, access_token)
     return f"TikTok OK ({status}, publish_id={publish_id})"
+
+
+def publish_tiktok_photo_post(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
+    """Publish a Photo Mode Story-Excerpt post to TikTok (inbox draft or direct) via /v2/post/publish/content/init/."""
+    access_token = _refresh_tiktok_token(config)
+    post_img = video_path.with_name("post_card.jpg")
+    if not post_img.exists():
+        post_img = video_path.with_name("thumbnail.jpg")
+    if not post_img.exists():
+        raise FileNotFoundError("No se encontró post_card.jpg ni thumbnail.jpg para TikTok Photo Post.")
+
+    title, _, _ = get_platform_meta(metadata, "tiktok")
+    caption = get_social_post_caption(metadata, mode=config.post_text_mode, platform="tiktok")
+    is_direct = config.tiktok_mode.lower() == "direct"
+
+    with stage_public_github_asset(post_img, config) as public_img_url:
+        payload: dict[str, Any] = {
+            "post_info": {
+                "title": title[:90],
+                "description": caption[:4000],
+            },
+            "source_info": {
+                "source": "PULL_FROM_URL",
+                "photo_cover_index": 0,
+                "photo_images": [public_img_url],
+            },
+            "post_mode": "DIRECT_POST" if is_direct else "MEDIA_UPLOAD",
+            "media_type": "PHOTO",
+        }
+        if is_direct:
+            payload["post_info"]["privacy_level"] = "SELF_ONLY"
+
+        resp = requests.post(
+            "https://open.tiktokapis.com/v2/post/publish/content/init/",
+            headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"},
+            json=payload,
+            timeout=45,
+        )
+        if not resp.ok:
+            raise RuntimeError(f"TikTok Photo init error ({resp.status_code}): {resp.text[:280]}")
+        publish_id = str((resp.json().get("data") or {}).get("publish_id") or "unknown")
+        status = _poll_status(publish_id, access_token)
+    return f"TikTok Photo Post OK ({status}, publish_id={publish_id})"
+
+
+def publish_tiktok_story(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
+    """Send 9:16 story.jpg to TikTok Inbox (MEDIA_UPLOAD) ready to publish as a 24h TikTok Story in 1 tap."""
+    access_token = _refresh_tiktok_token(config)
+    story_img = video_path.with_name("story.jpg")
+    if not story_img.exists():
+        story_img = video_path.with_name("thumbnail.jpg")
+    if not story_img.exists():
+        raise FileNotFoundError("No se encontró story.jpg ni thumbnail.jpg para TikTok Story.")
+
+    title, _, tags_list = get_platform_meta(metadata, "tiktok")
+    social = metadata.get("social_posts") if isinstance(metadata.get("social_posts"), dict) else {}
+    hook = str(social.get("story_hook") or title).strip()
+    story_caption = f"{hook} {' '.join(tags_list[:4])}".strip()[:300]
+
+    with stage_public_github_asset(story_img, config) as public_img_url:
+        payload: dict[str, Any] = {
+            "post_info": {
+                "title": hook[:90],
+                "description": story_caption,
+            },
+            "source_info": {
+                "source": "PULL_FROM_URL",
+                "photo_cover_index": 0,
+                "photo_images": [public_img_url],
+            },
+            "post_mode": "MEDIA_UPLOAD",
+            "media_type": "PHOTO",
+        }
+        resp = requests.post(
+            "https://open.tiktokapis.com/v2/post/publish/content/init/",
+            headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"},
+            json=payload,
+            timeout=45,
+        )
+        if not resp.ok:
+            raise RuntimeError(f"TikTok Story inbox error ({resp.status_code}): {resp.text[:280]}")
+        publish_id = str((resp.json().get("data") or {}).get("publish_id") or "unknown")
+        status = _poll_status(publish_id, access_token)
+    return f"TikTok Story enviada a Bandeja ({status}, toca 'Tu Historia' en la app · id={publish_id})"

@@ -8,7 +8,7 @@ from typing import Any
 import requests
 
 from ..config import Config
-from . import get_platform_meta
+from . import get_platform_meta, get_social_post_caption
 
 GRAPH_VIDEO_BASE = "https://graph-video.facebook.com/v21.0"
 GRAPH_API_BASE = "https://graph.facebook.com/v21.0"
@@ -81,3 +81,63 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
         except Exception:
             pass
     return f"https://www.facebook.com/{config.fb_page_id}/videos/{video_id}"
+
+
+def publish_facebook_post(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
+    """Publish a 4:5 editorial cover card + rich Story-Excerpt caption to the Facebook Page feed."""
+    if not (config.fb_page_id and config.fb_page_access_token):
+        raise RuntimeError("Faltan credenciales FB_PAGE_ID o FB_PAGE_ACCESS_TOKEN.")
+
+    post_img = video_path.with_name("post_card.jpg")
+    if not post_img.exists():
+        post_img = video_path.with_name("thumbnail.jpg")
+    if not post_img.exists():
+        raise FileNotFoundError("No se encontró post_card.jpg ni thumbnail.jpg para el Post de Facebook.")
+
+    caption = get_social_post_caption(metadata, mode=config.post_text_mode, platform="facebook")
+    with open(post_img, "rb") as img_f:
+        resp = requests.post(
+            f"{GRAPH_API_BASE}/{config.fb_page_id}/photos",
+            data={"access_token": config.fb_page_access_token, "message": caption[:8000]},
+            files={"source": (post_img.name, img_f, "image/jpeg")},
+            timeout=60,
+        )
+    if not resp.ok:
+        raise RuntimeError(f"Facebook photo post error ({resp.status_code}): {resp.text[:260]}")
+    post_id = str(resp.json().get("post_id") or resp.json().get("id") or "")
+    return f"https://www.facebook.com/{post_id}" if post_id else "Facebook Post OK"
+
+
+def publish_facebook_story(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
+    """Publish a 9:16 24h teaser Story card to Facebook Page Stories (2-step unpublished photo -> photo_stories)."""
+    if not (config.fb_page_id and config.fb_page_access_token):
+        raise RuntimeError("Faltan credenciales FB_PAGE_ID o FB_PAGE_ACCESS_TOKEN.")
+
+    story_img = video_path.with_name("story.jpg")
+    if not story_img.exists():
+        story_img = video_path.with_name("thumbnail.jpg")
+    if not story_img.exists():
+        raise FileNotFoundError("No se encontró story.jpg ni thumbnail.jpg para la Historia de Facebook.")
+
+    with open(story_img, "rb") as sf:
+        up = requests.post(
+            f"{GRAPH_API_BASE}/{config.fb_page_id}/photos",
+            data={"access_token": config.fb_page_access_token, "published": "false"},
+            files={"source": (story_img.name, sf, "image/jpeg")},
+            timeout=60,
+        )
+    if not up.ok:
+        raise RuntimeError(f"Facebook story upload error ({up.status_code}): {up.text[:250]}")
+    photo_id = str(up.json().get("id") or "").strip()
+    if not photo_id:
+        raise RuntimeError("Facebook no devolvió photo_id para la historia.")
+
+    st_resp = requests.post(
+        f"{GRAPH_API_BASE}/{config.fb_page_id}/photo_stories",
+        data={"access_token": config.fb_page_access_token, "photo_id": photo_id},
+        timeout=60,
+    )
+    if not st_resp.ok:
+        raise RuntimeError(f"Facebook photo_stories error ({st_resp.status_code}): {st_resp.text[:250]}")
+    post_id = str(st_resp.json().get("post_id") or photo_id)
+    return f"Facebook Story OK (post_id={post_id})"
