@@ -15,6 +15,7 @@ from typing import Any
 from .config import Config, load_config
 from .script_gen import call_llm_json
 from .telegram_client import send_message
+from .vertex_ai import is_vertex_active
 
 VALID_STYLES = {"atlas", "cinematic", "retro16"}
 STYLE_BADGES: dict[str, str] = {
@@ -24,20 +25,22 @@ STYLE_BADGES: dict[str, str] = {
 }
 
 SUB_NICHE_POOL: tuple[str, ...] = (
-    "Leyendas coloniales o espectrales menos trilladas de México (estados distintos a Durango/Chihuahua)",
-    "Folclore oscuro y mitología inquietante de Argentina, Chile o Uruguay",
-    "Leyendas paranormales o seres míticos de Colombia, Perú, Ecuador o Bolivia",
-    "Folclore nocturno y misterios tradicionales de Centroamérica o el Caribe",
-    "Incidentes OVNI o avistamientos aéreos documentados en prensa latinoamericana (1950-2005)",
-    "Casos OVNI o luces anómalas documentados en Europa, Asia o Norteamérica con registros oficiales",
-    "Críptidos regionales documentados en hemeroteca o tradición rural verificable",
-    "Pueblos fantasma, islas malditas o fortalezas históricas con leyendas verificables",
-    "Anomalías marítimas, barcos fantasma o desapariciones navales documentadas",
-    "Fenómenos lumínicos o acústicos inexplicables en montañas, valles o lagos del mundo",
-    "Expedientes militares, de radar o aeronáuticos desclasificados de alto impacto",
-    "Enigmas arqueológicos, túneles antiguos o sitios megalíticos con misterios reales",
-    "Desapariciones históricas documentadas y sin resolver (sin violencia gráfica ni suicidios)",
-    "Objetos imposibles, manuscritos cifrados o anomalías científicas históricas reales",
+    "Crónica histórica insólita: episodio médico, social o colectivo real documentado que parece ficción (Europa, Asia o América)",
+    "Crónica histórica insólita: expedición olvidada, fallo épico de ingeniería o conflicto militar surrealista real",
+    "Supervivencia extrema real: rescate imposible en bosque, montaña, desierto o selva que conmocionó a la prensa",
+    "Supervivencia extrema y mar: náufragos reales, expediciones polares o desapariciones navales documentadas",
+    "Caso humano real viral: desaparición o suceso insólito contemporáneo con fuerte debate en redes y explicación oficial",
+    "Icono cultural o reliquia sagrada: imagen, templo o reliquia famosa con historia humana e investigación material real",
+    "Arte y tesoros con historia: pintura robada, obra con secretos ocultos bajo rayos X o tesoro histórico perdido",
+    "Manuscritos, códigos e inventos antiguos: textos sin descifrar o mecanismos antiguos adelantados a su época",
+    "Ciencia asombrosa — Geología y clima: lagos explosivos, cráteres, el año sin verano o fenómenos atmosféricos extremos",
+    "Ciencia asombrosa — Océano y espacio: sonidos abisales reales, anomalías magnéticas o señales astronómicas documentadas",
+    "Ciencia asombrosa — Biología y naturaleza: especies imposibles, migraciones inexplicables o ecosistemas extremos reales",
+    "Civilizaciones perdidas: ciudades subterráneas, metrópolis devoradas por la selva o imperios olvidados",
+    "Hallazgos arqueológicos que reescriben la historia: estructuras megalíticas, tumbas intactas o escrituras perdidas",
+    "Mitología mesoamericana o andina profunda: dioses, cosmogonía o epopeyas (Popol Vuh, mexica, inca, zapoteca)",
+    "Mitología del mundo menos contada: relatos épicos nórdicos, egipcios, japoneses, celtas, mesopotámicos o africanos",
+    "Expediente abierto documentado: misterio aeronáutico, naval o de radar oficial (sin abusar de clichés OVNI)",
 )
 
 STOPWORDS_KEY = {
@@ -158,12 +161,13 @@ def _build_ideas_prompt(
         "asignando UNA propuesta a cada uno de estos sub-nichos rotativos de hoy:\n"
         f"{subniche_lines}\n"
         f"{blacklist_block}\n"
-        "PROHIBIDO (fuera de nicho):\n"
-        "- Nada de cultura pop, celebridades modernas, costumbres ligeras (siesta, comida), ni temas ya incluidos en la lista negra.\n"
-        "- Evita repetir siempre los mismos 3 clichés ultra-explotados si existen decenas de casos documentados fascinantes.\n\n"
+        "PROHIBIDO (fuera de nicho o clichés repetitivos):\n"
+        "- PROHIBIDO concentrarte en avistamientos OVNI o leyendas rurales repetidas; busca verdadera diversidad global (América Latina, Europa, Asia, África, Oceanía, Ártico).\n"
+        "- PROHIBIDO repetir clichés sobreexplotados (Triángulo de las Bermudas, Área 51, La Llorona, Chupacabras, Titanic, Chernóbil) ni temas ya incluidos en la lista negra.\n"
+        "- Nada de chismes de celebridades modernas ni temas ligeros sin historia documental.\n\n"
         "REGLAS ESTRICTAS ANTI-ALUCINACIÓN Y CALIDAD V2:\n"
-        "1. CADA tema DEBE existir en registros reales (archivos, prensa, folclore reconocido o Wikipedia en español/inglés) para que nuestra búsqueda en vivo en Google y Wikipedia encuentre datos y fotos reales.\n"
-        "2. CADA tema DEBE tener un protagonista o fenómeno visual potente para el gancho de los primeros 3 segundos (OVNI, entidad del folclore, críptido, objeto histórico, luz anómala o lugar emblemático).\n"
+        "1. CADA tema DEBE existir en registros reales (archivos, prensa, ciencia, historia, mitología reconocida o Wikipedia en español/inglés) para que nuestro Deep Research encuentre fuentes verificables.\n"
+        "2. CADA tema DEBE tener una imagen o protagonista visual potente para los primeros 3 segundos (un rescate, un hallazgo arqueológico, una reliquia, un fenómeno natural extremo o un mito épico).\n"
         "3. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
         "4. Formato OBLIGATORIO del campo 'tema':\n"
         "   'Nombre del Caso (Lugar exacto, época/año — Breve hecho verificable en máximo 12 palabras)'\n"
@@ -213,7 +217,7 @@ def generate_daily_ideas(
         data = call_llm_json(
             prompt,
             config,
-            prefer_gemini=bool(config.gemini_api_key),
+            prefer_gemini=bool(config.gemini_api_key or is_vertex_active(config)),
             temperature=0.92 if attempt == 0 else 1.0,
         )
         raw_ideas = data.get("ideas")
@@ -249,7 +253,8 @@ def generate_daily_ideas(
 
 def format_idea_card(idx: int, idea: dict[str, str]) -> str:
     """Format an idea card ending with 'Tema: ...' so worker.js callbacks extract it cleanly."""
-    tone = "🔮 Místico" if idea.get("tono_sugerido") == "mistico" else "🔬 Técnico"
+    raw_tone = str(idea.get("tono_sugerido") or "auto").strip().lower()
+    tone = "🔮 Místico" if raw_tone == "mistico" else ("🔬 Técnico" if raw_tone == "tecnico" else "✨ Auto")
     fmt = "Largo 16:9" if idea.get("formato_sugerido") == "long" else "Corto 9:16"
     style_raw = str(idea.get("estilo_sugerido", "cinematic")).strip().lower()
     style = html.escape(STYLE_BADGES.get(style_raw, style_raw))
