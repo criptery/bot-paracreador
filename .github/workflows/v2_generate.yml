@@ -21,18 +21,17 @@ on:
           - short
           - long
       visual_style:
-        description: "Estilo visual: cinematic, atlas, retro16, real o pokemon"
+        description: "Estilo visual: auto (Auto-Director), cinematic (IA + fotos reales), atlas o retro16"
         required: false
-        default: "cinematic"
+        default: "auto"
         type: choice
         options:
+          - auto
           - cinematic
           - atlas
           - retro16
-          - real
-          - pokemon
       narrative_tone:
-        description: "Tono narrativo: auto (Auto-Director inteligente), tecnico o mistico"
+        description: "Modo de guion y narración: auto (Deep Research + 6 estilos) o específico"
         required: false
         default: "auto"
         type: choice
@@ -40,6 +39,12 @@ on:
           - auto
           - tecnico
           - mistico
+          - expediente
+          - cronica
+          - ciencia
+          - civilizacion
+          - mito
+          - retrato
       tts_provider:
         description: "Motor de voz: gemini (Gemini Flash TTS ágil) o edge"
         required: false
