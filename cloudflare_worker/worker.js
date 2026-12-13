@@ -35,12 +35,50 @@ function htmlPage(title, bodyHtml) {
   });
 }
 
-function handleGet(url) {
+async function handleGet(url, env, isHead = false) {
   if (url.pathname === "/tiktokLpceCBS2MK0oYY72U9DTtui5wwvprXZ3.txt") {
     return new Response("tiktok-developers-site-verification=LpceCBS2MK0oYY72U9DTtui5wwvprXZ3", {
       status: 200,
       headers: { "Content-Type": "text/plain; charset=utf-8" },
     });
+  }
+
+  // TikTok URL-prefix verification under /media/ (optional if TikTok asks to verify /media/ separately)
+  if (/^\/media\/tiktok[A-Za-z0-9_-]+\.txt$/.test(url.pathname)) {
+    const verifyBody =
+      (env && env.TIKTOK_VERIFY_CONTENT) ||
+      "tiktok-developers-site-verification=LpceCBS2MK0oYY72U9DTtui5wwvprXZ3";
+    return new Response(verifyBody, {
+      status: 200,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  // Verified-domain media proxy for TikTok Photo Carousel (PULL_FROM_URL) -> serves temporary GitHub Release assets
+  const mediaMatch = url.pathname.match(/^\/media\/asset\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  if (mediaMatch && env && env.GITHUB_OWNER && env.GITHUB_REPO) {
+    const [, tag, filename] = mediaMatch;
+    const ghAssetUrl = `https://github.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/releases/download/${tag}/${filename}`;
+    const upstream = await fetch(ghAssetUrl, {
+      method: isHead ? "HEAD" : "GET",
+      redirect: "follow",
+      headers: { "User-Agent": "telegram-video-bot-v2-worker" },
+    });
+    if (!upstream.ok) {
+      return new Response("Not Found", { status: upstream.status });
+    }
+    const ct = filename.toLowerCase().endsWith(".png")
+      ? "image/png"
+      : filename.toLowerCase().endsWith(".mp4")
+        ? "video/mp4"
+        : "image/jpeg";
+    const headers = new Headers({
+      "Content-Type": ct,
+      "Cache-Control": "public, max-age=300",
+    });
+    const cl = upstream.headers.get("Content-Length");
+    if (cl) headers.set("Content-Length", cl);
+    return new Response(isHead ? null : upstream.body, { status: 200, headers });
   }
 
   if (url.pathname === "/privacy") {
@@ -517,8 +555,8 @@ async function handleCallback(env, callback) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "GET") {
-      return handleGet(url);
+    if (request.method === "GET" || request.method === "HEAD") {
+      return handleGet(url, env, request.method === "HEAD");
     }
 
     if (request.method !== "POST") {
