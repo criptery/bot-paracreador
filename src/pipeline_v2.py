@@ -283,6 +283,8 @@ async def run_build(
                     archive_entities=list(script_data.get("entidades_archivo") or []),
                     visual_bible=str(script_data.get("biblia_visual") or ""),
                     primary_subject=str(script_data.get("sujeto_visual_principal") or ""),
+                    cover_prompt=str(script_data.get("prompt_portada") or ""),
+                    prefer_ai_hook=(str(script_data.get("narrative_archetype") or "") != "retrato"),
                 )
                 raw_media_first = raw_visuals[0] if raw_visuals else None
                 if (

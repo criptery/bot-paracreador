@@ -768,6 +768,7 @@ def create_script_v2(
             '  "tipo_bioma": "EXACTAMENTE uno de: desert, forest, mountain, ocean, urban, medieval, ruins, arctic",\n'
             '  "entorno_visual": "Ancla geográfica breve en inglés (ej. 16th century Tepeyac hill Mexico City)",\n'
             '  "biblia_visual": "1 concise English sentence defining consistent era, color palette, lighting, and protagonist look across all scenes",\n'
+            '  "prompt_portada": "Single unmistakable cinematic 35mm cover-hook image prompt in English synthesizing the CENTRAL SUBJECT of the entire video (e.g. a frightened 3-year-old toddler in pajamas standing alone amid towering misty Montana pines with distant rescue flashlight beams, OR a glowing UFO hovering over dark coastal waves). Place the central subject clearly in the center/lower-center with darker atmospheric headroom at top for title legibility; zero text, zero collage",\n'
             '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Villa de Guadalupe, Ciudad de México)",\n'
             '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. TEPEYAC, MÉXICO)",\n'
             '  "pregunta_gancho": "Titular gancho COMPLETO de 5 a 8 palabras impactantes (máx 54 chars, que se entienda solo sin cortarse)",\n'
@@ -862,7 +863,7 @@ def create_script_v2(
             "PROHIBIDO USAR FRASES ACARTONADAS O META-NARRATIVAS: jamás escribas 'Llega el clímax', 'El clímax absoluto', 'Aquí viene el giro', 'En conclusión' o 'Acto tres'. Narra los hechos directamente.",
             f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras).",
             f"PROFUNDIDAD Y RITMO VARIABLE DE ESCENAS (NO RECORTAR NI RESUMIR DE MÁS): Escena 1 directa y magnética ({hook_words} palabras); escenas 2 a {total - 1} ricas en detalle humano y datos concretos ({config.words_per_scene_min}-{config.words_per_scene_max} palabras CADA UNA — PROHIBIDO escribir escenas flacas de 15-20 palabras); escena cumbre aún más envolvente ({climax_min}-{climax_max} palabras).",
-            "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo en las escenas finales/giro, diferenciando con elegancia entre los hechos oficiales y las teorías populares que encendieron el debate.",
+            "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada o mirada perdida de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo con fidelidad en las escenas finales/giro, diferenciando entre hechos oficiales y teorías populares. PROHIBIDO suavizar o inventar emociones falsas (jamás digas 'sonriente' si la foto o testimonio real muestra shock, desorientación o miedo).",
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
             "PROHIBIDO repetir la misma idea en dos escenas distintas; cada escena DEBE empujar la historia hacia adelante.",
             "PROHIBIDO usar la palabra 'bioma' en 'narracion' o rellenar con descripciones climáticas vacías.",
@@ -934,9 +935,20 @@ def create_script_v2(
 
         best_data: dict[str, Any] = {}
         best_scenes: list[dict[str, Any]] = []
+        best_avg_words = 0.0
+        min_avg_target = max(23.0, float(config.words_per_scene_min) - 5.0)
+        retry_reason = ""
         for batch_attempt in range(3):
             attempt_prompt = base_prompt
-            if batch_attempt > 0:
+            if batch_attempt > 0 and retry_reason == "short_words":
+                attempt_prompt += (
+                    f"\n\nCORRECCIÓN DE PROFUNDIDAD (intento {batch_attempt + 1}): tu borrador anterior promedió solo "
+                    f"{best_avg_words:.0f} palabras por escena (demasiado breve y dejó detalles fuera). "
+                    f"Reescribe las {count} escenas con {config.words_per_scene_min}-{config.words_per_scene_max} palabras "
+                    f"CADA UNA (2 a 3 oraciones completas por escena) para alcanzar ~1:50 min, desarrollando bien el caso, "
+                    "el detalle viral/inquietante y las teorías."
+                )
+            elif batch_attempt > 0:
                 attempt_prompt += (
                     f"\n\nCORRECCIÓN CRÍTICA (intento {batch_attempt + 1}): anteriormente devolviste solo "
                     f"{len(best_scenes)} escenas. NECESITO EXACTAMENTE {count} escenas completas y válidas "
@@ -950,11 +962,25 @@ def create_script_v2(
                 sc for sc in candidate_raw
                 if isinstance(sc, dict) and str(sc.get("narracion", "")).strip()
             ] if isinstance(candidate_raw, list) else []
-            if len(valid_raw) > len(best_scenes):
+            avg_words = (
+                sum(len(str(sc.get("narracion", "")).split()) for sc in valid_raw) / len(valid_raw)
+                if valid_raw
+                else 0.0
+            )
+            if (len(valid_raw), avg_words) > (len(best_scenes), best_avg_words):
                 best_data = data
                 best_scenes = valid_raw
+                best_avg_words = avg_words
             if len(valid_raw) >= count:
+                if count >= 6 and batch_attempt == 0 and avg_words < min_avg_target:
+                    retry_reason = "short_words"
+                    print(
+                        f"   ℹ️ Guion demasiado breve ({avg_words:.1f} palabras/escena < {min_avg_target:.0f}); "
+                        "expandiendo profundidad narrativa..."
+                    )
+                    continue
                 break
+            retry_reason = "count"
             print(
                 f"   ⚠️ Lote {start + 1}-{end} devolvió {len(valid_raw)}/{count} escenas "
                 f"(reintento {batch_attempt + 1}/3)..."
@@ -981,6 +1007,7 @@ def create_script_v2(
                 "tipo_bioma": raw_biome if raw_biome in VALID_BIOMES else "",
                 "entorno_visual": str(data.get("entorno_visual") or "").strip(),
                 "biblia_visual": str(data.get("biblia_visual") or "").strip()[:220],
+                "prompt_portada": str(data.get("prompt_portada") or "").strip()[:360],
                 "ubicacion_lugar": str(data.get("ubicacion_lugar") or loc_default).strip(),
                 "ubicacion_etiqueta": str(data.get("ubicacion_etiqueta") or loc_default).strip().upper()[:26],
                 "pregunta_gancho": _clean_cover_hook(
@@ -1043,6 +1070,7 @@ def create_script_v2(
         "tipo_bioma": metadata.get("tipo_bioma", ""),
         "entorno_visual": metadata.get("entorno_visual", ""),
         "biblia_visual": metadata.get("biblia_visual", ""),
+        "prompt_portada": metadata.get("prompt_portada", ""),
         "ubicacion_lugar": metadata.get("ubicacion_lugar", ""),
         "ubicacion_etiqueta": metadata.get("ubicacion_etiqueta", ""),
         "pregunta_gancho": metadata.get("pregunta_gancho", ""),

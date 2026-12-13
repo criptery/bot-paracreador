@@ -109,6 +109,8 @@ BIOME_CONFIGS: dict[str, dict[str, object]] = {
 
 WIKI_BAD_FILE_TOKENS = {
     "logo", "icon", "flag", "bandera", "escudo", "coat", "arms", "seal", "sello",
+    "collage", "montage", "montaje", "mosaic", "mosaico", "grid", "panel", "panels",
+    "composite", "skyline", "downtown", "cityscape",
     "map", "mapa", "carte", "karte", "locator", "location", "diagram", "chart", "graph", "svg",
     "territory", "territories", "tribes", "tribal", "counties", "county", "atlas", "survey",
     "census", "borders", "boundaries", "political", "divisions", "reservation", "confederacy",
@@ -1233,9 +1235,17 @@ def _is_relevant_wiki_article(page: dict, query: str, topic: str) -> bool:
         if banned in desc_norm and banned not in topic_norm:
             return False
 
-    q_tokens = [t for t in re.findall(r"[a-z]{4,}", _norm_ascii(query)) if t not in {"sobre", "entre", "desde", "hacia"}]
+    q_tokens = [
+        t for t in re.findall(r"[a-z]{4,}", _norm_ascii(query))
+        if t not in {"sobre", "entre", "desde", "hacia", "para", "como", "zona", "caso", "lake", "lago", "rio", "ciudad", "city", "county", "condado", "state", "estado"}
+    ]
     if q_tokens and title_norm:
-        if not any(tok in title_norm for tok in q_tokens):
+        matched = [tok for tok in q_tokens if tok in title_norm]
+        if not matched:
+            return False
+        # When query has 2+ distinctive words (e.g. "Bull Lake Montana" -> ["bull", "montana"]),
+        # reject unrelated cities in the same state (e.g. "Billings, Montana") that only match the trailing region!
+        if len(q_tokens) >= 2 and len(matched) == 1 and matched[0] == q_tokens[-1]:
             return False
     return True
 
@@ -1456,6 +1466,8 @@ def resolve_scene_visuals(
     archive_entities: list[str] | None = None,
     visual_bible: str = "",
     primary_subject: str = "",
+    cover_prompt: str = "",
+    prefer_ai_hook: bool = True,
 ) -> list[Path]:
     """Resolve visuals: Local -> Scene 1 Hook (Veo/Nano Banana) -> Real Wikipedia ES/EN first -> Varied AI/Stock."""
     scene_num = int(scene.get("index", scene_idx + 1))
@@ -1483,6 +1495,8 @@ def resolve_scene_visuals(
         return resolved
 
     prompt_en = str(scene.get("prompt_imagen", "")).strip() or topic
+    if scene_idx == 0 and (cover_prompt or "").strip():
+        prompt_en = cover_prompt.strip()
     vb_clean = (visual_bible or "").strip()[:180]
     ai_prompt_en = (
         f"{prompt_en}. Visual continuity: {vb_clean}"
@@ -1544,8 +1558,9 @@ def resolve_scene_visuals(
         wiki_queries, is_prim_lookup = _select_contextual_wiki_queries(
             scene, scene_idx, eff_primary, archive_entities, state
         )
-        # On Scene 1, only use real photo immediately when it IS the iconic primary subject (otherwise keep cinematic AI hook + Scene 2 real photo)
-        if is_hook_scene and not is_prim_lookup:
+        # On Scene 1 (Hook + Cover Thumbnail/Post/Story), ALWAYS generate the bespoke AI hero hook image
+        # synthesizing the central subject of the story (except 'retrato' icons like Virgen de Guadalupe where the real artwork IS the hook).
+        if is_hook_scene and (prefer_ai_hook or not is_prim_lookup):
             wiki_queries = []
 
         if wiki_queries:
