@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-13T19:28:59+00:00",
-  "total": 49,
+  "updated_at": "2026-12-13T20:10:55+00:00",
+  "total": 50,
   "videos": [
     {
       "run_id": "47180613081",
@@ -950,6 +950,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-13T18:10:07+00:00",
       "expires_at": "2027-03-13T18:10:07+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49157409116",
+      "titulo": "El misterio de Ryker Webb: Sobrevivir en el bosque",
+      "topic": "El caso de Ryker Webb, un niño de 3 años que desapareció el 3 de junio de 2022 en la zona de Bull Lake, Montana (Estados Unidos)",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 75.71,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-13T20:10:55+00:00",
+      "expires_at": "2027-03-13T20:10:55+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
