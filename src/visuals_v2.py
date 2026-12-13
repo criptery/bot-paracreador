@@ -133,6 +133,8 @@ WIKI_BANNED_ARTICLE_DESCRIPTIONS = (
     "basketball", "athlete", "intelligence service", "secret intelligence", "mi6",
     "time zone", "coordinated universal time", "video game", "comic", "actriz",
     "cantante", "pelicula", "serie de television", "huso horario", "novela",
+    "cabinet of the united states", "executive branch", "president of the united states",
+    "white house", "oval office", "senate", "congress", "parliament", "government ministry",
 )
 
 SHOT_VARIETY_CUES: tuple[str, ...] = (
@@ -1243,9 +1245,11 @@ def _is_relevant_wiki_article(page: dict, query: str, topic: str) -> bool:
         matched = [tok for tok in q_tokens if tok in title_norm]
         if not matched:
             return False
-        # When query has 2+ distinctive words (e.g. "Bull Lake Montana" -> ["bull", "montana"]),
-        # reject unrelated cities in the same state (e.g. "Billings, Montana") that only match the trailing region!
-        if len(q_tokens) >= 2 and len(matched) == 1 and matched[0] == q_tokens[-1]:
+        # Multi-word queries (e.g. "Cabinet Peaks Medical Center" or "Bull Lake Montana")
+        # MUST match at least 2 distinct words in the Wikipedia article title so a single
+        # shared word ("Cabinet" -> "Cabinet of the United States", "Montana" -> "Billings, Montana")
+        # can NEVER hijack a scene with an unrelated article!
+        if len(q_tokens) >= 2 and len(matched) < 2:
             return False
     return True
 
