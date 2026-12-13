@@ -32,13 +32,17 @@ def _resolve_ig_credentials(config: Config) -> tuple[str, str]:
 
 
 @contextlib.contextmanager
-def stage_public_github_asset(file_path: Path, config: Config) -> Iterator[str]:
-    """Upload file_path as a temporary GitHub Release asset to obtain a public HTTPS URL, then delete it."""
+def stage_public_github_assets(
+    file_paths: list[Path],
+    config: Config,
+    proxy_base_url: str = "",
+) -> Iterator[list[str]]:
+    """Upload 1..N files as temporary GitHub Release assets, yielding public URLs (or verified proxy URLs), then delete them."""
     repo = (config.github_repository or "").strip()
     gh_token = (config.github_token or "").strip()
     if not (repo and gh_token):
         raise RuntimeError(
-            "Instagram Graph API requiere una URL pública HTTPS: ejecuta desde GitHub Actions "
+            "Se requiere una URL pública HTTPS: ejecuta desde GitHub Actions "
             "(donde GITHUB_REPOSITORY y GITHUB_TOKEN se inyectan automáticamente en tu repo público)."
         )
 
@@ -73,41 +77,56 @@ def stage_public_github_asset(file_path: Path, config: Config) -> Iterator[str]:
     if not upload_tmpl:
         raise RuntimeError("GitHub Release no devolvió upload_url.")
 
-    ext = file_path.suffix.lower() or ".mp4"
-    mime = "video/mp4" if ext == ".mp4" else "image/jpeg"
-    unique_name = f"ig_{uuid.uuid4().hex[:10]}{ext}"
-
-    asset_id = ""
+    proxy_clean = (proxy_base_url or "").strip().rstrip("/")
+    uploaded_ids: list[str] = []
+    public_urls: list[str] = []
     try:
-        with open(file_path, "rb") as fp:
-            up_resp = requests.post(
-                f"{upload_tmpl}?name={unique_name}",
-                headers={
-                    "Authorization": f"Bearer {gh_token}",
-                    "Content-Type": mime,
-                    "Accept": "application/vnd.github+json",
-                },
-                data=fp.read(),
-                timeout=180,
-            )
-        if not up_resp.ok:
-            raise RuntimeError(f"Error subiendo asset temporal ({up_resp.status_code}): {up_resp.text[:200]}")
-        asset_json = up_resp.json()
-        asset_id = str(asset_json.get("id") or "")
-        public_url = str(asset_json.get("browser_download_url") or "")
-        if not public_url:
-            raise RuntimeError("Asset temporal sin browser_download_url público.")
-        yield public_url
+        for file_path in file_paths:
+            ext = file_path.suffix.lower() or ".mp4"
+            mime = "video/mp4" if ext == ".mp4" else ("image/png" if ext == ".png" else "image/jpeg")
+            unique_name = f"media_{uuid.uuid4().hex[:10]}{ext}"
+            with open(file_path, "rb") as fp:
+                up_resp = requests.post(
+                    f"{upload_tmpl}?name={unique_name}",
+                    headers={
+                        "Authorization": f"Bearer {gh_token}",
+                        "Content-Type": mime,
+                        "Accept": "application/vnd.github+json",
+                    },
+                    data=fp.read(),
+                    timeout=180,
+                )
+            if not up_resp.ok:
+                raise RuntimeError(f"Error subiendo asset temporal ({up_resp.status_code}): {up_resp.text[:200]}")
+            asset_json = up_resp.json()
+            aid = str(asset_json.get("id") or "")
+            if aid:
+                uploaded_ids.append(aid)
+            if proxy_clean:
+                public_urls.append(f"{proxy_clean}/asset/{STAGING_TAG}/{unique_name}")
+            else:
+                direct_url = str(asset_json.get("browser_download_url") or "")
+                if not direct_url:
+                    raise RuntimeError("Asset temporal sin browser_download_url público.")
+                public_urls.append(direct_url)
+        yield public_urls
     finally:
-        if asset_id:
+        for aid in uploaded_ids:
             try:
                 requests.delete(
-                    f"https://api.github.com/repos/{repo}/releases/assets/{asset_id}",
+                    f"https://api.github.com/repos/{repo}/releases/assets/{aid}",
                     headers=gh_headers,
                     timeout=20,
                 )
             except Exception:
                 pass
+
+
+@contextlib.contextmanager
+def stage_public_github_asset(file_path: Path, config: Config) -> Iterator[str]:
+    """Upload a single file as a temporary GitHub Release asset to obtain a public HTTPS URL, then delete it."""
+    with stage_public_github_assets([file_path], config) as urls:
+        yield urls[0]
 
 
 def _create_and_publish_ig_container(

@@ -12,6 +12,7 @@ import requests
 
 from ..config import Config
 from . import get_platform_meta, get_social_post_caption
+from .instagram import stage_public_github_assets
 
 TIKTOK_CHUNK_SIZE = 10 * 1024 * 1024
 TIKTOK_SINGLE_CHUNK_MAX = 64 * 1024 * 1024
@@ -210,7 +211,7 @@ def _upload_tiktok_mp4_file(
 
 
 def publish_tiktok_photo_post(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
-    """Publish post_card.jpg as a crisp 6s animated card via TikTok FILE_UPLOAD (no domain verification required)."""
+    """Publish a native TikTok Photo Carousel (swipeable images + preloaded title & story excerpt) when TIKTOK_MEDIA_PROXY_URL is set, else FILE_UPLOAD clip."""
     access_token = _refresh_tiktok_token(config)
     post_img = video_path.with_name("post_card.jpg")
     if not post_img.exists():
@@ -218,8 +219,45 @@ def publish_tiktok_photo_post(video_path: Path, metadata: dict[str, Any], config
     if not post_img.exists():
         raise FileNotFoundError("No se encontró post_card.jpg ni thumbnail.jpg para TikTok Post.")
 
+    title, _, _ = get_platform_meta(metadata, "tiktok")
     caption = get_social_post_caption(metadata, mode=config.post_text_mode, platform="tiktok")
     is_direct = config.tiktok_mode.lower() == "direct"
+    proxy_url = (config.tiktok_media_proxy_url or "").strip()
+
+    if proxy_url:
+        slides = [post_img]
+        for idx in range(1, 4):
+            cand = video_path.with_name(f"carousel_{idx:02d}.jpg")
+            if cand.exists():
+                slides.append(cand)
+        with stage_public_github_assets(slides, config, proxy_base_url=proxy_url) as photo_urls:
+            payload: dict[str, Any] = {
+                "post_info": {
+                    "title": title[:90],
+                    "description": caption[:4000],
+                },
+                "source_info": {
+                    "source": "PULL_FROM_URL",
+                    "photo_cover_index": 0,
+                    "photo_images": photo_urls,
+                },
+                "post_mode": "DIRECT_POST" if is_direct else "MEDIA_UPLOAD",
+                "media_type": "PHOTO",
+            }
+            if is_direct:
+                payload["post_info"]["privacy_level"] = "SELF_ONLY"
+            resp = requests.post(
+                "https://open.tiktokapis.com/v2/post/publish/content/init/",
+                headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"},
+                json=payload,
+                timeout=45,
+            )
+            if not resp.ok:
+                raise RuntimeError(f"TikTok Photo Carousel error ({resp.status_code}): {resp.text[:280]}")
+            publish_id = str((resp.json().get("data") or {}).get("publish_id") or "unknown")
+            status = _poll_status(publish_id, access_token)
+        return f"TikTok Carrusel ({len(slides)} fotos + texto precargado · {status}, id={publish_id})"
+
     with tempfile.TemporaryDirectory(prefix="tt_post_") as td:
         card_mp4 = _render_card_to_tiktok_mp4(post_img, Path(td) / "tiktok_post_card.mp4", duration_sec=6.0)
         status, publish_id = _upload_tiktok_mp4_file(
@@ -229,7 +267,7 @@ def publish_tiktok_photo_post(video_path: Path, metadata: dict[str, Any], config
 
 
 def publish_tiktok_story(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
-    """Send 9:16 story.jpg as a 5s HD clip to TikTok Inbox via FILE_UPLOAD ready to post as a 24h Story in 1 tap."""
+    """Send 9:16 story.jpg to TikTok Inbox (native Photo Mode via verified proxy URL when configured, else 5s HD clip via FILE_UPLOAD)."""
     access_token = _refresh_tiktok_token(config)
     story_img = video_path.with_name("story.jpg")
     if not story_img.exists():
@@ -241,6 +279,34 @@ def publish_tiktok_story(video_path: Path, metadata: dict[str, Any], config: Con
     social = metadata.get("social_posts") if isinstance(metadata.get("social_posts"), dict) else {}
     hook = str(social.get("story_hook") or title).strip()
     story_caption = f"{hook} {' '.join(tags_list[:4])}".strip()[:300]
+    proxy_url = (config.tiktok_media_proxy_url or "").strip()
+
+    if proxy_url:
+        with stage_public_github_assets([story_img], config, proxy_base_url=proxy_url) as photo_urls:
+            payload: dict[str, Any] = {
+                "post_info": {
+                    "title": hook[:90],
+                    "description": story_caption,
+                },
+                "source_info": {
+                    "source": "PULL_FROM_URL",
+                    "photo_cover_index": 0,
+                    "photo_images": photo_urls,
+                },
+                "post_mode": "MEDIA_UPLOAD",
+                "media_type": "PHOTO",
+            }
+            resp = requests.post(
+                "https://open.tiktokapis.com/v2/post/publish/content/init/",
+                headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json; charset=UTF-8"},
+                json=payload,
+                timeout=45,
+            )
+            if not resp.ok:
+                raise RuntimeError(f"TikTok Story Photo error ({resp.status_code}): {resp.text[:280]}")
+            publish_id = str((resp.json().get("data") or {}).get("publish_id") or "unknown")
+            status = _poll_status(publish_id, access_token)
+        return f"TikTok Story (foto + texto) en Bandeja ({status}, toca 'Tu Historia' · id={publish_id})"
 
     with tempfile.TemporaryDirectory(prefix="tt_story_") as td:
         story_mp4 = _render_card_to_tiktok_mp4(story_img, Path(td) / "tiktok_story_card.mp4", duration_sec=5.0)
