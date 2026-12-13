@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-13T20:48:30+00:00",
+  "updated_at": "2026-12-13T20:56:37+00:00",
   "total": 51,
   "videos": [
     {
@@ -991,9 +991,17 @@
       "published": {
         "youtube": "",
         "facebook": "",
-        "tiktok": ""
+        "tiktok": "",
+        "instagram": "",
+        "post_instagram": "https://www.instagram.com/p/Dg5yZIMDZoA/",
+        "post_facebook": "",
+        "post_tiktok": "",
+        "story_instagram": "",
+        "story_facebook": "",
+        "story_tiktok": ""
       },
-      "status": "pending"
+      "status": "pending",
+      "last_published_at": "2026-12-13T20:56:37+00:00"
     }
   ]
 }
