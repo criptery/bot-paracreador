@@ -201,28 +201,6 @@ def _call_gemini(prompt: str, api_key: str, model: str, temperature: float = 0.3
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={api_key}"
     )
-    # Optional official Deep Research Agent when explicitly enabled on AI Studio
-    agent_raw = _try_deep_research_background_agent(topic, config)
-    if agent_raw:
-        brief, entities = _parse_archive_entities(agent_raw)
-        return brief[:4800], ["Gemini Deep Research Agent"], entities
-
-    if use_vertex:
-        try:
-            raw_brief, sources, vtx_model = vertex_generate_text(
-                research_prompt, config, temperature=0.2, json_mode=False, use_google_search=True
-            )
-            if raw_brief and len(raw_brief) >= 80:
-                brief, entities = _parse_archive_entities(raw_brief)
-                print(
-                    f"🔎 Investigación en vivo en Vertex AI ({vtx_model}): {len(sources)} fuentes"
-                    + (f" · entidades archivo: {', '.join(entities[:3])}" if entities else "")
-                )
-                return brief[:4500], sources[:6], entities
-        except Exception as exc:
-            print(f"   ℹ️ Investigación Google Search en Vertex AI omitida ({exc}).")
-        return "", [], []
-
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": temperature, "responseMimeType": "application/json"},
@@ -243,12 +221,6 @@ def call_llm_json(
     groq_providers: list[tuple[str, str]] = []
     gemini_providers: list[tuple[str, str]] = []
     use_vertex = is_vertex_active(config)
-
-    # Optional official Deep Research Agent when explicitly enabled on AI Studio
-    agent_raw = _try_deep_research_background_agent(topic, config)
-    if agent_raw:
-        brief, entities = _parse_archive_entities(agent_raw)
-        return brief[:4800], ["Gemini Deep Research Agent"], entities
 
     if use_vertex:
         gemini_providers.append(("vertex", config.gemini_model or "gemini-2.5-flash"))
@@ -940,7 +912,8 @@ def create_script_v2(
                     f"{len(best_scenes)} escenas. NECESITO EXACTAMENTE {count} escenas completas y válidas "
                     f"dentro del array 'escenas'."
                 )
-            prefer_gem = bool(config.gemini_api_key) if batch_attempt < 2 else not bool(config.groq_api_key)
+            has_gemini = bool(config.gemini_api_key or is_vertex_active(config))
+            prefer_gem = has_gemini if batch_attempt < 2 else not bool(config.groq_api_key)
             data = call_llm_json(attempt_prompt, config, prefer_gemini=prefer_gem)
             candidate_raw = data.get("escenas") or []
             valid_raw = [
