@@ -126,6 +126,35 @@ CHANNEL_PERSONALITY_AC = (
 )
 
 
+def _clean_cover_hook(raw: str, fallback: str = "", max_chars: int = 68) -> str:
+    """Keep cover hook complete without ever chopping mid-word or leaving dangling prepositions."""
+    text = " ".join((raw or "").strip().split())
+    if not text:
+        text = " ".join((fallback or "").strip().split())
+    if not text:
+        return "EXPEDIENTE ABIERTO"
+    if len(text) <= max_chars:
+        if "¿" in text and "?" not in text:
+            text = f"{text.rstrip('.,;:') }?"
+        return text
+    # Trim cleanly at word boundary and drop trailing articles/prepositions
+    dangling = {"el", "la", "los", "las", "un", "una", "en", "de", "del", "al", "por", "para", "con", "sin", "que", "su", "y", "o", "a"}
+    had_q = "¿" in text or "?" in text
+    words = text.rstrip("?!.,;: ").split()
+    kept: list[str] = []
+    for w in words:
+        cand = " ".join(kept + [w])
+        if len(cand) > (max_chars - (1 if had_q else 0)):
+            break
+        kept.append(w)
+    while len(kept) > 2 and kept[-1].lower().strip("¿¡.,;:") in dangling:
+        kept.pop()
+    result = " ".join(kept).rstrip(".,;:")
+    if had_q and not result.endswith("?"):
+        result += "?"
+    return result or text[:max_chars].strip()
+
+
 def slugify_topic(topic: str) -> str:
     clean = re.sub(r"[^a-zA-Z0-9]+", "-", topic.lower()).strip("-")
     return clean[:48] or "documental"
@@ -741,7 +770,7 @@ def create_script_v2(
             '  "biblia_visual": "1 concise English sentence defining consistent era, color palette, lighting, and protagonist look across all scenes",\n'
             '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Villa de Guadalupe, Ciudad de México)",\n'
             '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. TEPEYAC, MÉXICO)",\n'
-            '  "pregunta_gancho": "Titular corto de portada (máx 42 chars)",\n'
+            '  "pregunta_gancho": "Titular gancho COMPLETO de 5 a 8 palabras impactantes (máx 54 chars, que se entienda solo sin cortarse)",\n'
             '  "epoca_o_dato": "Año o dato breve (ej. DICIEMBRE 1531)",\n'
             '  "pregunta_debate": "Pregunta corta para generar comentarios",\n'
             '  "comparativa": {\n'
@@ -837,7 +866,7 @@ def create_script_v2(
             "PROHIBIDO repetir la misma idea en dos escenas distintas; cada escena DEBE empujar la historia hacia adelante.",
             "PROHIBIDO usar la palabra 'bioma' en 'narracion' o rellenar con descripciones climáticas vacías.",
             f"PRESENCIA OBLIGATORIA DE LA IMAGEN DEL TEMA PRINCIPAL{subj_hint}: si el tema trata sobre una imagen, figura, aparición, monumento u objeto real famoso (ej. la Virgen de Guadalupe, un códice, una catedral, un artefacto), la Escena 1 y las escenas que hablen directamente de él DEBEN poner su nombre real exacto de Wikipedia en 'search_query' y describirlo con fidelidad exacta en 'prompt_imagen'.",
-            "COHERENCIA ESTRICTA IMAGEN <-> NARRACIÓN (CERO IMÁGENES FUERA DE CONTEXTO): en 'search_query' pon un nombre real de Wikipedia ÚNICAMENTE si el narrador menciona o describe directamente ese objeto/persona/lugar en ESA escena exacta. Si la escena narra una emoción, acción dramática o diálogo donde una foto genérica quedaría fuera de contexto, DEJA 'search_query' VACÍO (\"\") para que se genere una ilustración/fotografía cinematográfica exacta de lo que dice el narrador.",
+            "COHERENCIA ESTRICTA IMAGEN <-> NARRACIÓN (CERO IMÁGENES FUERA DE CONTEXTO NI MAPAS VIEJOS): en 'search_query' pon un nombre real de Wikipedia ÚNICAMENTE si el narrador menciona un monumento, reliquia, obra de arte, vehículo o edificio concreto fotografiable en ESA escena. NUNCA pongas nombres genéricos de estados, regiones o lagos pequeños que solo tengan mapas en Wikipedia; si la escena narra un suceso humano, bosque, rescate o diálogo, DEJA 'search_query' VACÍO (\"\") para generar una fotografía cinematográfica exacta.",
             "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE cambiar de plano y sujeto respecto a la anterior, respetando 'biblia_visual'. Un solo cuadro continuo, cero collages.",
             "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica la historia (y en otra únicamente si viaja a OTRA ciudad/país distinto).",
         ]
@@ -953,7 +982,11 @@ def create_script_v2(
                 "biblia_visual": str(data.get("biblia_visual") or "").strip()[:220],
                 "ubicacion_lugar": str(data.get("ubicacion_lugar") or loc_default).strip(),
                 "ubicacion_etiqueta": str(data.get("ubicacion_etiqueta") or loc_default).strip().upper()[:26],
-                "pregunta_gancho": str(data.get("pregunta_gancho") or data.get("titulo") or topic).strip()[:48],
+                "pregunta_gancho": _clean_cover_hook(
+                    str(data.get("pregunta_gancho") or ""),
+                    str(data.get("titulo") or topic),
+                    max_chars=68,
+                ),
                 "epoca_o_dato": str(data.get("epoca_o_dato") or "").strip()[:30],
                 "pregunta_debate": str(data.get("pregunta_debate") or "").strip(),
                 "comparativa": data.get("comparativa") if isinstance(data.get("comparativa"), dict) else {},

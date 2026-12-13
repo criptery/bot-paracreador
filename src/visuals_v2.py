@@ -110,6 +110,10 @@ BIOME_CONFIGS: dict[str, dict[str, object]] = {
 WIKI_BAD_FILE_TOKENS = {
     "logo", "icon", "flag", "bandera", "escudo", "coat", "arms", "seal", "sello",
     "map", "mapa", "carte", "karte", "locator", "location", "diagram", "chart", "graph", "svg",
+    "territory", "territories", "tribes", "tribal", "counties", "county", "atlas", "survey",
+    "census", "borders", "boundaries", "political", "divisions", "reservation", "confederacy",
+    "geological", "topographic", "administrative", "distritos", "departamentos", "provincias",
+    "estados", "municipios", "ubicacion", "localizacion", "historicmap", "oldmap",
     "sketch", "engraving", "woodcut", "lithograph", "grabado", "croquis", "plano", "plan",
     "settlement", "scheme", "esquema", "ilustracion", "illustration", "manuscript", "facsimile",
     "signature", "firma", "commons", "wikipedia", "wikinews", "stub", "ambox",
@@ -1177,6 +1181,9 @@ def _validate_and_download_wiki_imageinfo(
         if aspect > 3.0:
             continue
         extmeta = info.get("extmetadata") or {}
+        cats = _strip_html(str(extmeta.get("Categories", {}).get("value", ""))).lower()
+        if any(m in cats for m in ("maps of ", "historical maps", "locator maps", "old maps", "cartography", "political maps", "administrative maps")):
+            continue
         lic = _strip_html(str(extmeta.get("LicenseShortName", {}).get("value", "")))
         desc = _strip_html(str(extmeta.get("ImageDescription", {}).get("value", "")))[:220]
         obj_name = _strip_html(str(extmeta.get("ObjectName", {}).get("value", "")))[:100]
