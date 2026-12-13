@@ -120,18 +120,18 @@ const WatermarkBadge: React.FC<{
     <div
       style={{
         position: "absolute",
-        top: isLong ? 34 : 52,
-        right: isLong ? 48 : 44,
-        padding: "8px 18px",
-        borderRadius: isPixel ? 4 : 10,
+        top: isLong ? 34 : 172,
+        right: isLong ? 48 : 64,
+        padding: "7px 16px",
+        borderRadius: 10,
         backgroundColor: "rgba(8, 16, 28, 0.76)",
         border: isPixel
-          ? "3px solid rgba(255, 212, 71, 0.82)"
+          ? "2px solid rgba(255, 212, 71, 0.78)"
           : "2px solid rgba(120, 210, 255, 0.5)",
         color: "#E8F6FF",
-        fontFamily: isPixel ? MONO_STACK : FONT_STACK,
+        fontFamily: FONT_STACK,
         fontWeight: 700,
-        fontSize: isLong ? 22 : 24,
+        fontSize: isLong ? 22 : 22,
         letterSpacing: "0.04em",
         pointerEvents: "none",
       }}
@@ -535,9 +535,9 @@ const ChapterHeader: React.FC<{
     <div
       style={{
         position: "absolute",
-        left: isLong ? 76 : 62,
-        top: isLong ? 52 : 90,
-        maxWidth: isLong ? "44%" : "72%",
+        left: isLong ? 76 : 72,
+        top: isLong ? 52 : 176,
+        maxWidth: isLong ? "44%" : "60%",
         fontFamily: FONT_STACK,
         pointerEvents: "none",
       }}
@@ -686,10 +686,10 @@ const ArchivalMediaCard: React.FC<{
     extrapolateRight: "clamp",
   });
 
-  const cardW = isLong ? Math.round(width * 0.45) : Math.round(width * 0.86);
-  const cardH = isLong ? Math.round(height * 0.56) : Math.round(height * 0.32);
-  const cardLeft = isLong ? Math.round(width * 0.5) : Math.round((width - cardW) / 2);
-  const cardTop = isLong ? Math.round((height - cardH) * 0.5) : Math.round(height * 0.38);
+  const cardW = isLong ? Math.round(width * 0.45) : Math.round(width * 0.82);
+  const cardH = isLong ? Math.round(height * 0.56) : Math.round(height * 0.29);
+  const cardLeft = isLong ? Math.round(width * 0.5) : Math.round((width - cardW) * 0.44);
+  const cardTop = isLong ? Math.round((height - cardH) * 0.5) : Math.round(height * 0.365);
 
   return (
     <div
@@ -845,8 +845,8 @@ const FullFrameDocumentaryStage: React.FC<{
           filter: seam.blurPx > 0.25 && !isVideo ? `blur(${seam.blurPx.toFixed(1)}px)` : undefined,
         }}
       >
-        {/* Mode 'real' Parallax Archival Plate for landscape historical Wikipedia photos on 9:16 */}
-        {visualStyle === "real" && isLandscapePhoto && !isLong && !isVideo && mediaUrl ? (
+        {/* Mode 'cinematic' Parallax Archival Plate for landscape historical Wikipedia photos on 9:16 */}
+        {(visualStyle === "cinematic" || visualStyle === "real") && isLandscapePhoto && !isLong && !isVideo && mediaUrl ? (
           <AbsoluteFill style={{ backgroundColor: "#060B14" }}>
             <Img
               src={mediaUrl}
@@ -862,10 +862,10 @@ const FullFrameDocumentaryStage: React.FC<{
             <div
               style={{
                 position: "absolute",
-                left: Math.round(width * 0.055),
-                width: Math.round(width * 0.89),
-                top: Math.round(height * 0.33),
-                height: Math.round(height * 0.36),
+                left: Math.round(width * 0.065),
+                width: Math.round(width * 0.84),
+                top: Math.round(height * 0.32),
+                height: Math.round(height * 0.34),
                 borderRadius: 10,
                 overflow: "hidden",
                 border: "2px solid rgba(226, 232, 240, 0.75)",
@@ -942,25 +942,20 @@ const FullFrameDocumentaryStage: React.FC<{
           </svg>
         ) : null}
 
-        {/* Understated Act / Route / Dossier badge on key beats */}
+        {/* Understated Act / Route / Dossier badge placed inside UI safe zone (below top search bar) */}
         {shouldRenderBadge ? (
           <div
             style={{
               position: "absolute",
-              left: isLong ? 64 : 52,
-              top: isLong ? 46 : 64,
-              padding: visualStyle === "pokemon" ? "10px 20px" : "9px 18px",
-              borderRadius: isPixel ? 4 : 8,
-              backgroundColor:
-                visualStyle === "pokemon"
-                  ? "rgba(248, 250, 252, 0.94)"
-                  : "rgba(8, 16, 28, 0.82)",
-              border:
-                visualStyle === "pokemon"
-                  ? "4px solid #1E293B"
-                  : `2px solid ${narrativeTone === "mistico" ? "rgba(255,212,71,0.8)" : "rgba(103,232,249,0.75)"}`,
-              color: visualStyle === "pokemon" ? "#0F172A" : "#F8FAFC",
-              fontFamily: isPixel ? MONO_STACK : FONT_STACK,
+              left: isLong ? 64 : 72,
+              top: isLong ? 46 : 176,
+              maxWidth: isLong ? "46%" : "58%",
+              padding: "9px 18px",
+              borderRadius: 8,
+              backgroundColor: "rgba(8, 16, 28, 0.84)",
+              border: `2px solid ${narrativeTone === "mistico" ? "rgba(255,212,71,0.8)" : "rgba(103,232,249,0.75)"}`,
+              color: "#F8FAFC",
+              fontFamily: FONT_STACK,
               opacity: badgeOpacity,
               translate: `${badgeSlideX}px 0px`,
               boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
@@ -969,24 +964,19 @@ const FullFrameDocumentaryStage: React.FC<{
           >
             <div
               style={{
-                fontSize: isLong ? 22 : 23,
+                fontSize: isLong ? 22 : 22,
                 fontWeight: 800,
                 letterSpacing: "0.05em",
-                color:
-                  visualStyle === "pokemon"
-                    ? "#0F172A"
-                    : narrativeTone === "mistico"
-                      ? "#FFD447"
-                      : "#67E8F9",
+                color: narrativeTone === "mistico" ? "#FFD447" : "#67E8F9",
               }}
             >
-              {visualStyle === "pokemon" ? `▶ ${badgeTitle}` : badgeTitle}
+              {badgeTitle}
             </div>
-            {badgeSub && badgeSub !== badgeTitle && visualStyle !== "pokemon" ? (
+            {badgeSub && badgeSub !== badgeTitle ? (
               <div
                 style={{
                   marginTop: 3,
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: 600,
                   color: "#CBD5E1",
                   letterSpacing: "0.06em",
@@ -1063,8 +1053,8 @@ const ComparisonBoard: React.FC<{
         flexDirection: isLong ? "row" : "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: isLong ? 48 : 30,
-        padding: isLong ? "160px 100px 120px" : "240px 76px 390px",
+        gap: isLong ? 48 : 26,
+        padding: isLong ? "160px 100px 120px" : "285px 92px 490px",
         fontFamily: FONT_STACK,
       }}
     >
@@ -1161,77 +1151,15 @@ const KineticCaptions: React.FC<{
   }
 
   const isAtlas = visualStyle === "atlas";
-  const isPokemon = visualStyle === "pokemon";
-  const isRetro = visualStyle === "retro16";
 
-  // Dedicated Pokémon GBA RPG Dialogue Box mode!
-  if (isPokemon) {
-    const bounceY = Math.floor(frame / 8) % 2 === 0 ? 0 : 4;
-    return (
-      <div
-        style={{
-          position: "absolute",
-          bottom: isLong ? 54 : 310,
-          left: isLong ? 140 : 52,
-          right: isLong ? 140 : 52,
-          padding: "22px 28px 24px",
-          backgroundColor: "rgba(15, 23, 42, 0.93)",
-          border: "5px solid #F8FAFC",
-          outline: "4px solid #38BDF8",
-          borderRadius: 8,
-          boxShadow: "0 14px 32px rgba(0,0,0,0.75)",
-          fontFamily: MONO_STACK,
-          fontWeight: 800,
-          fontSize: isLong ? 38 : 38,
-          lineHeight: 1.26,
-          pointerEvents: "none",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-          {chunkLines.map((lineWordIndices: readonly number[], li: number) => (
-            <div key={li} style={{ display: "flex", flexWrap: "nowrap", justifyContent: "center", gap: 12 }}>
-              {lineWordIndices.map((wi: number) => {
-                const w = chunkWords[wi];
-                if (!w) return null;
-                const isActive = wi === activeWordIdx;
-                return (
-                  <span
-                    key={wi}
-                    style={{
-                      color: isActive ? "#FDE047" : "#F8FAFC",
-                      textShadow: "3px 3px 0 #020617",
-                    }}
-                  >
-                    {w.text.toUpperCase()}
-                  </span>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        <div
-          style={{
-            position: "absolute",
-            right: 16,
-            bottom: 10,
-            color: "#FDE047",
-            fontSize: 22,
-            translate: `0px ${bounceY}px`,
-          }}
-        >
-          ▼
-        </div>
-      </div>
-    );
-  }
-
-  // Safe placement: upper third on full-bleed 9:16 (cinematic/real/retro16 or Atlas Scene 1), lower lane under Atlas PiP
-  const useUpperThird = !isLong && (!isAtlas || isFullBleedHook);
+  // Universal centered Safe Zone (unified across ALL styles including pixel art retro16 — no obstructing boxes!):
+  // Clear of top search bar (0..175px), right-side action buttons (right 112px), and bottom video descriptions (bottom 455..475px).
+  const useFullBleedSafeBand = !isLong && (!isAtlas || isFullBleedHook);
   const posStyle: React.CSSProperties = isLong
-    ? { bottom: 72, left: 120, right: 120 }
-    : useUpperThird
-      ? { top: 220, left: 72, right: 72 }
-      : { bottom: 350, left: 72, right: 72 };
+    ? { bottom: 78, left: 120, right: 120 }
+    : useFullBleedSafeBand
+      ? { bottom: 472, left: 86, right: 112 }
+      : { bottom: 452, left: 86, right: 112 };
 
   const activeColor = narrativeTone === "tecnico" && !isAtlas ? "#67E8F9" : "#FFD447";
 
@@ -1245,11 +1173,11 @@ const KineticCaptions: React.FC<{
         alignItems: "center",
         gap: 6,
         textAlign: "center",
-        fontFamily: isRetro ? MONO_STACK : FONT_STACK,
+        fontFamily: FONT_STACK,
         fontWeight: 900,
-        fontSize: isLong ? 46 : useUpperThird ? 48 : 44,
+        fontSize: isLong ? 46 : useFullBleedSafeBand ? 47 : 44,
         lineHeight: 1.18,
-        letterSpacing: isRetro ? "0.03em" : "0.015em",
+        letterSpacing: "0.015em",
         pointerEvents: "none",
       }}
     >
@@ -1273,10 +1201,9 @@ const KineticCaptions: React.FC<{
                 key={wi}
                 style={{
                   color: isActive ? activeColor : isPast ? "#FFFFFF" : "#E2E8F0",
-                  scale: isActive && !isRetro ? "1.06" : "1",
-                  textShadow: isRetro
-                    ? "4px 4px 0 #000000, -2px -2px 0 #000000"
-                    : "0 4px 0 rgba(0,0,0,0.95), 0 -2px 0 rgba(0,0,0,0.95), 3px 0 0 rgba(0,0,0,0.95), -3px 0 0 rgba(0,0,0,0.95), 0 8px 18px rgba(0,0,0,0.85)",
+                  scale: isActive ? "1.06" : "1",
+                  textShadow:
+                    "0 4px 0 rgba(0,0,0,0.95), 0 -2px 0 rgba(0,0,0,0.95), 3px 0 0 rgba(0,0,0,0.95), -3px 0 0 rgba(0,0,0,0.95), 0 8px 18px rgba(0,0,0,0.85)",
                 }}
               >
                 {w.text.toUpperCase()}
@@ -1310,7 +1237,9 @@ const BackgroundMusic: React.FC<{
 
 export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
   const isLong = props.videoFormat === "long" || props.width > props.height;
-  const activeStyle: VisualStyleProp = props.visualStyle || "atlas";
+  const rawStyle = props.visualStyle || "atlas";
+  const activeStyle: VisualStyleProp =
+    rawStyle === "real" ? "cinematic" : rawStyle === "pokemon" ? "retro16" : rawStyle;
   const activeTone: "tecnico" | "mistico" = props.narrativeTone === "mistico" ? "mistico" : "tecnico";
   const scenes = Array.isArray(props.scenes) ? props.scenes : [];
   const comparativa = props.comparativa ?? {
