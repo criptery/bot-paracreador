@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-14T01:41:30+00:00",
+  "updated_at": "2026-12-14T04:37:51+00:00",
   "total": 53,
   "videos": [
     {
@@ -867,10 +867,17 @@
       "published": {
         "youtube": "https://youtube.com/shorts/EKQPhNtvEdI (miniatura aplicada)",
         "facebook": "https://www.facebook.com/1515624008300372/videos/1851272397006862",
-        "tiktok": "TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7718646418348476423)"
+        "tiktok": "TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7718646418348476423)",
+        "instagram": "",
+        "post_instagram": "",
+        "post_facebook": "",
+        "post_tiktok": "",
+        "story_instagram": "",
+        "story_facebook": "",
+        "story_tiktok": ""
       },
       "status": "published",
-      "last_published_at": "2026-12-13T04:52:47+00:00"
+      "last_published_at": "2026-12-14T04:37:51+00:00"
     },
     {
       "run_id": "48896552781",
