@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-14T16:04:21+00:00",
-  "total": 53,
+  "updated_at": "2026-12-14T16:17:22+00:00",
+  "total": 54,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1055,6 +1055,33 @@
         "tiktok": ""
       },
       "status": "pending"
+    },
+    {
+      "run_id": "49329385579",
+      "titulo": "El Ciclo de la Serpiente Jormundgander en la Mitología Nórdica",
+      "topic": "El Ciclo de la Serpiente Jormundgander en la Mitología Nórdica (Escandinavia, Época Vikinga — Bestia colosal que rodea Midgard y muerde su p",
+      "video_format": "short",
+      "visual_style": "atlas",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 146.5,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-14T16:17:22+00:00",
+      "expires_at": "2027-03-14T16:17:22+00:00",
+      "published": {
+        "youtube": "https://youtube.com/shorts/rAAiH8U64VU (miniatura aplicada)",
+        "facebook": "https://www.facebook.com/1515624008300372/videos/1464067249214186",
+        "tiktok": "TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7719193473928202241)",
+        "instagram": "https://www.instagram.com/reel/Dg73IijMjCR/",
+        "post_instagram": "",
+        "post_facebook": "",
+        "post_tiktok": "",
+        "story_instagram": "",
+        "story_facebook": "",
+        "story_tiktok": ""
+      },
+      "status": "published",
+      "last_published_at": "2026-12-14T16:17:22+00:00"
     }
   ]
 }
