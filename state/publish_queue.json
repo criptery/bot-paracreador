@@ -1,0 +1,40 @@
+{
+  "updated_at": "2026-12-14T19:56:49Z",
+  "items": [
+    {
+      "id": "49366942783:stories",
+      "run_id": "49366942783",
+      "title": "El Charro Negro: El jinete espectral de Jalisco",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-14T23:54:33Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-14T19:54:33Z"
+    },
+    {
+      "id": "49366942783:posts",
+      "run_id": "49366942783",
+      "title": "El Charro Negro: El jinete espectral de Jalisco",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-15T16:54:33Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-14T19:54:33Z"
+    },
+    {
+      "id": "49366942783:video",
+      "run_id": "49366942783",
+      "title": "El Charro Negro: El jinete espectral de Jalisco",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-14T19:54:33Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-14T19:54:33Z",
+      "executed_at": "2026-12-14T19:56:49Z",
+      "summary": "youtube: OK: https://youtube.com/shorts/_5NUn0r8VSk (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1867254347759450; tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7719249838973585416); instagram: OK: https://www.instagram.com/reel/Dg8QR2D"
+    }
+  ]
+}
