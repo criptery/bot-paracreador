@@ -256,7 +256,9 @@ async function handlePendingCatalog(env, chatId, includePostsAndStories = false)
     const mins = Math.floor(dur / 60);
     const secs = String(dur % 60).padStart(2, "0");
 
-    const buttons = [];
+    const buttons = [
+      [{ text: "📅 Programar secuencia (Video → +4h Story → +21h Post)", callback_data: `sched:${rid}` }],
+    ];
     const missing = [];
     if (!pub.youtube) missing.push({ text: "📺 YT", callback_data: `pub:${rid}:youtube` });
     if (!pub.facebook) missing.push({ text: "📘 FB", callback_data: `pub:${rid}:facebook` });
@@ -310,8 +312,47 @@ async function handleMessage(env, message) {
         "<code>/crear La Zona del Silencio (Mapimí, Durango, desde 1970)</code>\n" +
         "<code>/ideas</code> — Recibe 3 temas verificados de tu nicho listos para generar con 1 toque\n" +
         "<code>/pendientes</code> — Ver videos pendientes por subir\n" +
-        "<code>/social</code> — Ver episodios pendientes de Post o Historia 24h (para publicar en otro horario)\n\n" +
+        "<code>/social</code> — Ver episodios pendientes de Post o Historia 24h (para publicar en otro horario)\n" +
+        "<code>/cola</code> — Ver publicaciones programadas automáticamente\n" +
+        "<code>/cancelar_cola RUN_ID</code> — Cancelar un video de la cola automática\n\n" +
         "El bot crea el guion, la voz única, los visuales bloqueados por bioma, mapas 3D Atlas, subtítulos y portada automáticamente, y te envía la vista previa para aprobar y publicar.",
+    });
+    return;
+  }
+
+  if (text.startsWith("/cola")) {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "📅 Consultando tu cola automática de publicaciones...",
+    });
+    await dispatchWorkflow(env, "v2_publish_scheduler.yml", {
+      action: "list",
+      run_id: "",
+      chat_id: chatId,
+    });
+    return;
+  }
+
+  if (text.startsWith("/cancelar_cola")) {
+    const rid = text.replace(/^\/cancelar_cola(@\w+)?/i, "").trim();
+    if (!rid) {
+      await tgApi(env, "sendMessage", {
+        chat_id: chatId,
+        parse_mode: "HTML",
+        text: "Indica el Run ID a cancelar. Ejemplo: <code>/cancelar_cola 24361665528</code>",
+      });
+      return;
+    }
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `🗑️ Cancelando envíos programados de <code>${escapeHtml(rid)}</code>...`,
+    });
+    await dispatchWorkflow(env, "v2_publish_scheduler.yml", {
+      action: "cancel",
+      run_id: rid,
+      chat_id: chatId,
     });
     return;
   }
@@ -499,6 +540,26 @@ async function handleCallback(env, callback) {
       visual_style: visualStyle,
       narrative_tone: narrativeTone,
       tts_provider: ttsProvider,
+    });
+    return;
+  }
+
+  // Handle automated sequence scheduling button ("sched:<run_id>")
+  if (parts.length === 2 && parts[0] === "sched") {
+    const rid = parts[1];
+    await tgApi(env, "answerCallbackQuery", {
+      callback_query_id: callback.id,
+      text: "Programando secuencia automática...",
+    });
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: `📅 Programando secuencia automática (Video → +4h Story → +21h Post) para <code>${escapeHtml(rid)}</code>...`,
+    });
+    await dispatchWorkflow(env, "v2_publish_scheduler.yml", {
+      action: "enqueue",
+      run_id: rid,
+      chat_id: chatId,
     });
     return;
   }
