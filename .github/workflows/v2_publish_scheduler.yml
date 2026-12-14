@@ -1,0 +1,127 @@
+name: V2 Automated Publish Scheduler
+
+on:
+  schedule:
+    # Runs every hour at :15 UTC (avoids top-of-hour GitHub Actions congestion)
+    - cron: "15 * * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Acción: run_due, enqueue, cancel o list"
+        required: false
+        default: "run_due"
+        type: choice
+        options:
+          - run_due
+          - enqueue
+          - cancel
+          - list
+      run_id:
+        description: "GitHub Run ID del video (requerido para enqueue/cancel)"
+        required: false
+        default: ""
+        type: string
+      chat_id:
+        description: "Telegram Chat ID destino (opcional)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: v2-publish-scheduler
+  cancel-in-progress: false
+
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      POST_TEXT_MODE: ${{ vars.POST_TEXT_MODE || 'extracto' }}
+      SCHEDULE_STORY_DELAY_HOURS: ${{ vars.SCHEDULE_STORY_DELAY_HOURS || '4' }}
+      SCHEDULE_POST_DELAY_HOURS: ${{ vars.SCHEDULE_POST_DELAY_HOURS || '21' }}
+      SCHEDULE_VIDEO_GAP_HOURS: ${{ vars.SCHEDULE_VIDEO_GAP_HOURS || '12' }}
+      SCHEDULE_TZ_OFFSET: ${{ vars.SCHEDULE_TZ_OFFSET || '-6' }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY || 'private' }}
+      FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
+      TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+      TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+      TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+      TIKTOK_MODE: ${{ vars.TIKTOK_MODE || 'inbox' }}
+      TIKTOK_MEDIA_PROXY_URL: ${{ vars.TIKTOK_MEDIA_PROXY_URL || '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Quick check if work is needed
+        id: check
+        run: |
+          ACTION="${{ inputs.action || 'run_due' }}"
+          if [ "$ACTION" != "run_due" ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NEEDED=$(python3 -c '
+          import datetime, json, pathlib
+          p = pathlib.Path("state/publish_queue.json")
+          if not p.exists():
+              print("false"); raise SystemExit(0)
+          raw = json.loads(p.read_text(encoding="utf-8"))
+          items = raw.get("items", []) if isinstance(raw, dict) else raw
+          now = datetime.datetime.now(datetime.timezone.utc)
+          for it in items:
+              if it.get("status") == "pending":
+                  s = str(it.get("due_at") or "").replace("Z", "+00:00")
+                  try:
+                      if datetime.datetime.fromisoformat(s) <= now:
+                          print("true"); raise SystemExit(0)
+                  except Exception:
+                      pass
+          print("false")
+          ')
+          echo "needed=$NEEDED" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        if: steps.check.outputs.needed == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install FFmpeg
+        if: steps.check.outputs.needed == 'true'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        if: steps.check.outputs.needed == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Run scheduler action
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          ACTION="${{ inputs.action || 'run_due' }}"
+          python -m src.publish_queue "$ACTION" --run-id "${{ inputs.run_id }}"
+
+      - name: Persist queue and catalog state
+        if: always() && steps.check.outputs.needed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -f state/publish_queue.json ] && git add -f state/publish_queue.json
+          [ -f state/video_catalog.json ] && git add -f state/video_catalog.json
+          git diff --staged --quiet || (git commit -m "chore: update V2 publish queue [skip ci]" && git pull --rebase origin main && git push)
