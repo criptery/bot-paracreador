@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-14T18:02:52+00:00",
-  "total": 54,
+  "updated_at": "2026-12-14T18:50:49+00:00",
+  "total": 55,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1082,6 +1082,25 @@
       },
       "status": "published",
       "last_published_at": "2026-12-14T16:17:22+00:00"
+    },
+    {
+      "run_id": "49363914554",
+      "titulo": "Cuando el ejército australiano perdió contra las aves",
+      "topic": "La Gran Guerra del Emú en el distrito de Campion, Australia Occidental, del 2 de noviembre al 10 de diciembre de 1932, cuando el ejército au",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 104.88,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-14T18:50:49+00:00",
+      "expires_at": "2027-03-14T18:50:49+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
