@@ -642,4 +642,16 @@ export default {
 
     return new Response("OK", { status: 200 });
   },
+
+  // Optional Cloudflare Cron Trigger (Settings -> Triggers -> Cron Triggers, e.g. "*/20 * * * *")
+  // Dispatches v2_publish_scheduler.yml instantly with zero GitHub Actions cron queue delay!
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(
+      dispatchWorkflow(env, "v2_publish_scheduler.yml", {
+        action: "run_due",
+        run_id: "",
+        chat_id: "",
+      }).catch((err) => console.error("Scheduled dispatch error:", err))
+    );
+  },
 };
