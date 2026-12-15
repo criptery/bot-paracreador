@@ -1529,11 +1529,16 @@ def resolve_scene_visuals(
     is_hook_scene = scene_idx == 0
     is_hero_scene = bool(scene.get("is_hero")) or is_hook_scene
     if is_hook_scene and config.google_genmedia_mode == "veo_hybrid":
-        raw_veo = str(scene.get("prompt_veo") or "").strip() or prompt_en
+        has_cover_hook = bool((cover_prompt or "").strip())
+        raw_veo = (
+            f"Slow cinematic camera push-in, {cover_prompt.strip()}, subtle atmospheric motion, ambient environmental sound only, no speech"
+            if has_cover_hook
+            else (str(scene.get("prompt_veo") or "").strip() or prompt_en)
+        )
         if config.visual_style == "retro16":
             veo_prompt = f"16-bit SNES atmospheric pixel art animated cutscene, crisp pixel art motion, {raw_veo}, no HUD, no text, ambient environmental sound"
         else:
-            veo_prompt = raw_veo if scene.get("prompt_veo") else (
+            veo_prompt = raw_veo if (has_cover_hook or scene.get("prompt_veo")) else (
                 f"Slow cinematic camera motion, {prompt_en}, documentary film style, ambient environmental sound only, no speech"
             )
         veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"

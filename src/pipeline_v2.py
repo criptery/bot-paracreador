@@ -348,7 +348,9 @@ async def run_build(
             s_hook = str(social_meta.get("story_hook") or cover_title)
             generate_story_card(thumb_source, s_hook, cover_title, story_card_path, work_cfg)
             # Export up to 3 evenly spaced 4:5 carousel slides for native TikTok Photo Mode swipeable posts
-            extra_imgs = [p for p in state.successful_images[1:] if p.exists() and p != thumb_source]
+            extra_imgs = [p for p in state.successful_images if p.exists() and p != thumb_source]
+            if len(extra_imgs) > 3 and raw_media_first is not None and extra_imgs[0] == raw_media_first:
+                extra_imgs = extra_imgs[1:]
             if extra_imgs:
                 from PIL import Image as _PilImg, ImageOps as _PilOps
 

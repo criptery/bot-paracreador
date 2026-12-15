@@ -199,14 +199,19 @@ def cancel_video_sequence(state_dir: Path, run_id: str) -> int:
     return removed
 
 
-def list_due_items(state_dir: Path, now: datetime.datetime | None = None) -> list[dict[str, Any]]:
+def list_due_items(
+    state_dir: Path,
+    now: datetime.datetime | None = None,
+    grace_minutes: int = 15,
+) -> list[dict[str, Any]]:
     cur_now = (now or _utcnow()).astimezone(datetime.timezone.utc)
+    cutoff = cur_now + datetime.timedelta(minutes=max(0, grace_minutes))
     due: list[dict[str, Any]] = []
     for it in load_queue(state_dir):
         if it.get("status") != "pending":
             continue
         try:
-            if _parse_iso(str(it.get("due_at") or "")) <= cur_now:
+            if _parse_iso(str(it.get("due_at") or "")) <= cutoff:
                 due.append(it)
         except Exception:
             continue
