@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-15T07:41:49Z",
+  "updated_at": "2026-12-15T12:02:11Z",
   "items": [
-    {
-      "id": "48896552781:stories",
-      "run_id": "48896552781",
-      "title": "El Incidente de Roswell y el Mayor Jesse Marcel",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-15T11:54:33Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-15T04:58:26Z"
-    },
     {
       "id": "48896552781:posts",
       "run_id": "48896552781",
@@ -33,6 +22,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-15T05:31:31Z"
+    },
+    {
+      "id": "48896552781:stories",
+      "run_id": "48896552781",
+      "title": "El Incidente de Roswell y el Mayor Jesse Marcel",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-15T11:54:33Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-15T04:58:26Z",
+      "executed_at": "2026-12-15T12:02:11Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4052670928060972219; story_facebook: OK: Facebook Story OK (post_id=1806312563805049); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (PROCESSING_DOWNLOAD, toca 'Tu Historia' · id=p_inbox_url~v2.7719499573856847892)"
     },
     {
       "id": "48896552781:video",
