@@ -140,12 +140,33 @@ def record_published_video(
     return _save_video_catalog(state_dir, videos)
 
 
+def mark_video_discarded(state_dir: Path, run_id: str) -> Path:
+    """Permanently mark a video as discarded so it never appears in /pendientes or /social."""
+    rid = str(run_id or "").strip()
+    videos = load_video_catalog(state_dir)
+    idx = next((i for i, v in enumerate(videos) if str(v.get("run_id") or "") == rid), None)
+    if idx is not None:
+        videos[idx]["discarded"] = True
+        videos[idx]["status"] = "discarded"
+    else:
+        videos.append(
+            {
+                "run_id": rid,
+                "titulo": f"Video {rid}",
+                "status": "discarded",
+                "discarded": True,
+                "published": {},
+            }
+        )
+    return _save_video_catalog(state_dir, videos)
+
+
 def list_pending_videos(state_dir: Path, now_utc: datetime.datetime | None = None) -> list[dict[str, Any]]:
-    """Return non-expired videos still missing at least one platform, newest first."""
+    """Return non-expired, non-discarded videos still missing at least one platform, newest first."""
     now = now_utc or datetime.datetime.now(datetime.timezone.utc)
     out: list[dict[str, Any]] = []
     for item in reversed(load_video_catalog(state_dir)):
-        if item.get("status") == "published":
+        if item.get("discarded") or item.get("status") in {"published", "discarded"}:
             continue
         exp_raw = str(item.get("expires_at") or "").strip()
         if exp_raw:

@@ -18,7 +18,7 @@ import requests
 from .config import Config, load_config
 from .pipeline_publish import run_publish
 from .telegram_client import send_message
-from .video_catalog import load_video_catalog
+from .video_catalog import load_video_catalog, mark_video_discarded
 
 QUEUE_FILENAME = "publish_queue.json"
 DEFAULT_STORY_DELAY_H = 4.0
@@ -397,7 +397,7 @@ def format_queue_telegram(state_dir: Path, tz_offset_hours: int = DEFAULT_TZ_OFF
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gestiona y ejecuta la cola automática de publicaciones V2.")
-    parser.add_argument("action", choices=["enqueue", "run_due", "cancel", "list", "has_due"])
+    parser.add_argument("action", choices=["enqueue", "run_due", "cancel", "discard", "list", "has_due"])
     parser.add_argument("--run-id", default="")
     parser.add_argument("--title", default="")
     args = parser.parse_args()
@@ -463,6 +463,12 @@ def main() -> None:
             f"🗑️ <b>Cola actualizada:</b> se cancelaron <b>{removed}</b> envío(s) pendiente(s) del video <code>{html.escape(args.run_id)}</code>.",
             cfg,
         )
+        return
+
+    if args.action == "discard":
+        mark_video_discarded(cfg.state_dir, args.run_id)
+        cancel_video_sequence(cfg.state_dir, args.run_id)
+        print(f"🗑️ Video {args.run_id} marcado como descartado en catálogo y cola.")
         return
 
     if args.action == "list":
