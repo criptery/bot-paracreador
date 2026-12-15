@@ -88,11 +88,61 @@ def save_queue(state_dir: Path, items: list[dict[str, Any]], max_items: int = 30
     return path
 
 
-def _lookup_catalog_title(state_dir: Path, run_id: str) -> str:
+def _lookup_catalog_record(state_dir: Path, run_id: str) -> dict[str, Any] | None:
     for rec in load_video_catalog(state_dir):
         if str(rec.get("run_id") or "") == str(run_id):
-            return str(rec.get("titulo") or rec.get("topic") or "").strip()
-    return ""
+            return rec
+    return None
+
+
+def _compute_missing_steps(
+    catalog_rec: dict[str, Any] | None,
+    config: Config | None = None,
+) -> tuple[str | None, str | None, str | None, list[str]]:
+    """Inspect video_catalog.json and return (video_plats, story_plats, post_plats, skipped_labels)."""
+    if not catalog_rec or not isinstance(catalog_rec.get("published"), dict):
+        return "all", "stories", "posts", []
+
+    pub = catalog_rec["published"]
+    has_ig = bool(config and config.ig_user_id) if config is not None else True
+    has_fb = bool(config and config.fb_page_id) if config is not None else True
+    has_tt = bool(config and (config.tiktok_access_token or config.tiktok_refresh_token)) if config is not None else True
+
+    vid_expected = ["youtube", "facebook", "tiktok"] + (["instagram"] if has_ig else [])
+    vid_missing = [p for p in vid_expected if not pub.get(p)]
+
+    st_expected = (["story_instagram"] if has_ig else []) + (["story_facebook"] if has_fb else []) + (["story_tiktok"] if has_tt else [])
+    st_missing = [p for p in st_expected if not pub.get(p)]
+
+    po_expected = (["post_instagram"] if has_ig else []) + (["post_facebook"] if has_fb else []) + (["post_tiktok"] if has_tt else [])
+    po_missing = [p for p in po_expected if not pub.get(p)]
+
+    skipped: list[str] = []
+    if not vid_missing:
+        vid_arg: str | None = None
+        skipped.append("🎬 Video (ya publicado)")
+    elif len(vid_missing) == len(vid_expected):
+        vid_arg = "all"
+    else:
+        vid_arg = ",".join(vid_missing)
+
+    if not st_missing:
+        st_arg: str | None = None
+        skipped.append("📲 Stories (ya publicadas)")
+    elif len(st_missing) == len(st_expected):
+        st_arg = "stories"
+    else:
+        st_arg = ",".join(st_missing)
+
+    if not po_missing:
+        po_arg: str | None = None
+        skipped.append("📰 Posts (ya publicados)")
+    elif len(po_missing) == len(po_expected):
+        po_arg = "posts"
+    else:
+        po_arg = ",".join(po_missing)
+
+    return vid_arg, st_arg, po_arg, skipped
 
 
 def enqueue_video_sequence(
@@ -104,8 +154,9 @@ def enqueue_video_sequence(
     post_delay_hours: float = DEFAULT_POST_DELAY_H,
     video_gap_hours: float = DEFAULT_VIDEO_GAP_H,
     now: datetime.datetime | None = None,
+    config: Config | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
-    """Schedule Option A (Video -> Story +4h -> Post +21h) spaced >=12h from other queued videos.
+    """Schedule Option A (Video -> Story +4h -> Post +21h), skipping steps already published in video_catalog.json.
 
     Returns (created_or_existing_items, already_scheduled).
     """
@@ -120,65 +171,85 @@ def enqueue_video_sequence(
         return existing, True
 
     cur_now = (now or _utcnow()).astimezone(datetime.timezone.utc).replace(microsecond=0)
-    resolved_title = (title or "").strip() or _lookup_catalog_title(state_dir, rid) or f"Video {rid}"
+    cat_rec = _lookup_catalog_record(state_dir, rid)
+    cat_title = str((cat_rec or {}).get("titulo") or (cat_rec or {}).get("topic") or "").strip()
+    resolved_title = (title or "").strip() or cat_title or f"Video {rid}"
+
+    vid_arg, st_arg, po_arg, _skipped = _compute_missing_steps(cat_rec, config=config)
+    if not (vid_arg or st_arg or po_arg):
+        return [], False
 
     # Find latest pending (or recently executed) video slot so consecutive approvals space out by video_gap_hours
-    video_due = cur_now
-    video_times: list[datetime.datetime] = []
-    for it in items:
-        if it.get("step") == "video" and it.get("status") in {"pending", "done"}:
-            ref_iso = str(it.get("due_at") or it.get("executed_at") or "").strip()
-            if ref_iso:
-                try:
-                    dt = _parse_iso(ref_iso)
-                    if dt >= cur_now - datetime.timedelta(hours=video_gap_hours):
-                        video_times.append(dt)
-                except Exception:
-                    continue
-    if video_times:
-        latest_vid = max(video_times)
-        next_slot = latest_vid + datetime.timedelta(hours=video_gap_hours)
-        if next_slot > cur_now:
-            video_due = next_slot
+    base_due = cur_now
+    if vid_arg is not None:
+        video_times: list[datetime.datetime] = []
+        for it in items:
+            if it.get("step") == "video" and it.get("status") in {"pending", "done"}:
+                ref_iso = str(it.get("due_at") or it.get("executed_at") or "").strip()
+                if ref_iso:
+                    try:
+                        dt = _parse_iso(ref_iso)
+                        if dt >= cur_now - datetime.timedelta(hours=video_gap_hours):
+                            video_times.append(dt)
+                    except Exception:
+                        continue
+        if video_times:
+            latest_vid = max(video_times)
+            next_slot = latest_vid + datetime.timedelta(hours=video_gap_hours)
+            if next_slot > cur_now:
+                base_due = next_slot
 
-    story_due = video_due + datetime.timedelta(hours=story_delay_hours)
-    post_due = video_due + datetime.timedelta(hours=post_delay_hours)
+    new_items: list[dict[str, Any]] = []
+    if vid_arg is not None:
+        new_items.append(
+            {
+                "id": f"{rid}:video",
+                "run_id": rid,
+                "title": resolved_title,
+                "step": "video",
+                "platforms": vid_arg,
+                "due_at": _fmt_iso(base_due),
+                "status": "pending",
+                "attempts": 0,
+                "created_at": _fmt_iso(cur_now),
+            }
+        )
+        story_due = base_due + datetime.timedelta(hours=story_delay_hours)
+        post_due = base_due + datetime.timedelta(hours=post_delay_hours)
+    else:
+        # Video already published -> anchor remaining Stories/Posts right away without waiting for Video slot
+        story_due = cur_now
+        post_due = cur_now + datetime.timedelta(hours=max(1.0, post_delay_hours - story_delay_hours)) if st_arg else cur_now
 
-    new_items = [
-        {
-            "id": f"{rid}:video",
-            "run_id": rid,
-            "title": resolved_title,
-            "step": "video",
-            "platforms": "all",
-            "due_at": _fmt_iso(video_due),
-            "status": "pending",
-            "attempts": 0,
-            "created_at": _fmt_iso(cur_now),
-        },
-        {
-            "id": f"{rid}:stories",
-            "run_id": rid,
-            "title": resolved_title,
-            "step": "stories",
-            "platforms": "stories",
-            "due_at": _fmt_iso(story_due),
-            "status": "pending",
-            "attempts": 0,
-            "created_at": _fmt_iso(cur_now),
-        },
-        {
-            "id": f"{rid}:posts",
-            "run_id": rid,
-            "title": resolved_title,
-            "step": "posts",
-            "platforms": "posts",
-            "due_at": _fmt_iso(post_due),
-            "status": "pending",
-            "attempts": 0,
-            "created_at": _fmt_iso(cur_now),
-        },
-    ]
+    if st_arg is not None:
+        new_items.append(
+            {
+                "id": f"{rid}:stories",
+                "run_id": rid,
+                "title": resolved_title,
+                "step": "stories",
+                "platforms": st_arg,
+                "due_at": _fmt_iso(story_due),
+                "status": "pending",
+                "attempts": 0,
+                "created_at": _fmt_iso(cur_now),
+            }
+        )
+    if po_arg is not None:
+        new_items.append(
+            {
+                "id": f"{rid}:posts",
+                "run_id": rid,
+                "title": resolved_title,
+                "step": "posts",
+                "platforms": po_arg,
+                "due_at": _fmt_iso(post_due),
+                "status": "pending",
+                "attempts": 0,
+                "created_at": _fmt_iso(cur_now),
+            }
+        )
+
     items.extend(new_items)
     save_queue(state_dir, items)
     return new_items, False
@@ -343,6 +414,8 @@ def main() -> None:
         return
 
     if args.action == "enqueue":
+        cat_rec = _lookup_catalog_record(cfg.state_dir, args.run_id)
+        _, _, _, skipped_labels = _compute_missing_steps(cat_rec, config=cfg)
         created, already = enqueue_video_sequence(
             cfg.state_dir,
             args.run_id,
@@ -350,21 +423,36 @@ def main() -> None:
             story_delay_hours=story_h,
             post_delay_hours=post_h,
             video_gap_hours=gap_h,
+            config=cfg,
         )
-        vid_t = format_local_dt(created[0]["due_at"], tz_h)
-        st_t = format_local_dt(created[1]["due_at"], tz_h) if len(created) > 1 else ""
-        po_t = format_local_dt(created[2]["due_at"], tz_h) if len(created) > 2 else ""
+        if not created:
+            send_message(
+                f"✅ <b>Nada pendiente por programar</b> para <code>{html.escape(args.run_id)}</code>.\n"
+                "Este video ya tiene publicados Video, Stories y Posts en todas tus redes.",
+                cfg,
+            )
+            return
+        step_icons = {"video": "🎬 Video", "stories": "📲 Stories", "posts": "📰 Posts/Carrusel"}
         title_esc = html.escape(str(created[0].get("title") or args.run_id))
         hdr = "ℹ️ <b>Este video ya estaba programado</b>" if already else "📅 <b>Secuencia automática programada</b>"
+        sched_lines = [
+            f"• {step_icons.get(str(it.get('step')), str(it.get('step')))} (<code>{html.escape(str(it.get('platforms')))}</code>): "
+            f"<b>{format_local_dt(str(it.get('due_at') or ''), tz_h)}</b>"
+            for it in created
+        ]
+        skip_line = (
+            "\n<b>Omitido (ya publicado):</b> " + " · ".join(skipped_labels)
+            if skipped_labels and not already
+            else ""
+        )
         send_message(
             f"{hdr}\n<b>Título:</b> {title_esc}\n"
-            f"1️⃣ 🎬 <b>Video (YT/FB/IG/TT):</b> {vid_t}\n"
-            f"2️⃣ 📲 <b>Stories (+{int(story_h)}h):</b> {st_t}\n"
-            f"3️⃣ 📰 <b>Posts/Carrusel (+{int(post_h)}h):</b> {po_t}\n"
-            f"<i>Run ID: <code>{html.escape(args.run_id)}</code> · Usa /cola para ver tu calendario.</i>",
+            + "\n".join(sched_lines)
+            + skip_line
+            + f"\n<i>Run ID: <code>{html.escape(args.run_id)}</code> · Usa /cola para ver tu calendario.</i>",
             cfg,
         )
-        # If Video slot is due right now (queue was free), execute it immediately so there's zero wait!
+        # If first scheduled step is due right now (queue was free), execute it immediately so there's zero wait!
         if list_due_items(cfg.state_dir):
             run_due_queue(cfg)
         return
