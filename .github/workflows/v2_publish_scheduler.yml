@@ -2,8 +2,8 @@ name: V2 Automated Publish Scheduler
 
 on:
   schedule:
-    # Runs every hour at :15 UTC (avoids top-of-hour GitHub Actions congestion)
-    - cron: "15 * * * *"
+    # Runs 3x/hour at odd minutes (:07, :27, :47) to avoid top-of-hour GitHub Actions congestion
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
     inputs:
       action:
@@ -83,7 +83,7 @@ jobs:
               print("false"); raise SystemExit(0)
           raw = json.loads(p.read_text(encoding="utf-8"))
           items = raw.get("items", []) if isinstance(raw, dict) else raw
-          now = datetime.datetime.now(datetime.timezone.utc)
+          now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=15)
           for it in items:
               if it.get("status") == "pending":
                   s = str(it.get("due_at") or "").replace("Z", "+00:00")
