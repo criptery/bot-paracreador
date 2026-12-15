@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-15T04:58:26Z",
+  "updated_at": "2026-12-15T05:32:04Z",
   "items": [
     {
       "id": "49366942783:posts",
@@ -44,6 +44,30 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-15T04:58:26Z"
+    },
+    {
+      "id": "49329385579:posts",
+      "run_id": "49329385579",
+      "title": "El Ciclo de la Serpiente Jormundgander en la Mitología Nórdica",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-15T22:31:31Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-15T05:31:31Z"
+    },
+    {
+      "id": "49329385579:stories",
+      "run_id": "49329385579",
+      "title": "El Ciclo de la Serpiente Jormundgander en la Mitología Nórdica",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-15T05:31:31Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-15T05:31:31Z",
+      "executed_at": "2026-12-15T05:32:04Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4052475087190720923; story_facebook: OK: Facebook Story OK (post_id=925616610577500); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7719399048142194708)"
     },
     {
       "id": "49366942783:stories",
