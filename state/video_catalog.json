@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-15T05:51:45+00:00",
+  "updated_at": "2026-12-15T05:55:05+00:00",
   "total": 56,
   "videos": [
     {
@@ -629,7 +629,8 @@
         "facebook": "",
         "tiktok": ""
       },
-      "status": "pending"
+      "status": "discarded",
+      "discarded": true
     },
     {
       "run_id": "48473821850",
