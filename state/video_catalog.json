@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-15T15:22:56+00:00",
-  "total": 56,
+  "updated_at": "2026-12-15T17:45:17+00:00",
+  "total": 57,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1162,6 +1162,25 @@
       "status": "discarded",
       "last_published_at": "2026-12-15T02:18:57+00:00",
       "discarded": true
+    },
+    {
+      "run_id": "49603368845",
+      "titulo": "El Descenso de Inanna: Las Siete Puertas del Inframundo",
+      "topic": "El descenso de Inanna al inframundo de Ereshkigal (Sumeria, Mesopotamia, mitología antigua — la diosa atraviesa las siete puertas del palaci",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 382.85,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-15T17:45:17+00:00",
+      "expires_at": "2027-03-15T17:45:17+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
