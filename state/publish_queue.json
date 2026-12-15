@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-14T22:41:09Z",
+  "updated_at": "2026-12-15T01:46:47Z",
   "items": [
-    {
-      "id": "49366942783:stories",
-      "run_id": "49366942783",
-      "title": "El Charro Negro: El jinete espectral de Jalisco",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-14T23:54:33Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-14T19:54:33Z"
-    },
     {
       "id": "49366942783:posts",
       "run_id": "49366942783",
@@ -22,6 +11,52 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-14T19:54:33Z"
+    },
+    {
+      "id": "49363914554:video",
+      "run_id": "49363914554",
+      "title": "Cuando el ejército australiano perdió contra las aves",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-15T07:54:33Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-15T01:46:17Z"
+    },
+    {
+      "id": "49363914554:stories",
+      "run_id": "49363914554",
+      "title": "Cuando el ejército australiano perdió contra las aves",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-15T11:54:33Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-15T01:46:17Z"
+    },
+    {
+      "id": "49363914554:posts",
+      "run_id": "49363914554",
+      "title": "Cuando el ejército australiano perdió contra las aves",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-16T04:54:33Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-15T01:46:17Z"
+    },
+    {
+      "id": "49366942783:stories",
+      "run_id": "49366942783",
+      "title": "El Charro Negro: El jinete espectral de Jalisco",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-14T23:54:33Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-14T19:54:33Z",
+      "executed_at": "2026-12-15T01:46:47Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4052361716570175593; story_facebook: OK: Facebook Story OK (post_id=3319131348285887); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7719340955349927957)"
     },
     {
       "id": "49366942783:video",
