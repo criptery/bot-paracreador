@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-15T05:32:04+00:00",
+  "updated_at": "2026-12-15T05:35:06+00:00",
   "total": 56,
   "videos": [
     {
@@ -1138,8 +1138,9 @@
         "story_facebook": "Facebook Story OK (post_id=1152918247593665)",
         "story_tiktok": "TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7719349397725448244)"
       },
-      "status": "published",
-      "last_published_at": "2026-12-15T02:18:57+00:00"
+      "status": "discarded",
+      "last_published_at": "2026-12-15T02:18:57+00:00",
+      "discarded": true
     }
   ]
 }

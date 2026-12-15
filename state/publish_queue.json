@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-15T05:32:04Z",
+  "updated_at": "2026-12-15T05:35:06Z",
   "items": [
-    {
-      "id": "49366942783:posts",
-      "run_id": "49366942783",
-      "title": "El Charro Negro: El jinete espectral de Jalisco",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-15T16:54:33Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-14T19:54:33Z"
-    },
     {
       "id": "48896552781:video",
       "run_id": "48896552781",
