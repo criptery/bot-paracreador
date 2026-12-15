@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-15T05:03:32+00:00",
+  "updated_at": "2026-12-15T05:05:33+00:00",
   "total": 56,
   "videos": [
     {
@@ -877,8 +877,9 @@
         "story_facebook": "Facebook Story OK (post_id=2702726993495433)",
         "story_tiktok": "TikTok Story (foto + texto) en Bandeja (PROCESSING_DOWNLOAD, toca 'Tu Historia' · id=p_inbox_url~v2.7719190889612003348)"
       },
-      "status": "published",
-      "last_published_at": "2026-12-14T16:04:21+00:00"
+      "status": "discarded",
+      "last_published_at": "2026-12-14T16:04:21+00:00",
+      "discarded": true
     },
     {
       "run_id": "48896552781",
