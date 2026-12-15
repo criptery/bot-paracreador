@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-15T17:45:17+00:00",
-  "total": 57,
+  "updated_at": "2026-12-15T18:12:29+00:00",
+  "total": 58,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1175,6 +1175,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-15T17:45:17+00:00",
       "expires_at": "2027-03-15T17:45:17+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49609009859",
+      "titulo": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
+      "topic": "La abducción de Betty y Barney Hill",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 314.18,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-15T18:12:29+00:00",
+      "expires_at": "2027-03-15T18:12:29+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
