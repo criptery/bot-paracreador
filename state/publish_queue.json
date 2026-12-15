@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-15T19:44:05Z",
+  "updated_at": "2026-12-15T22:20:27Z",
   "items": [
     {
       "id": "48896552781:posts",
@@ -11,17 +11,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-15T04:58:26Z"
-    },
-    {
-      "id": "49329385579:posts",
-      "run_id": "49329385579",
-      "title": "El Ciclo de la Serpiente Jormundgander en la Mitología Nórdica",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-15T22:31:31Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-15T05:31:31Z"
     },
     {
       "id": "48815151740:posts",
@@ -55,6 +44,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-15T15:28:15Z"
+    },
+    {
+      "id": "49329385579:posts",
+      "run_id": "49329385579",
+      "title": "El Ciclo de la Serpiente Jormundgander en la Mitología Nórdica",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-15T22:31:31Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-15T05:31:31Z",
+      "executed_at": "2026-12-15T22:20:27Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/Dg_FjLYFlg-/; post_facebook: OK: https://www.facebook.com/1515624008300372_122111000097568629; post_tiktok: OK: TikTok Carrusel (4 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7719658797488359444)"
     },
     {
       "id": "49175295802:video",
