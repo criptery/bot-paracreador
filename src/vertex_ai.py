@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -324,3 +325,119 @@ def vertex_synthesize_tts(
             errors.append(f"CloudTTS({full_voice}): {exc}")
 
     raise RuntimeError(" | ".join(errors[-3:]) or "Vertex TTS / Cloud TTS no disponible")
+
+
+def vertex_generate_video(
+    prompt: str,
+    config: Config,
+    *,
+    aspect_ratio: str = "9:16",
+    duration_seconds: int = 4,
+    negative_prompt: str = "",
+) -> tuple[bytes, str]:
+    """Generate an MP4 clip via Vertex AI Veo (predictLongRunning + fetchPredictOperation) using GCP Free Credit."""
+    token, project_id = get_vertex_auth(config)
+    pref_loc = (config.gcp_location or "us-central1").strip()
+    loc = pref_loc if pref_loc and pref_loc != "global" else "us-central1"
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    veo_dur = duration_seconds if duration_seconds in {4, 6, 8} else 4
+    explicit = (config.veo_api_model or "").strip()
+    if explicit and explicit.lower() != "auto":
+        models = [explicit]
+    else:
+        models = [
+            "veo-3.1-fast-generate-001",
+            "veo-3.0-fast-generate-001",
+            "veo-3.0-generate-001",
+        ]
+
+    errors: list[str] = []
+    for model in models:
+        init_url = vertex_model_url(project_id, loc, model, "predictLongRunning")
+        fetch_url = vertex_model_url(project_id, loc, model, "fetchPredictOperation")
+        param_variants = [
+            {
+                "aspectRatio": aspect_ratio,
+                "durationSeconds": veo_dur,
+                "resolution": "720p",
+                "sampleCount": 1,
+                "negativePrompt": negative_prompt,
+                "generateAudio": False,
+            },
+            {
+                "aspectRatio": aspect_ratio,
+                "durationSeconds": veo_dur,
+                "sampleCount": 1,
+            },
+        ]
+        op_name = ""
+        for p_idx, params in enumerate(param_variants):
+            try:
+                resp = requests.post(
+                    init_url,
+                    headers=headers,
+                    json={"instances": [{"prompt": prompt}], "parameters": params},
+                    timeout=45,
+                )
+                if resp.status_code == 400 and p_idx == 0:
+                    continue
+                if resp.status_code in {404, 403}:
+                    errors.append(f"{model}@{loc}: HTTP {resp.status_code}")
+                    break
+                if not resp.ok:
+                    errors.append(f"{model}@{loc}: HTTP {resp.status_code} {(resp.text or '')[:140]}")
+                    break
+                op_name = str(resp.json().get("name") or "").strip()
+                break
+            except Exception as exc:
+                errors.append(f"{model}@{loc}: {exc}")
+                break
+
+        if not op_name:
+            continue
+
+        print(f"   🎬 Vertex Veo ({model}@{loc}) generando clip de {veo_dur}s...")
+        deadline = time.monotonic() + 260
+        poll_data: dict[str, Any] = {}
+        while time.monotonic() < deadline:
+            time.sleep(10)
+            try:
+                p_resp = requests.post(
+                    fetch_url,
+                    headers=headers,
+                    json={"operationName": op_name},
+                    timeout=35,
+                )
+                if not p_resp.ok:
+                    continue
+                poll_data = p_resp.json()
+                if poll_data.get("done"):
+                    break
+            except Exception:
+                continue
+
+        if not poll_data.get("done") or poll_data.get("error"):
+            err_msg = str(poll_data.get("error") or "timeout")[:160]
+            errors.append(f"{model}@{loc}: {err_msg}")
+            continue
+
+        res_obj = poll_data.get("response") or {}
+        samples = (
+            res_obj.get("videos")
+            or res_obj.get("generatedVideos")
+            or (res_obj.get("generateVideoResponse") or {}).get("generatedSamples")
+            or []
+        )
+        if not samples:
+            errors.append(f"{model}@{loc}: sin videos en respuesta")
+            continue
+
+        first = samples[0]
+        vid_obj = first.get("video") if isinstance(first, dict) and isinstance(first.get("video"), dict) else first
+        b64 = str((vid_obj or {}).get("bytesBase64Encoded") or "").strip()
+        if b64:
+            return base64.b64decode(b64), f"Vertex Veo ({model})"
+        errors.append(f"{model}@{loc}: respuesta sin bytesBase64Encoded")
+
+    raise RuntimeError(" | ".join(errors[-3:]) or "Vertex Veo no disponible")

@@ -18,7 +18,7 @@ import requests
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from .config import Config
-from .vertex_ai import is_vertex_active, vertex_generate_image
+from .vertex_ai import is_vertex_active, vertex_generate_image, vertex_generate_video
 
 USER_AGENT = "DocumentAIBotV2/2.1 (hybrid Google AI Pro documentary pipeline)"
 VIDEO_EXTS = (".mp4", ".mov", ".webm")
@@ -872,9 +872,10 @@ def _fetch_veo_api_clip(
     biome: str = "mountain",
     topic: str = "",
 ) -> tuple[Path | None, str]:
-    """Generate an animated hook clip via Gemini Omni 1.2 Flash Interactions API (or Veo predictLongRunning)."""
+    """Generate an animated hook clip via Vertex AI Veo (GCP Free Credit) or AI Studio Omni/Veo."""
+    use_vertex = is_vertex_active(config)
     if (
-        not config.gemini_api_key
+        (not use_vertex and not config.gemini_api_key)
         or config.google_genmedia_mode != "veo_hybrid"
         or "google_veo" in state.disabled_providers
         or state.veo_api_clips >= config.veo_api_max_clips
@@ -890,6 +891,33 @@ def _fetch_veo_api_clip(
         state.disabled_providers.add("google_veo")
         return None, ""
 
+    aspect = "16:9" if config.is_long else "9:16"
+    biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
+    _, regional_neg = _extra_regional_exclusions(topic, biome)
+    neg = ", ".join(p for p in ("text, captions, watermark, logo, split screen", biome_neg, regional_neg) if p)
+    clean_prompt = sanitize_prompt(prompt_veo).strip()
+
+    if use_vertex:
+        try:
+            veo_dur = dur_sec if dur_sec in {4, 6, 8} else 4
+            vid_bytes, vtx_lbl = vertex_generate_video(
+                clean_prompt,
+                config,
+                aspect_ratio=aspect,
+                duration_seconds=veo_dur,
+                negative_prompt=neg,
+            )
+            if vid_bytes and len(vid_bytes) >= 16_000:
+                out_mp4.parent.mkdir(parents=True, exist_ok=True)
+                out_mp4.write_bytes(vid_bytes)
+                state.veo_api_clips += 1
+                state.estimated_google_usd += est_cost
+                return out_mp4, vtx_lbl
+        except Exception as exc:
+            print(f"   ℹ️ Vertex Veo no disponible ({exc}); usando imagen IA/respaldo.")
+            state.disabled_providers.add("google_veo")
+        return None, ""
+
     if config.veo_api_model and config.veo_api_model.lower() != "auto":
         candidates = [config.veo_api_model.strip()]
     else:
@@ -900,11 +928,6 @@ def _fetch_veo_api_clip(
         if not discovered:
             candidates.append("veo-3.1-fast-generate-001")
 
-    aspect = "16:9" if config.is_long else "9:16"
-    biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
-    _, regional_neg = _extra_regional_exclusions(topic, biome)
-    neg = ", ".join(p for p in ("text, captions, watermark, logo, split screen", biome_neg, regional_neg) if p)
-    clean_prompt = sanitize_prompt(prompt_veo).strip()
     headers = {"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"}
 
     for model in candidates:
