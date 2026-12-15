@@ -205,6 +205,9 @@ async function handlePendingCatalog(env, chatId, includePostsAndStories = false)
   const pending = [];
   for (let i = videos.length - 1; i >= 0; i--) {
     const v = videos[i] || {};
+    if (v.discarded || v.status === "discarded") {
+      continue;
+    }
     const pub = v.published || {};
     const hasPost = Boolean(pub.post_instagram || pub.post_facebook || pub.post_tiktok);
     const hasStory = Boolean(pub.story_instagram || pub.story_facebook || pub.story_tiktok);
@@ -274,6 +277,7 @@ async function handlePendingCatalog(env, chatId, includePostsAndStories = false)
       { text: "📰 Post Extracto", callback_data: `pub:${rid}:posts` },
       { text: "📲 Historias 24h", callback_data: `pub:${rid}:stories` },
     ]);
+    buttons.push([{ text: "❌ Descartar", callback_data: `pub:${rid}:cancel` }]);
 
     const postMark = pub.post_instagram || pub.post_facebook || pub.post_tiktok ? "✅" : "⬜";
     const storyMark = pub.story_instagram || pub.story_facebook || pub.story_tiktok ? "✅" : "⬜";
@@ -584,8 +588,13 @@ async function handleCallback(env, callback) {
     await tgApi(env, editMethod, {
       chat_id: chatId,
       message_id: messageId,
-      [textField]: `🗑️ Video V2 descartado (Run ID: ${runId}). No se publicó en redes.`,
+      [textField]: `🗑️ Video V2 descartado (Run ID: ${runId}). Ocultado de /pendientes y /social.`,
       reply_markup: { inline_keyboard: [] },
+    });
+    await dispatchWorkflow(env, "v2_publish_scheduler.yml", {
+      action: "discard",
+      run_id: runId,
+      chat_id: chatId,
     });
     return;
   }
