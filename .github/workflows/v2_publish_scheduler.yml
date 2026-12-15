@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "Acción: run_due, enqueue, cancel o list"
+        description: "Acción: run_due, enqueue, cancel, discard o list"
         required: false
         default: "run_due"
         type: choice
@@ -15,6 +15,7 @@ on:
           - run_due
           - enqueue
           - cancel
+          - discard
           - list
       run_id:
         description: "GitHub Run ID del video (requerido para enqueue/cancel)"
@@ -32,7 +33,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: v2-publish-scheduler
+  group: v2-state-writer
   cancel-in-progress: false
 
 jobs:
