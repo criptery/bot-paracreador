@@ -119,10 +119,16 @@ SCRIPT_STYLE_BLUEPRINTS: dict[str, dict[str, str]] = {
 }
 
 CHANNEL_PERSONALITY_AC = (
-    "PERSONALIDAD DEL CANAL (A+C — EL ARCHIVO INTELIGENTE CON GIRO CULTURAL): "
-    "narración orgánica, humana, curiosa y cinematográfica. ESTRICTAMENTE PROHIBIDO sonar a plantilla o "
-    "decir frases meta-narrativas robóticas como 'Llega el clímax', 'Aquí viene el giro', 'En conclusión', "
-    "'Acto dos' o 'Para resumir'. Cada transición entre escenas debe fluir como voz humana natural."
+    "PERSONALIDAD DEL CANAL (TONO A — CONVERSACIONAL CLARO TIPO PODCAST / DAMIÁN KUC): "
+    "habla en español cotidiano, natural, directo y cercano — como alguien inteligente contándote una historia "
+    "fascinante frente a frente, con rigor documental pero CERO palabras rebuscadas de diccionario viejo "
+    "(PROHIBIDO decir 'infante', 'parajes', 'cuadro ambiental nocturno', 'suspicacia', 'inexorablemente', "
+    "'perifoneo', 'idiosincrasia', 'acervo', 'verosimilitud', 'coyuntura' o 'acontecer'; di 'niño', 'bosque', "
+    "'el frío de la noche', 'sospechas', 'sin detenerse'). "
+    "PROHIBIDO USAR MULETILLAS ROBÓTICAS: jamás escribas 'el clímax de la historia', 'llega el clímax', "
+    "'los expertos antropólogos sugieren', 'los antropólogos sugieren', 'los científicos sugieren', "
+    "'los expertos señalan', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'aquí viene el giro', "
+    "'en conclusión', 'para resumir' ni 'acto dos/tres'. Nombra directamente el hecho, la fuente o la persona real."
 )
 
 
@@ -860,7 +866,7 @@ def create_script_v2(
         climax_max = config.words_per_scene_max + (10 if config.is_long else 6)
         subj_hint = f' (ej. "{primary_visual_subject}")' if primary_visual_subject else ""
         special_rules: list[str] = [
-            "PROHIBIDO USAR FRASES ACARTONADAS O META-NARRATIVAS: jamás escribas 'Llega el clímax', 'El clímax absoluto', 'Aquí viene el giro', 'En conclusión' o 'Acto tres'. Narra los hechos directamente.",
+            "PROHIBIDO USAR MULETILLAS O FRASES DE PLANTILLA: jamás digas 'el clímax de la historia', 'llega el clímax', 'los expertos antropólogos sugieren', 'los científicos sugieren', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'en conclusión' ni 'acto tres'. Narra con español cotidiano y natural (di 'niño' en vez de 'infante', 'bosque' en vez de 'parajes', 'sospechas' en vez de 'suspicacia').",
             f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras).",
             f"PROFUNDIDAD Y RITMO VARIABLE DE ESCENAS (NO RECORTAR NI RESUMIR DE MÁS): Escena 1 directa y magnética ({hook_words} palabras); escenas 2 a {total - 1} ricas en detalle humano y datos concretos ({config.words_per_scene_min}-{config.words_per_scene_max} palabras CADA UNA — PROHIBIDO escribir escenas flacas de 15-20 palabras); escena cumbre aún más envolvente ({climax_min}-{climax_max} palabras).",
             "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada o mirada perdida de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo con fidelidad en las escenas finales/giro, diferenciando entre hechos oficiales y teorías populares. PROHIBIDO suavizar o inventar emociones falsas (jamás digas 'sonriente' si la foto o testimonio real muestra shock, desorientación o miedo).",
@@ -899,6 +905,21 @@ def create_script_v2(
             )
 
         biome_line = f"ENTORNO INTERNO DE REFERENCIA (NO MENCIONAR 'BIOMA' EN VOZ): {biome_anchor}\n" if biome_anchor else ""
+        safety_lexicon = (
+            "DICCIONARIO ANTI-BLOQUEOS (MODO LARGO YOUTUBE/FACEBOOK — EQUIVALENTES NATURALES Y DOCUMENTALES):\n"
+            "- matar/asesinar -> 'quitar la vida' / 'acabar con él' | suicidio -> 'quitarse la vida' | "
+            "cadáver -> 'restos' / 'cuerpo sin vida' | sangre -> 'rastros rojos' / 'escena cruda' | "
+            "masacre -> 'tragedia masiva' | tortura -> 'trato inhumano' / 'sufrimiento extremo' | "
+            "secuestro -> 'desaparición forzada' / 'se lo llevaron sin rastro' | drogas/sobredosis -> 'sustancias prohibidas' / 'intoxicación grave' | "
+            "pistola/disparar -> 'detonación' / 'proyectil' | histeria/psicosis -> 'pánico colectivo' / 'colapso mental'.\n"
+            if config.is_long
+            else "DICCIONARIO ANTI-BLOQUEOS (MODO CORTO TIKTOK/REELS — LENGUAJE SEGURO DE CREADORES):\n"
+            "- matar/asesinar -> 'desvivir' | suicidio -> 'auto-desvivirse' | "
+            "cadáver -> 'persona sin signos vitales' | sangre -> 'manchas oscuras' / 'escena cruda' | "
+            "masacre -> 'tragedia sin precedentes' | tortura -> 'maltrato extremo' | "
+            "secuestro -> 'privación de la libertad' | drogas/sobredosis -> 'sustancias ilícitas' | "
+            "pistola/disparar -> 'detonar' / 'objeto peligroso' | histeria/psicosis -> 'crisis colectiva'.\n"
+        )
         base_prompt = (
             f'Guion documental profesional V2 sobre: "{topic}".\n'
             f"Lote: escenas {start + 1} a {end} de {total} totales.\n"
@@ -907,16 +928,13 @@ def create_script_v2(
             f"{tone_dir}\n"
             f"ESTILO VISUAL ({aspect}): {style_dir}\n"
             f"{biome_line}"
-            "SEGURIDAD PG-13 Y NORMAS DE COMUNIDAD TIKTOK/YOUTUBE (CRÍTICO — EVITAR BLOQUEOS AUTOMÁTICOS):\n"
+            "SEGURIDAD PG-13 Y NORMAS DE COMUNIDAD TIKTOK/YOUTUBE/META (CRÍTICO — EVITAR BLOQUEOS):\n"
             "- Sin sangre, violencia gráfica ni contenido explícito en imágenes ni texto.\n"
-            "- En 'narracion' y 'titulo', EVITA palabras sensibles que los filtros automáticos de TikTok penalizan "
-            "fuera de contexto histórico (como 'sangre', 'muertes masivas', 'suicidio', 'asesinato', 'cadáver', "
-            "'masacre', 'histeria', 'enfermedad psicógena', 'hambrunas severas', 'autolesión'). "
-            "Usa siempre equivalentes documentales respetuosos (ej.: 'fiebre intensa', 'pérdidas humanas', "
-            "'tragedias', 'fallecimientos', 'colapso físico', 'fenómeno psicológico colectivo', 'crisis extrema').\n"
+            "- PROHIBIDO escribir literalmente 'matar', 'asesinar', 'suicidio', 'cadáver', 'sangre', 'masacre', 'tortura', 'secuestro', 'sobredosis', 'pistola', 'disparar', 'histeria' o 'autolesión' en 'narracion' o 'titulo'.\n"
+            f"{safety_lexicon}"
             f"{dossier_block}\n"
             + (f"ESCENAS YA NARRADAS (PROHIBIDO REPETIR ESTAS IDEAS):\n{history}\n\n" if history else "")
-            + f"Cada escena debe tener {config.words_per_scene_min}-{config.words_per_scene_max} palabras en español rico, envolvente y cinematográfico.\n"
+            + f"Cada escena debe tener {config.words_per_scene_min}-{config.words_per_scene_max} palabras en español cotidiano, claro, ágil y envolvente (cero palabras rebuscadas).\n"
             + "\n".join(f"- {r}" for r in special_rules)
             + "\n\nDevuelve ÚNICAMENTE JSON válido:\n{\n"
             + meta_schema

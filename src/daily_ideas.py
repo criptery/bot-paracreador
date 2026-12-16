@@ -25,22 +25,16 @@ STYLE_BADGES: dict[str, str] = {
 }
 
 SUB_NICHE_POOL: tuple[str, ...] = (
-    "Crónica histórica insólita: episodio médico, social o colectivo real documentado que parece ficción (Europa, Asia o América)",
-    "Crónica histórica insólita: expedición olvidada, fallo épico de ingeniería o conflicto militar surrealista real",
-    "Supervivencia extrema real: rescate imposible en bosque, montaña, desierto o selva que conmocionó a la prensa",
-    "Supervivencia extrema y mar: náufragos reales, expediciones polares o desapariciones navales documentadas",
-    "Caso humano real viral: desaparición o suceso insólito contemporáneo con fuerte debate en redes y explicación oficial",
-    "Icono cultural o reliquia sagrada: imagen, templo o reliquia famosa con historia humana e investigación material real",
-    "Arte y tesoros con historia: pintura robada, obra con secretos ocultos bajo rayos X o tesoro histórico perdido",
-    "Manuscritos, códigos e inventos antiguos: textos sin descifrar o mecanismos antiguos adelantados a su época",
-    "Ciencia asombrosa — Geología y clima: lagos explosivos, cráteres, el año sin verano o fenómenos atmosféricos extremos",
-    "Ciencia asombrosa — Océano y espacio: sonidos abisales reales, anomalías magnéticas o señales astronómicas documentadas",
-    "Ciencia asombrosa — Biología y naturaleza: especies imposibles, migraciones inexplicables o ecosistemas extremos reales",
-    "Civilizaciones perdidas: ciudades subterráneas, metrópolis devoradas por la selva o imperios olvidados",
-    "Hallazgos arqueológicos que reescriben la historia: estructuras megalíticas, tumbas intactas o escrituras perdidas",
-    "Mitología mesoamericana o andina profunda: dioses, cosmogonía o epopeyas (Popol Vuh, mexica, inca, zapoteca)",
-    "Mitología del mundo menos contada: relatos épicos nórdicos, egipcios, japoneses, celtas, mesopotámicos o africanos",
-    "Expediente abierto documentado: misterio aeronáutico, naval o de radar oficial (sin abusar de clichés OVNI)",
+    "Expediente clásico de alto alcance mundial: caso famoso de misterio, abducción o fenómeno documentado (estilo Betty y Barney Hill, Paso de Dyatlov, Faro de las Islas Flannan)",
+    "Desaparición histórica icónica: enigmas célebres que todo el mundo busca en YouTube (estilo Colonia de Roanoke, Amelia Earhart, Mary Celeste, Percy Fawcett / Ciudad Perdida de Z)",
+    "Supervivencia extrema de fama mundial: tragedias y rescates reales que paralizaron al mundo (estilo Náufragos de los Andes, Juliane Koepcke, Ernest Shackleton, 33 mineros)",
+    "Crónica histórica insólita muy buscada: episodios reales tan extremos que parecen ficción (estilo Plaga del Baile de 1518, Guerra del Emú, Año Sin Verano de 1816, Experimento Filadelfia)",
+    "Enigma arqueológico o reliquia célebre: hallazgos icónicos con millones de búsquedas (estilo Mecanismo de Anticitera, Manuscrito Voynich, Göbekli Tepe, Derinkuyu, Maldición de Tutankamón)",
+    "Civilizaciones y ciudades perdidas legendarias: historias épicas de imperios y catástrofes antiguas (estilo Pompeya minuto a minuto, Biblioteca de Alejandría, Caída de Tenochtitlan, Petra)",
+    "Ciencia asombrosa y anomalías famosas: fenómenos naturales o espaciales virales (estilo Señal Wow!, Sonido Bloop, Lago Nyos, Ojo del Sahara, Luces de Hessdalen)",
+    "Mitología épica icónica con trasfondo cultural profundo: grandes mitos universales (estilo Popol Vuh / Xibalbá, Ragnarok / Jörmungandr, Osiris y el Pesaje del Corazón, Quetzalcóatl, Mitología Japonesa)",
+    "Iconos culturales, arte y tesoros con historia real: obras famosas, reliquias sagradas o robos legendarios con alto interés en búsquedas",
+    "Misterios modernos virales y expedientes oficiales: casos reales contemporáneos con gran impacto en prensa y redes sociales",
 )
 
 STOPWORDS_KEY = {
@@ -161,22 +155,20 @@ def _build_ideas_prompt(
         "asignando UNA propuesta a cada uno de estos sub-nichos rotativos de hoy:\n"
         f"{subniche_lines}\n"
         f"{blacklist_block}\n"
-        "PROHIBIDO (fuera de nicho o clichés repetitivos):\n"
-        "- PROHIBIDO concentrarte en avistamientos OVNI o leyendas rurales repetidas; busca verdadera diversidad global (América Latina, Europa, Asia, África, Oceanía, Ártico).\n"
-        "- PROHIBIDO repetir clichés sobreexplotados (Triángulo de las Bermudas, Área 51, La Llorona, Chupacabras, Titanic, Chernóbil) ni temas ya incluidos en la lista negra.\n"
-        "- Nada de chismes de celebridades modernas ni temas ligeros sin historia documental.\n\n"
+        "CRITERIO DE ALTO ALCANCE E IMPACTO PREVIO (CLAVE PARA VIDEOS LARGOS):\n"
+        "- PRIORIZA TEMAS ICÓNICOS Y RECONOCIBLES que la audiencia YA busca en YouTube/TikTok y tienen alto interés previo (nivel Betty y Barney Hill, Paso de Dyatlov, Faro de las Islas Flannan, Mary Celeste, Manuscrito Voynich, Pompeya, Derinkuyu, Señal Wow!).\n"
+        "- EVITA temas demasiado oscuros, hiper-locales o desconocidos que nadie buscaría.\n"
+        "- Varía los nichos en cada entrega (NO metas 3 casos OVNI seguidos; mezcla misterio clásico, historia épica, supervivencia, arqueología, ciencia y mitología) y respeta estrictamente la lista negra.\n"
+        "- Nada de chismes de celebridades modernas ni temas ligeros sin arco narrativo.\n\n"
         "REGLAS ESTRICTAS ANTI-ALUCINACIÓN Y CALIDAD V2:\n"
-        "1. CADA tema DEBE existir en registros reales (archivos, prensa, ciencia, historia, mitología reconocida o Wikipedia en español/inglés) para que nuestro Deep Research encuentre fuentes verificables.\n"
-        "2. CADA tema DEBE tener una imagen o protagonista visual potente para los primeros 3 segundos (un rescate, un hallazgo arqueológico, una reliquia, un fenómeno natural extremo o un mito épico).\n"
+        "1. DOCUMENTACIÓN EXTENSA OBLIGATORIA PARA LARGOS (CERO RELLENO): cualquier tema sugerido como 'long' DEBE tener suficiente historia real verificable para 4 actos distintos SIN repetirse: (a) antecedentes y contexto, (b) desarrollo con varios testigos/personajes reales y fechas concretas, (c) investigación oficial o giro clave, y (d) secuelas, impacto cultural o teorías. Si el caso es solo una anécdota breve de 1 párrafo, clasifícalo como 'short' y JAMÁS como 'long'.\n"
+        "2. CADA tema DEBE tener una imagen o protagonista visual icónico para la portada y los primeros 3 segundos.\n"
         "3. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
         "4. Formato OBLIGATORIO del campo 'tema':\n"
-        "   'Nombre del Caso (Lugar exacto, época/año — Breve hecho verificable en máximo 12 palabras)'\n"
+        "   'Nombre del Caso Icónico (Lugar exacto, época/año — Hecho o enigma central en máximo 12 palabras)'\n"
         "5. Evita violencia gráfica o suicidios.\n"
-        "6. Elige el mejor 'estilo_sugerido' entre los 3 modos V2 activos (varíalos en las propuestas de hoy):\n"
-        "   - 'atlas': casos geográficos, OVNI, rutas o anomalías de zona con mapa satelital + fotos reales.\n"
-        "   - 'cinematic': cine documental combinando fotos históricas reales verificadas + reconstrucciones IA.\n"
-        "   - 'retro16': leyendas oscuras, críptidos nocturnos y folclore en pixel art 16-bit SNES.\n"
-        "7. Prioriza formato 'short' (90-110s viral para TikTok/Shorts/Reels; ocasionalmente sugiere 'long' si el caso da para documental extenso).\n\n"
+        "6. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16' (prioriza 'cinematic' y 'atlas' para documentales largos).\n"
+        "7. PRIORIZA formato 'long' (16:9, documental completo de 5-7 min ideal para monetizar en YouTube; sugiere 'short' solo si la historia es breve).\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
