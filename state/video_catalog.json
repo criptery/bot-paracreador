@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-16T05:23:08+00:00",
-  "total": 59,
+  "updated_at": "2026-12-16T05:50:23+00:00",
+  "total": 60,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1221,6 +1221,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-16T05:23:08+00:00",
       "expires_at": "2027-03-16T05:23:08+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49727942747",
+      "titulo": "El Retrato de Dorian Gray oculto bajo la obra de Caravaggio",
+      "topic": "El Retrato de Dorian Gray oculto (Milán, Italia, 1917 — Obra maestra de Caravaggio hallada bajo capas de pintura)",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "🖼️ Retrato Íntimo · Icono Cultural",
+      "duration_seconds": 295.76,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-16T05:50:23+00:00",
+      "expires_at": "2027-03-16T05:50:23+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
