@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-16T03:27:33Z",
+  "updated_at": "2026-12-16T03:45:13Z",
   "items": [
     {
       "id": "48896552781:posts",
@@ -66,6 +66,39 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T03:27:33Z"
+    },
+    {
+      "id": "49609009859:video",
+      "run_id": "49609009859",
+      "title": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-17T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-16T03:45:13Z"
+    },
+    {
+      "id": "49609009859:stories",
+      "run_id": "49609009859",
+      "title": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-17T04:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-16T03:45:13Z"
+    },
+    {
+      "id": "49609009859:posts",
+      "run_id": "49609009859",
+      "title": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-17T21:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-16T03:45:13Z"
     },
     {
       "id": "49175295802:stories",
