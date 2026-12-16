@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-16T14:25:49Z",
+  "updated_at": "2026-12-16T14:41:10Z",
   "items": [
     {
       "id": "49175295802:posts",
@@ -66,6 +66,39 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T03:45:13Z"
+    },
+    {
+      "id": "49727942747:video",
+      "run_id": "49727942747",
+      "title": "El Retrato de Dorian Gray oculto bajo la obra de Caravaggio",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-17T14:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-16T14:41:10Z"
+    },
+    {
+      "id": "49727942747:stories",
+      "run_id": "49727942747",
+      "title": "El Retrato de Dorian Gray oculto bajo la obra de Caravaggio",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-17T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-16T14:41:10Z"
+    },
+    {
+      "id": "49727942747:posts",
+      "run_id": "49727942747",
+      "title": "El Retrato de Dorian Gray oculto bajo la obra de Caravaggio",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-18T16:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-16T14:41:10Z"
     },
     {
       "id": "49603368845:video",
