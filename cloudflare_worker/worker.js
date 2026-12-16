@@ -318,7 +318,7 @@ async function handlePendingCatalog(env, chatId, includePostsAndStories = false)
     const secs = String(dur % 60).padStart(2, "0");
 
     const buttons = [
-      [{ text: "📅 Programar secuencia (08:30 / 19:30)", callback_data: `sched:${rid}` }],
+      [{ text: "📅 Programar secuencia (08:30 · 14:30 · 19:30)", callback_data: `sched:${rid}` }],
     ];
     const missing = [];
     if (!pub.youtube) missing.push({ text: "📺 YT", callback_data: `pub:${rid}:youtube` });
@@ -616,7 +616,7 @@ async function handleCallback(env, callback) {
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
       parse_mode: "HTML",
-      text: `📅 Programando secuencia automática (Video → +4h Story → +21h Post) para <code>${escapeHtml(rid)}</code>...`,
+      text: `📅 Programando secuencia automática (Short: 08:30/19:30 · Largo: 14:30) para <code>${escapeHtml(rid)}</code>...`,
     });
     await dispatchWorkflow(env, "v2_publish_scheduler.yml", {
       action: "enqueue",
