@@ -2,8 +2,8 @@ name: V2 Automated Publish Scheduler
 
 on:
   schedule:
-    # Runs 3x/hour at odd minutes (:07, :27, :47) to avoid top-of-hour GitHub Actions congestion
-    - cron: "7,27,47 * * * *"
+    # Runs once per hour at :25 UTC (aligned with :30 local slots via 10-min lookahead; zero overlap!)
+    - cron: "25 * * * *"
   workflow_dispatch:
     inputs:
       action:
@@ -46,7 +46,8 @@ jobs:
       POST_TEXT_MODE: ${{ vars.POST_TEXT_MODE || 'extracto' }}
       SCHEDULE_STORY_DELAY_HOURS: ${{ vars.SCHEDULE_STORY_DELAY_HOURS || '4' }}
       SCHEDULE_POST_DELAY_HOURS: ${{ vars.SCHEDULE_POST_DELAY_HOURS || '21' }}
-      SCHEDULE_VIDEO_GAP_HOURS: ${{ vars.SCHEDULE_VIDEO_GAP_HOURS || '12' }}
+      SCHEDULE_VIDEO_GAP_HOURS: ${{ vars.SCHEDULE_VIDEO_GAP_HOURS || '11' }}
+      SCHEDULE_VIDEO_SLOTS: ${{ vars.SCHEDULE_VIDEO_SLOTS || '08:30,19:30' }}
       SCHEDULE_TZ_OFFSET: ${{ vars.SCHEDULE_TZ_OFFSET || '-6' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
@@ -84,7 +85,7 @@ jobs:
               print("false"); raise SystemExit(0)
           raw = json.loads(p.read_text(encoding="utf-8"))
           items = raw.get("items", []) if isinstance(raw, dict) else raw
-          now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=15)
+          now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=10)
           for it in items:
               if it.get("status") == "pending":
                   s = str(it.get("due_at") or "").replace("Z", "+00:00")
@@ -115,6 +116,7 @@ jobs:
       - name: Run scheduler action
         if: steps.check.outputs.needed == 'true'
         run: |
+          git pull --rebase origin main || true
           ACTION="${{ inputs.action || 'run_due' }}"
           python -m src.publish_queue "$ACTION" --run-id "${{ inputs.run_id }}"
 
@@ -125,4 +127,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           [ -f state/publish_queue.json ] && git add -f state/publish_queue.json
           [ -f state/video_catalog.json ] && git add -f state/video_catalog.json
-          git diff --staged --quiet || (git commit -m "chore: update V2 publish queue [skip ci]" && git pull --rebase origin main && git push)
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: update V2 publish queue [skip ci]"
+            for i in 1 2 3; do
+              git pull --rebase origin main && git push && break
+              sleep 3
+            done
+          fi
