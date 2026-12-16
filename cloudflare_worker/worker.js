@@ -181,6 +181,64 @@ async function fetchVideoCatalog(env) {
   return Array.isArray(data?.videos) ? data.videos : Array.isArray(data) ? data : [];
 }
 
+function decodeBase64Utf8(b64) {
+  const bin = atob(String(b64 || "").replace(/\s+/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+async function discardVideoInCatalog(env, runId) {
+  const branch = env.GITHUB_BRANCH || "main";
+  const apiUrl = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/state/video_catalog.json`;
+  const headers = {
+    Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+    Accept: "application/vnd.github+json",
+    "User-Agent": "telegram-video-bot-v2-worker",
+    "Content-Type": "application/json",
+  };
+  const rid = String(runId || "").trim();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
+    if (!getRes.ok) return false;
+    const fileObj = await getRes.json();
+    const rawJson = decodeBase64Utf8(fileObj.content || "");
+    const parsed = JSON.parse(rawJson || "{}");
+    const videos = Array.isArray(parsed.videos) ? parsed.videos : Array.isArray(parsed) ? parsed : [];
+    let found = false;
+    for (const v of videos) {
+      if (String(v.run_id || "") === rid) {
+        v.discarded = true;
+        v.status = "discarded";
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      videos.push({ run_id: rid, titulo: `Video ${rid}`, status: "discarded", discarded: true, published: {} });
+    }
+    const nextPayload = Array.isArray(parsed)
+      ? videos
+      : { ...parsed, updated_at: new Date().toISOString().slice(0, 19) + "Z", videos };
+    const utf8Bytes = new TextEncoder().encode(JSON.stringify(nextPayload, null, 2));
+    let bin = "";
+    for (let i = 0; i < utf8Bytes.length; i++) bin += String.fromCharCode(utf8Bytes[i]);
+    const putRes = await fetch(apiUrl, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        message: `chore: discard video ${rid} [skip ci]`,
+        content: btoa(bin),
+        sha: fileObj.sha,
+        branch,
+      }),
+    });
+    if (putRes.ok) return true;
+    if (putRes.status !== 409) return false;
+  }
+  return false;
+}
+
 function escapeHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -260,7 +318,7 @@ async function handlePendingCatalog(env, chatId, includePostsAndStories = false)
     const secs = String(dur % 60).padStart(2, "0");
 
     const buttons = [
-      [{ text: "📅 Programar secuencia (Video → +4h Story → +21h Post)", callback_data: `sched:${rid}` }],
+      [{ text: "📅 Programar secuencia (08:30 / 19:30)", callback_data: `sched:${rid}` }],
     ];
     const missing = [];
     if (!pub.youtube) missing.push({ text: "📺 YT", callback_data: `pub:${rid}:youtube` });
@@ -585,17 +643,22 @@ async function handleCallback(env, callback) {
   const textField = hasCaption ? "caption" : "text";
 
   if (platforms === "cancel") {
+    const ok = await discardVideoInCatalog(env, runId).catch(() => false);
     await tgApi(env, editMethod, {
       chat_id: chatId,
       message_id: messageId,
-      [textField]: `🗑️ Video V2 descartado (Run ID: ${runId}). Ocultado de /pendientes y /social.`,
+      [textField]: ok
+        ? `🗑️ Video V2 descartado (Run ID: ${runId}). Eliminado al instante de /pendientes y /social.`
+        : `🗑️ Video V2 descartado (Run ID: ${runId}). Procesando en cola...`,
       reply_markup: { inline_keyboard: [] },
     });
-    await dispatchWorkflow(env, "v2_publish_scheduler.yml", {
-      action: "discard",
-      run_id: runId,
-      chat_id: chatId,
-    });
+    if (!ok) {
+      await dispatchWorkflow(env, "v2_publish_scheduler.yml", {
+        action: "discard",
+        run_id: runId,
+        chat_id: chatId,
+      });
+    }
     return;
   }
 
