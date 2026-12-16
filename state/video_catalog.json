@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-16T18:21:07+00:00",
-  "total": 61,
+  "updated_at": "2026-12-16T22:10:18+00:00",
+  "total": 62,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1267,6 +1267,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-16T17:57:46+00:00",
       "expires_at": "2027-03-16T17:57:46+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49914601747",
+      "titulo": "Cicada 3301: El enigma cibernético que desconcertó a internet",
+      "topic": "Cicada 3301",
+      "video_format": "long",
+      "visual_style": "atlas",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 288.51,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-16T22:10:18+00:00",
+      "expires_at": "2027-03-16T22:10:18+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
