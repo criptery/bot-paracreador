@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-16T17:46:13+00:00",
-  "total": 60,
+  "updated_at": "2026-12-16T17:57:46+00:00",
+  "total": 61,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1248,6 +1248,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-16T05:50:23+00:00",
       "expires_at": "2027-03-16T05:50:23+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49864202165",
+      "titulo": "El Robo de la Mona Lisa: Cuando el Louvre perdió su tesoro",
+      "topic": "El Robo de la Mona Lisa (París, Francia, 1911 — El carpintero Vincenzo Peruggia sustrae la obra maestra del Museo del Louvre)",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 95.55,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-16T17:57:46+00:00",
+      "expires_at": "2027-03-16T17:57:46+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
