@@ -23,8 +23,59 @@ from .video_catalog import load_video_catalog, mark_video_discarded
 QUEUE_FILENAME = "publish_queue.json"
 DEFAULT_STORY_DELAY_H = 4.0
 DEFAULT_POST_DELAY_H = 21.0
-DEFAULT_VIDEO_GAP_H = 12.0
+DEFAULT_VIDEO_GAP_H = 11.0
 DEFAULT_TZ_OFFSET_H = -6  # America/Mexico_City (UTC-6)
+DEFAULT_VIDEO_SLOTS = ("08:30", "19:30")
+
+
+def _parse_slot_hm(slot_str: str) -> tuple[int, int]:
+    parts = slot_str.strip().split(":")
+    return int(parts[0]) % 24, int(parts[1]) % 60 if len(parts) > 1 else 0
+
+
+def _next_fixed_video_slot_utc(
+    occupied_utc: set[str],
+    now_utc: datetime.datetime,
+    *,
+    tz_offset_hours: int = DEFAULT_TZ_OFFSET_H,
+    slots_local: tuple[str, ...] = DEFAULT_VIDEO_SLOTS,
+) -> datetime.datetime:
+    """Return the earliest upcoming local slot (e.g. 08:30 or 19:30 UTC-6) not yet occupied in the queue."""
+    tz = datetime.timezone(datetime.timedelta(hours=tz_offset_hours))
+    now_local = now_utc.astimezone(tz)
+    parsed_slots = sorted(_parse_slot_hm(s) for s in slots_local)
+    min_allowed = now_utc - datetime.timedelta(minutes=5)
+    for day_offset in range(0, 120):
+        day = now_local.date() + datetime.timedelta(days=day_offset)
+        for hh, mm in parsed_slots:
+            cand_local = datetime.datetime(day.year, day.month, day.day, hh, mm, 0, tzinfo=tz)
+            cand_utc = cand_local.astimezone(datetime.timezone.utc)
+            if cand_utc < min_allowed:
+                continue
+            if _fmt_iso(cand_utc) not in occupied_utc:
+                return cand_utc
+    return now_utc
+
+
+def _aligned_story_and_post_utc(
+    video_due_utc: datetime.datetime,
+    *,
+    tz_offset_hours: int = DEFAULT_TZ_OFFSET_H,
+) -> tuple[datetime.datetime, datetime.datetime]:
+    """Place Story and Post at peak daytime hours aligned with the 08:30 / 19:30 daily schedule (zero 3 AM posts)."""
+    tz = datetime.timezone(datetime.timedelta(hours=tz_offset_hours))
+    v_local = video_due_utc.astimezone(tz)
+    if v_local.hour < 14:
+        # Morning video (08:30) -> Story at 12:30 (+4h, lunch peak) -> Post next day 10:30 (+26h, mid-morning)
+        story_local = v_local + datetime.timedelta(hours=4)
+        next_day = v_local.date() + datetime.timedelta(days=1)
+        post_local = datetime.datetime(next_day.year, next_day.month, next_day.day, 10, 30, 0, tzinfo=tz)
+    else:
+        # Evening video (19:30) -> Story at 22:30 (+3h, active night) -> Post next day 15:30 (+20h, afternoon peak)
+        story_local = v_local + datetime.timedelta(hours=3)
+        next_day = v_local.date() + datetime.timedelta(days=1)
+        post_local = datetime.datetime(next_day.year, next_day.month, next_day.day, 15, 30, 0, tzinfo=tz)
+    return story_local.astimezone(datetime.timezone.utc), post_local.astimezone(datetime.timezone.utc)
 
 
 def queue_path(state_dir: Path) -> Path:
@@ -155,8 +206,11 @@ def enqueue_video_sequence(
     video_gap_hours: float = DEFAULT_VIDEO_GAP_H,
     now: datetime.datetime | None = None,
     config: Config | None = None,
+    tz_offset_hours: int = DEFAULT_TZ_OFFSET_H,
+    video_slots_local: tuple[str, ...] = DEFAULT_VIDEO_SLOTS,
 ) -> tuple[list[dict[str, Any]], bool]:
-    """Schedule Option A (Video -> Story +4h -> Post +21h), skipping steps already published in video_catalog.json.
+    """Schedule Option A on fixed daily slots (08:30 & 19:30 local) with peak-hour Story & Post alignment,
+    skipping any steps already published in video_catalog.json.
 
     Returns (created_or_existing_items, already_scheduled).
     """
@@ -179,28 +233,21 @@ def enqueue_video_sequence(
     if not (vid_arg or st_arg or po_arg):
         return [], False
 
-    # Find latest pending (or recently executed) video slot so consecutive approvals space out by video_gap_hours
-    base_due = cur_now
-    if vid_arg is not None:
-        video_times: list[datetime.datetime] = []
-        for it in items:
-            if it.get("step") == "video" and it.get("status") in {"pending", "done"}:
-                ref_iso = str(it.get("due_at") or it.get("executed_at") or "").strip()
-                if ref_iso:
-                    try:
-                        dt = _parse_iso(ref_iso)
-                        if dt >= cur_now - datetime.timedelta(hours=video_gap_hours):
-                            video_times.append(dt)
-                    except Exception:
-                        continue
-        if video_times:
-            latest_vid = max(video_times)
-            next_slot = latest_vid + datetime.timedelta(hours=video_gap_hours)
-            if next_slot > cur_now:
-                base_due = next_slot
+    occupied_vid_slots: set[str] = set()
+    for it in items:
+        if it.get("step") == "video" and it.get("status") in {"pending", "done"}:
+            ref_iso = str(it.get("due_at") or "").strip()
+            if ref_iso:
+                occupied_vid_slots.add(ref_iso)
 
     new_items: list[dict[str, Any]] = []
     if vid_arg is not None:
+        base_due = _next_fixed_video_slot_utc(
+            occupied_vid_slots,
+            cur_now,
+            tz_offset_hours=tz_offset_hours,
+            slots_local=video_slots_local,
+        )
         new_items.append(
             {
                 "id": f"{rid}:video",
@@ -214,12 +261,16 @@ def enqueue_video_sequence(
                 "created_at": _fmt_iso(cur_now),
             }
         )
-        story_due = base_due + datetime.timedelta(hours=story_delay_hours)
-        post_due = base_due + datetime.timedelta(hours=post_delay_hours)
+        story_due, post_due = _aligned_story_and_post_utc(base_due, tz_offset_hours=tz_offset_hours)
     else:
-        # Video already published -> anchor remaining Stories/Posts right away without waiting for Video slot
-        story_due = cur_now
-        post_due = cur_now + datetime.timedelta(hours=max(1.0, post_delay_hours - story_delay_hours)) if st_arg else cur_now
+        # Video already published -> place remaining Stories/Posts in the next clean daytime slots (12:30/22:30 & 10:30/15:30)
+        story_due = _next_fixed_video_slot_utc(set(), cur_now, tz_offset_hours=tz_offset_hours, slots_local=("12:30", "22:30"))
+        post_due = _next_fixed_video_slot_utc(
+            set(),
+            (story_due + datetime.timedelta(hours=2)) if st_arg else cur_now,
+            tz_offset_hours=tz_offset_hours,
+            slots_local=("10:30", "15:30"),
+        )
 
     if st_arg is not None:
         new_items.append(
@@ -273,7 +324,7 @@ def cancel_video_sequence(state_dir: Path, run_id: str) -> int:
 def list_due_items(
     state_dir: Path,
     now: datetime.datetime | None = None,
-    grace_minutes: int = 15,
+    grace_minutes: int = 10,
 ) -> list[dict[str, Any]]:
     cur_now = (now or _utcnow()).astimezone(datetime.timezone.utc)
     cutoff = cur_now + datetime.timedelta(minutes=max(0, grace_minutes))
@@ -340,8 +391,30 @@ def run_due_queue(config: Config, now: datetime.datetime | None = None) -> list[
         for due_item in due:
             item_id = str(due_item.get("id"))
             rid = str(due_item.get("run_id"))
+            step = str(due_item.get("step") or "")
             platforms = str(due_item.get("platforms") or "all")
             rec = by_id.get(item_id, due_item)
+
+            # Anti-duplicate guard: cross-check video_catalog.json right before publishing!
+            cat_rec = _lookup_catalog_record(config.state_dir, rid)
+            if cat_rec and (cat_rec.get("discarded") or cat_rec.get("status") == "discarded"):
+                rec["status"] = "cancelled"
+                rec["executed_at"] = _fmt_iso(_utcnow())
+                rec["summary"] = "Omitido (video descartado)"
+                executed.append(rec)
+                continue
+            vid_m, st_m, po_m, _ = _compute_missing_steps(cat_rec, config=config)
+            step_missing = {"video": vid_m, "stories": st_m, "posts": po_m}.get(step, platforms)
+            if step in {"video", "stories", "posts"} and step_missing is None:
+                rec["status"] = "done"
+                rec["executed_at"] = _fmt_iso(_utcnow())
+                rec["summary"] = "Ya publicado previamente en catálogo (evitado duplicado)"
+                print(f"   ✅ {item_id} ya estaba publicado en catálogo; omitiendo duplicado.")
+                executed.append(rec)
+                continue
+            if step in {"video", "stories", "posts"} and step_missing:
+                platforms = step_missing
+
             rec["attempts"] = int(rec.get("attempts") or 0) + 1
             print(f"📅 Ejecutando tarea programada {item_id} (run_id={rid}, platforms={platforms})...")
             try:
@@ -407,6 +480,8 @@ def main() -> None:
     post_h = float(os.getenv("SCHEDULE_POST_DELAY_HOURS", str(DEFAULT_POST_DELAY_H)) or DEFAULT_POST_DELAY_H)
     gap_h = float(os.getenv("SCHEDULE_VIDEO_GAP_HOURS", str(DEFAULT_VIDEO_GAP_H)) or DEFAULT_VIDEO_GAP_H)
     tz_h = int(os.getenv("SCHEDULE_TZ_OFFSET", str(DEFAULT_TZ_OFFSET_H)) or DEFAULT_TZ_OFFSET_H)
+    slots_raw = (os.getenv("SCHEDULE_VIDEO_SLOTS", "08:30,19:30") or "08:30,19:30").strip()
+    video_slots = tuple(s.strip() for s in slots_raw.split(",") if ":" in s) or DEFAULT_VIDEO_SLOTS
 
     if args.action == "has_due":
         due = list_due_items(cfg.state_dir)
@@ -424,6 +499,8 @@ def main() -> None:
             post_delay_hours=post_h,
             video_gap_hours=gap_h,
             config=cfg,
+            tz_offset_hours=tz_h,
+            video_slots_local=video_slots,
         )
         if not created:
             send_message(

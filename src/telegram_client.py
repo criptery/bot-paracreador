@@ -19,7 +19,7 @@ def _bot_url(token: str, method: str) -> str:
 def build_approval_keyboard(run_id: str) -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "📅 Programar secuencia (Video → +4h Story → +21h Post)", "callback_data": f"sched:{run_id}"}],
+            [{"text": "📅 Programar secuencia (08:30 / 19:30)", "callback_data": f"sched:{run_id}"}],
             [{"text": "✅ Publicar Video ahora en todas", "callback_data": f"pub:{run_id}:all"}],
             [
                 {"text": "📺 YT", "callback_data": f"pub:{run_id}:youtube"},
