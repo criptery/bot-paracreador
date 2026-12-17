@@ -109,6 +109,8 @@ def stage_public_github_assets(
                 if not direct_url:
                     raise RuntimeError("Asset temporal sin browser_download_url público.")
                 public_urls.append(direct_url)
+        if uploaded_ids:
+            time.sleep(2)
         yield public_urls
     finally:
         for aid in uploaded_ids:
@@ -129,16 +131,40 @@ def stage_public_github_asset(file_path: Path, config: Config) -> Iterator[str]:
         yield urls[0]
 
 
+def _ig_post_retry(url: str, data: dict[str, str], timeout: int = 60, attempts: int = 3) -> requests.Response:
+    """POST to Meta Graph API with automatic retry on transient HTTP 5xx / Meta code 1-2 blips."""
+    last_resp: requests.Response | None = None
+    for i in range(attempts):
+        resp = requests.post(url, data=data, timeout=timeout)
+        last_resp = resp
+        if resp.ok:
+            return resp
+        retryable = resp.status_code in {500, 502, 503, 504} or '"code":1' in resp.text or '"code":2' in resp.text
+        if not retryable or i == attempts - 1:
+            return resp
+        wait_s = 5 * (i + 1)
+        print(f"   ⚠️ Meta IG error temporal ({resp.status_code}); reintentando en {wait_s}s ({i + 1}/{attempts})...")
+        time.sleep(wait_s)
+    assert last_resp is not None
+    return last_resp
+
+
 def _create_and_publish_ig_container(
     ig_id: str,
     access_token: str,
     params: dict[str, str],
     max_polls: int = 24,
+    declare_ai: bool = True,
 ) -> str:
     """Execute the 3-step Meta Instagram Graph API container lifecycle: create -> poll FINISHED -> media_publish."""
     create_data = dict(params)
     create_data["access_token"] = access_token
-    c_resp = requests.post(f"{IG_GRAPH_BASE}/{ig_id}/media", data=create_data, timeout=60)
+    if declare_ai:
+        create_data["is_ai_generated"] = "true"
+    c_resp = _ig_post_retry(f"{IG_GRAPH_BASE}/{ig_id}/media", data=create_data, timeout=60)
+    if not c_resp.ok and declare_ai and c_resp.status_code == 400 and "is_ai_generated" in (c_resp.text or ""):
+        create_data.pop("is_ai_generated", None)
+        c_resp = _ig_post_retry(f"{IG_GRAPH_BASE}/{ig_id}/media", data=create_data, timeout=60)
     if not c_resp.ok:
         raise RuntimeError(f"Instagram container error ({c_resp.status_code}): {c_resp.text[:280]}")
     container_id = str(c_resp.json().get("id") or "").strip()
@@ -162,7 +188,7 @@ def _create_and_publish_ig_container(
         if status_code in {"ERROR", "EXPIRED"}:
             raise RuntimeError(f"Instagram rechazó el medio ({status_code}): {st_json.get('status', '')}")
 
-    pub_resp = requests.post(
+    pub_resp = _ig_post_retry(
         f"{IG_GRAPH_BASE}/{ig_id}/media_publish",
         data={"creation_id": container_id, "access_token": access_token},
         timeout=60,
@@ -202,6 +228,7 @@ def publish_instagram_reel(video_path: Path, metadata: dict[str, Any], config: C
                 "share_to_feed": "true",
             },
             max_polls=30,
+            declare_ai=bool(config.declare_ai_content),
         )
 
 
@@ -224,6 +251,7 @@ def publish_instagram_post(video_path: Path, metadata: dict[str, Any], config: C
                 "caption": caption,
             },
             max_polls=12,
+            declare_ai=bool(config.declare_ai_content),
         )
 
 
@@ -245,4 +273,5 @@ def publish_instagram_story(video_path: Path, metadata: dict[str, Any], config: 
                 "image_url": public_img_url,
             },
             max_polls=12,
+            declare_ai=bool(config.declare_ai_content),
         )

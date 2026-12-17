@@ -92,6 +92,7 @@ def publish_tiktok(video_path: Path, metadata: dict[str, Any], config: Config) -
         payload["post_info"] = {
             "title": f"{title} {desc} {' '.join(tags_list)}".strip()[:2200],
             "privacy_level": "SELF_ONLY",
+            "is_aigc": bool(config.declare_ai_content),
         }
 
     init_resp = requests.post(
@@ -235,6 +236,7 @@ def publish_tiktok_photo_post(video_path: Path, metadata: dict[str, Any], config
                 "post_info": {
                     "title": title[:90],
                     "description": caption[:4000],
+                    "is_aigc": bool(config.declare_ai_content),
                 },
                 "source_info": {
                     "source": "PULL_FROM_URL",
@@ -287,6 +289,7 @@ def publish_tiktok_story(video_path: Path, metadata: dict[str, Any], config: Con
                 "post_info": {
                     "title": hook[:90],
                     "description": story_caption,
+                    "is_aigc": bool(config.declare_ai_content),
                 },
                 "source_info": {
                     "source": "PULL_FROM_URL",

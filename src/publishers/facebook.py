@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,35 @@ def _resolve_page_access_token(config: Config) -> str:
     return raw_token
 
 
+def _fb_post_retry(
+    url: str,
+    data: dict[str, str],
+    *,
+    files_bytes: tuple[str, str, bytes, str] | None = None,
+    timeout: int = 90,
+    attempts: int = 3,
+) -> requests.Response:
+    """POST to Facebook Graph API with automatic retry on transient HTTP 5xx / Meta code 1-2 blips."""
+    last_resp: requests.Response | None = None
+    for i in range(attempts):
+        kwargs: dict[str, Any] = {"data": data, "timeout": timeout}
+        if files_bytes is not None:
+            field_name, filename, raw_bytes, mime = files_bytes
+            kwargs["files"] = {field_name: (filename, raw_bytes, mime)}
+        resp = requests.post(url, **kwargs)
+        last_resp = resp
+        if resp.ok:
+            return resp
+        retryable = resp.status_code in {500, 502, 503, 504} or '"code":1' in resp.text or '"code":2' in resp.text
+        if not retryable or i == attempts - 1:
+            return resp
+        wait_s = 5 * (i + 1)
+        print(f"   ⚠️ Meta FB error temporal ({resp.status_code}); reintentando en {wait_s}s ({i + 1}/{attempts})...")
+        time.sleep(wait_s)
+    assert last_resp is not None
+    return last_resp
+
+
 def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config) -> str:
     page_token = _resolve_page_access_token(config)
 
@@ -42,7 +72,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
     description = f"{desc}\n\n{' '.join(tags_list)}".strip()
     file_size = video_path.stat().st_size
 
-    start_resp = requests.post(
+    start_resp = _fb_post_retry(
         endpoint,
         data={"access_token": page_token, "upload_phase": "start", "file_size": str(file_size)},
         timeout=60,
@@ -57,7 +87,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
         while start_offset < end_offset:
             vf.seek(start_offset)
             chunk = vf.read(end_offset - start_offset)
-            tr = requests.post(
+            tr = _fb_post_retry(
                 endpoint,
                 data={
                     "access_token": page_token,
@@ -65,7 +95,7 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
                     "upload_session_id": session_id,
                     "start_offset": str(start_offset),
                 },
-                files={"video_file_chunk": ("chunk.mp4", chunk, "application/octet-stream")},
+                files_bytes=("video_file_chunk", "chunk.mp4", chunk, "application/octet-stream"),
                 timeout=180,
             )
             if not tr.ok:
@@ -73,17 +103,19 @@ def publish_facebook(video_path: Path, metadata: dict[str, Any], config: Config)
             td = tr.json()
             start_offset, end_offset = int(td["start_offset"]), int(td["end_offset"])
 
-    fin = requests.post(
-        endpoint,
-        data={
-            "access_token": page_token,
-            "upload_phase": "finish",
-            "upload_session_id": session_id,
-            "title": title[:255],
-            "description": description[:5000],
-        },
-        timeout=90,
-    )
+    fin_data: dict[str, str] = {
+        "access_token": page_token,
+        "upload_phase": "finish",
+        "upload_session_id": session_id,
+        "title": title[:255],
+        "description": description[:5000],
+    }
+    if config.declare_ai_content:
+        fin_data["is_ai_generated"] = "true"
+    fin = _fb_post_retry(endpoint, data=fin_data, timeout=90)
+    if not fin.ok and config.declare_ai_content and fin.status_code == 400 and "is_ai_generated" in (fin.text or ""):
+        fin_data.pop("is_ai_generated", None)
+        fin = _fb_post_retry(endpoint, data=fin_data, timeout=90)
     if not fin.ok:
         raise RuntimeError(f"Facebook finish error ({fin.status_code}): {fin.text}")
 
@@ -113,11 +145,22 @@ def publish_facebook_post(video_path: Path, metadata: dict[str, Any], config: Co
         raise FileNotFoundError("No se encontró post_card.jpg ni thumbnail.jpg para el Post de Facebook.")
 
     caption = get_social_post_caption(metadata, mode=config.post_text_mode, platform="facebook")
-    with open(post_img, "rb") as img_f:
-        resp = requests.post(
+    post_bytes = post_img.read_bytes()
+    photo_data: dict[str, str] = {"access_token": page_token, "message": caption[:8000]}
+    if config.declare_ai_content:
+        photo_data["is_ai_generated"] = "true"
+    resp = _fb_post_retry(
+        f"{GRAPH_API_BASE}/{config.fb_page_id}/photos",
+        data=photo_data,
+        files_bytes=("source", post_img.name, post_bytes, "image/jpeg"),
+        timeout=60,
+    )
+    if not resp.ok and config.declare_ai_content and resp.status_code == 400 and "is_ai_generated" in (resp.text or ""):
+        photo_data.pop("is_ai_generated", None)
+        resp = _fb_post_retry(
             f"{GRAPH_API_BASE}/{config.fb_page_id}/photos",
-            data={"access_token": page_token, "message": caption[:8000]},
-            files={"source": (post_img.name, img_f, "image/jpeg")},
+            data=photo_data,
+            files_bytes=("source", post_img.name, post_bytes, "image/jpeg"),
             timeout=60,
         )
     if not resp.ok:

@@ -47,6 +47,7 @@ def publish_youtube(video_path: Path, metadata: dict[str, Any], config: Config) 
         "status": {
             "privacyStatus": config.youtube_privacy,
             "selfDeclaredMadeForKids": False,
+            "containsSyntheticMedia": bool(config.declare_ai_content),
         },
     }
     media = MediaFileUpload(str(video_path), chunksize=4 * 1024 * 1024, resumable=True, mimetype="video/mp4")
