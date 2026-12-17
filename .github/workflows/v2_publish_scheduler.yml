@@ -44,6 +44,8 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       POST_TEXT_MODE: ${{ vars.POST_TEXT_MODE || 'extracto' }}
+      DECLARE_AI_CONTENT: ${{ vars.DECLARE_AI_CONTENT || 'true' }}
+      PAUSE_FACEBOOK_QUEUE: ${{ vars.PAUSE_FACEBOOK_QUEUE || 'false' }}
       SCHEDULE_STORY_DELAY_HOURS: ${{ vars.SCHEDULE_STORY_DELAY_HOURS || '4' }}
       SCHEDULE_POST_DELAY_HOURS: ${{ vars.SCHEDULE_POST_DELAY_HOURS || '21' }}
       SCHEDULE_VIDEO_GAP_HOURS: ${{ vars.SCHEDULE_VIDEO_GAP_HOURS || '11' }}

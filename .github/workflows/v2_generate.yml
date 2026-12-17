@@ -13,11 +13,12 @@ on:
         default: ""
         type: string
       video_format:
-        description: "Formato: short (9:16) o long (16:9)"
+        description: "Formato: micro (35-45s 9:16), short (9:16) o long (16:9)"
         required: false
         default: "short"
         type: choice
         options:
+          - micro
           - short
           - long
       visual_style:
