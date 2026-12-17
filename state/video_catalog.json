@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-17T21:21:35+00:00",
-  "total": 68,
+  "updated_at": "2026-12-17T23:03:27+00:00",
+  "total": 69,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1424,6 +1424,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-17T15:57:08+00:00",
       "expires_at": "2027-03-17T15:57:08+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50178508189",
+      "titulo": "El hombre que venía de un país que no existe",
+      "topic": "El Hombre de Taured y el caso real de John Zegrus (Tokio, Japón, 1954 y 1960 — leyenda del viajero con pasaporte de un país inexistente comp",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 36.72,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-17T23:03:27+00:00",
+      "expires_at": "2027-03-17T23:03:27+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
