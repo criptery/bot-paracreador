@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T04:21:06Z",
+  "updated_at": "2026-12-17T05:31:21Z",
   "items": [
     {
       "id": "49603368845:posts",
@@ -190,6 +190,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T01:35:14Z"
+    },
+    {
+      "id": "49982730124:video",
+      "run_id": "49982730124",
+      "title": "Atrapados en el hielo: La odisea del Endurance",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-19T14:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T05:31:21Z"
+    },
+    {
+      "id": "49982730124:stories",
+      "run_id": "49982730124",
+      "title": "Atrapados en el hielo: La odisea del Endurance",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-19T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T05:31:21Z"
+    },
+    {
+      "id": "49982730124:posts",
+      "run_id": "49982730124",
+      "title": "Atrapados en el hielo: La odisea del Endurance",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-20T16:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T05:31:21Z"
     },
     {
       "id": "49609009859:stories",
