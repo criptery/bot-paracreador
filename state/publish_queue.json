@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T01:21:22Z",
+  "updated_at": "2026-12-17T01:35:14Z",
   "items": [
     {
       "id": "49603368845:posts",
@@ -167,6 +167,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T00:33:22Z"
+    },
+    {
+      "id": "49945150435:video",
+      "run_id": "49945150435",
+      "title": "El OVNI de traje rojo en la misión Gemini 6",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-19T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T01:35:14Z"
+    },
+    {
+      "id": "49945150435:stories",
+      "run_id": "49945150435",
+      "title": "El OVNI de traje rojo en la misión Gemini 6",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-19T04:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T01:35:14Z"
+    },
+    {
+      "id": "49945150435:posts",
+      "run_id": "49945150435",
+      "title": "El OVNI de traje rojo en la misión Gemini 6",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-19T22:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T01:35:14Z"
     },
     {
       "id": "49609009859:video",
