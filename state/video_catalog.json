@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-17T05:26:32+00:00",
-  "total": 64,
+  "updated_at": "2026-12-17T05:51:20+00:00",
+  "total": 65,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1332,6 +1332,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-17T05:26:32+00:00",
       "expires_at": "2027-03-17T05:26:32+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49985028067",
+      "titulo": "El caso de Latoya Ammons y los 200 demonios de Indiana",
+      "topic": "El caso de Latoya Ammons y los 200 demonios",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 264.17,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-17T05:51:20+00:00",
+      "expires_at": "2027-03-17T05:51:20+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
