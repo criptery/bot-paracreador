@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T18:21:43Z",
+  "updated_at": "2026-12-17T20:26:08Z",
   "items": [
     {
       "id": "49609009859:posts",
@@ -89,18 +89,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T19:52:15Z"
-    },
-    {
-      "id": "49914601747:video",
-      "run_id": "49914601747",
-      "title": "Cicada 3301: El enigma cibernético que desconcertó a internet",
-      "video_format": "long",
-      "step": "video",
-      "platforms": "youtube,facebook",
-      "due_at": "2026-12-17T20:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T00:33:22Z"
     },
     {
       "id": "49914601747:stories",
@@ -327,6 +315,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49914601747:video",
+      "run_id": "49914601747",
+      "title": "Cicada 3301: El enigma cibernético que desconcertó a internet",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "youtube,facebook",
+      "due_at": "2026-12-17T20:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T00:33:22Z",
+      "executed_at": "2026-12-17T20:26:08Z",
+      "summary": "youtube: OK: https://www.youtube.com/watch?v=amwPqZLGmo8 (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1873822696974906; tiktok: OK: TikTok OK (PROCESSING_UPLOAD, publish_id=v_inbox_file~v2.7720370364584626184); instagram: OK: https://www.instagram.com/reel/DhE"
     },
     {
       "id": "49727942747:stories",
