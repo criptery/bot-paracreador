@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T20:26:07+00:00",
+  "updated_at": "2026-12-17T21:21:35+00:00",
   "total": 68,
   "videos": [
     {
@@ -1215,15 +1215,15 @@
         "facebook": "https://www.facebook.com/1515624008300372/videos/1735910227895799",
         "tiktok": "TikTok OK (PROCESSING_UPLOAD, publish_id=v_inbox_file~v2.7720080634240059413)",
         "instagram": "https://www.instagram.com/reel/DhCBJsvPpp3/",
-        "post_instagram": "",
-        "post_facebook": "",
-        "post_tiktok": "",
+        "post_instagram": "https://www.instagram.com/p/DhEIZm2n5zc/",
+        "post_facebook": "https://www.facebook.com/1515624008300372_122111892903568629",
+        "post_tiktok": "TikTok Carrusel (4 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7720385909426784262)",
         "story_instagram": "https://www.instagram.com/stories/document_ai/4053888941820652601",
         "story_facebook": "Facebook Story OK (post_id=2632217637290573)",
         "story_tiktok": "TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720122982970771476)"
       },
       "status": "published",
-      "last_published_at": "2026-12-17T04:21:06+00:00"
+      "last_published_at": "2026-12-17T21:21:35+00:00"
     },
     {
       "run_id": "49723860130",

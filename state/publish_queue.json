@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-17T20:26:08Z",
+  "updated_at": "2026-12-17T21:21:37Z",
   "items": [
-    {
-      "id": "49609009859:posts",
-      "run_id": "49609009859",
-      "title": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-17T21:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-16T03:45:13Z"
-    },
     {
       "id": "49727942747:posts",
       "run_id": "49727942747",
@@ -315,6 +304,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49609009859:posts",
+      "run_id": "49609009859",
+      "title": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-17T21:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-16T03:45:13Z",
+      "executed_at": "2026-12-17T21:21:37Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/DhEIZm2n5zc/; post_facebook: OK: https://www.facebook.com/1515624008300372_122111892903568629; post_tiktok: OK: TikTok Carrusel (4 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7720385909426784262)"
     },
     {
       "id": "49914601747:video",
