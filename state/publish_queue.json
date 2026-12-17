@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T16:21:26Z",
+  "updated_at": "2026-12-17T16:49:23Z",
   "items": [
     {
       "id": "49609009859:posts",
@@ -304,6 +304,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T15:49:34Z"
+    },
+    {
+      "id": "50093457840:video",
+      "run_id": "50093457840",
+      "title": "Sol Invictus y el misterio detrás del 25 de diciembre",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-20T14:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "50093457840:stories",
+      "run_id": "50093457840",
+      "title": "Sol Invictus y el misterio detrás del 25 de diciembre",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-20T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "50093457840:posts",
+      "run_id": "50093457840",
+      "title": "Sol Invictus y el misterio detrás del 25 de diciembre",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-21T16:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T16:49:23Z"
     },
     {
       "id": "49603368845:posts",
