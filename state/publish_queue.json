@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T16:49:23Z",
+  "updated_at": "2026-12-17T18:21:43Z",
   "items": [
     {
       "id": "49609009859:posts",
@@ -11,17 +11,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T03:45:13Z"
-    },
-    {
-      "id": "49727942747:stories",
-      "run_id": "49727942747",
-      "title": "El Retrato de Dorian Gray oculto bajo la obra de Caravaggio",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-17T18:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-16T14:41:10Z"
     },
     {
       "id": "49727942747:posts",
@@ -338,6 +327,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49727942747:stories",
+      "run_id": "49727942747",
+      "title": "El Retrato de Dorian Gray oculto bajo la obra de Caravaggio",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-17T18:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-16T14:41:10Z",
+      "executed_at": "2026-12-17T18:21:43Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4054312046941953055; story_facebook: OK: Facebook Story OK (post_id=2435434193657662); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720339478208055303)"
     },
     {
       "id": "49603368845:posts",
