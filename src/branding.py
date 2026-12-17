@@ -177,16 +177,22 @@ def generate_thumbnail(source_image: Path, title: str, out_path: Path, config: C
         else Image.Resampling.LANCZOS
     )
     with Image.open(source_image) as base:
-        canvas = ImageOps.fit(base.convert("RGBA"), (tw, th), method=resample_mode)
+        fitted = ImageOps.fit(base.convert("RGB"), (tw, th), method=resample_mode)
+        if config.is_long:
+            from PIL import ImageEnhance as _ImgEnh
+            fitted = _ImgEnh.Contrast(fitted).enhance(1.14)
+            fitted = _ImgEnh.Color(fitted).enhance(1.10)
+        canvas = fitted.convert("RGBA")
 
     overlay = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
     if config.is_long:
-        band_top = int(th * 0.36)
+        # High-CTR YouTube 16:9: keep upper 52% crisp & bright, rich cinematic scrim at bottom for giant text
+        band_top = int(th * 0.46)
         for y in range(band_top, th):
             t = (y - band_top) / max(1, th - band_top)
-            alpha = int(235 * (t ** 1.15))
-            od.line([(0, y), (tw, y)], fill=(5, 9, 18, alpha))
+            alpha = int(242 * (t ** 1.18))
+            od.line([(0, y), (tw, y)], fill=(4, 8, 16, alpha))
     else:
         # Smooth upper editorial gradient safe for TikTok 3:4 profile grid (y=240..1680) and Reels
         band_h = int(th * 0.48)
@@ -200,19 +206,19 @@ def generate_thumbnail(source_image: Path, title: str, out_path: Path, config: C
             t = (y - (th - bot_h)) / max(1, bot_h)
             od.line([(0, y), (tw, y)], fill=(5, 10, 20, int(130 * t)))
 
-    # Subtle inner editorial border for cohesive channel grid identity
+    # Subtle inner editorial border on vertical 9:16 only (keep 16:9 YouTube thumbnails borderless & high-CTR)
     is_mistico = config.narrative_tone == "mistico"
-    border_col = (255, 212, 71, 68) if is_mistico else (103, 232, 249, 64)
-    inset = 22 if config.is_long else 26
-    od.rounded_rectangle([inset, inset, tw - inset, th - inset], radius=18, outline=border_col, width=2)
+    if not config.is_long:
+        border_col = (255, 212, 71, 68) if is_mistico else (103, 232, 249, 64)
+        od.rounded_rectangle([26, 26, tw - 26, th - 26], radius=18, outline=border_col, width=2)
     canvas = Image.alpha_composite(canvas, overlay)
 
     draw = ImageDraw.Draw(canvas)
     headline = _prepare_cover_headline(title)
-    max_text_w = int(tw * (0.86 if config.is_long else 0.85))
-    max_lines = 3 if config.is_long else 4
+    max_text_w = int(tw * (0.90 if config.is_long else 0.85))
+    max_lines = 2 if config.is_long else 4
     size_candidates = (
-        (68, 62, 56, 50, 44, 38)
+        (96, 86, 78, 70, 62, 54, 46)
         if config.is_long
         else (78, 72, 66, 60, 54, 48, 42)
     )
@@ -254,24 +260,23 @@ def generate_thumbnail(source_image: Path, title: str, out_path: Path, config: C
     kh_px = (kb[3] - kb[1]) + 16
 
     if config.is_long:
-        start_y = th - block_h - 58
-        ky = max(36, start_y - kh_px - 20)
+        # High-CTR YouTube 16:9: skip brand pill completely so giant headline & subject dominate
+        start_y = th - block_h - 46
     else:
         # Keep kicker + full 2-4 line headline inside y=252..620 (100% inside TikTok 3:4 profile crop!)
         ky = 252
         start_y = ky + kh_px + 22
-
-    kx = (tw - kw_px) // 2
-    pill_accent = (255, 212, 71, 230) if is_mistico else (103, 232, 249, 230)
-    pill_text_col = (255, 236, 170, 255) if is_mistico else (224, 248, 255, 255)
-    draw.rounded_rectangle(
-        [kx, ky, kx + kw_px, ky + kh_px],
-        radius=9,
-        fill=(8, 16, 28, 215),
-        outline=pill_accent,
-        width=2,
-    )
-    draw.text((kx + 16, ky + 7 - kb[1]), kicker_txt, font=k_font, fill=pill_text_col)
+        kx = (tw - kw_px) // 2
+        pill_accent = (255, 212, 71, 230) if is_mistico else (103, 232, 249, 230)
+        pill_text_col = (255, 236, 170, 255) if is_mistico else (224, 248, 255, 255)
+        draw.rounded_rectangle(
+            [kx, ky, kx + kw_px, ky + kh_px],
+            radius=9,
+            fill=(8, 16, 28, 215),
+            outline=pill_accent,
+            width=2,
+        )
+        draw.text((kx + 16, ky + 7 - kb[1]), kicker_txt, font=k_font, fill=pill_text_col)
 
     # Color split: white setup line(s) + high-contrast gold punchline on final half
     gold_start_idx = max(1, len(wrapped) // 2) if len(wrapped) >= 2 else 0

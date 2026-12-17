@@ -154,6 +154,28 @@ def prepare_remotion_bundle(
         audio_src_path: Path = item["audio_path"]
         dst_audio = run_public / f"audio_{idx:02d}{audio_src_path.suffix.lower() or '.mp3'}"
         shutil.copy2(audio_src_path, dst_audio)
+        # Inject a crisp 0.70s cinematic sub-bass whoosh/impact SFX at t=0s on Scene 1 (Muse-style 0-3s hook punch!)
+        if idx == 1:
+            try:
+                sfx_out = run_public / f"audio_01_whoosh{dst_audio.suffix}"
+                sfx_cmd = [
+                    "ffmpeg", "-y",
+                    "-i", str(dst_audio),
+                    "-f", "lavfi", "-t", "0.75",
+                    "-i", "anoisesrc=color=pink:r=44100:a=0.35,bandpass=f=480:w=2.0,afade=t=in:st=0:d=0.18,afade=t=out:st=0.22:d=0.50",
+                    "-f", "lavfi", "-t", "0.55",
+                    "-i", "sine=frequency=58:sample_rate=44100,afade=t=in:st=0:d=0.04,afade=t=out:st=0.10:d=0.45,volume=0.28",
+                    "-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[sfx];[0:a][sfx]amix=inputs=2:duration=first:normalize=0[out]",
+                    "-map", "[out]",
+                    "-c:a", "libmp3lame" if dst_audio.suffix.lower() == ".mp3" else "aac",
+                    "-b:a", "192k",
+                    str(sfx_out),
+                ]
+                res_sfx = subprocess.run(sfx_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30)
+                if res_sfx.returncode == 0 and sfx_out.exists() and sfx_out.stat().st_size > 2000:
+                    sfx_out.replace(dst_audio)
+            except Exception:
+                pass
 
         media_rel = ""
         is_video = False

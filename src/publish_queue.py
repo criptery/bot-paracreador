@@ -156,15 +156,15 @@ def _compute_missing_steps(
     config: Config | None = None,
 ) -> tuple[str | None, str | None, str | None, list[str]]:
     """Inspect video_catalog.json and return (video_plats, story_plats, post_plats, skipped_labels)."""
-    if not catalog_rec or not isinstance(catalog_rec.get("published"), dict):
+    pub = catalog_rec.get("published") if (catalog_rec and isinstance(catalog_rec.get("published"), dict)) else {}
+    pause_fb = bool(config and config.pause_facebook_queue)
+    if not pub and not pause_fb:
         return "all", "stories", "posts", []
-
-    pub = catalog_rec["published"]
     has_ig = bool(config and config.ig_user_id) if config is not None else True
-    has_fb = bool(config and config.fb_page_id) if config is not None else True
+    has_fb = (not pause_fb) and (bool(config and config.fb_page_id) if config is not None else True)
     has_tt = bool(config and (config.tiktok_access_token or config.tiktok_refresh_token)) if config is not None else True
 
-    vid_expected = ["youtube", "facebook", "tiktok"] + (["instagram"] if has_ig else [])
+    vid_expected = ["youtube"] + (["facebook"] if has_fb else []) + ["tiktok"] + (["instagram"] if has_ig else [])
     vid_missing = [p for p in vid_expected if not pub.get(p)]
 
     st_expected = (["story_instagram"] if has_ig else []) + (["story_facebook"] if has_fb else []) + (["story_tiktok"] if has_tt else [])
@@ -177,7 +177,7 @@ def _compute_missing_steps(
     if not vid_missing:
         vid_arg: str | None = None
         skipped.append("🎬 Video (ya publicado)")
-    elif len(vid_missing) == len(vid_expected):
+    elif (not pause_fb) and len(vid_missing) == len(vid_expected):
         vid_arg = "all"
     else:
         vid_arg = ",".join(vid_missing)
@@ -185,7 +185,7 @@ def _compute_missing_steps(
     if not st_missing:
         st_arg: str | None = None
         skipped.append("📲 Stories (ya publicadas)")
-    elif len(st_missing) == len(st_expected):
+    elif (not pause_fb) and len(st_missing) == len(st_expected):
         st_arg = "stories"
     else:
         st_arg = ",".join(st_missing)
@@ -193,7 +193,7 @@ def _compute_missing_steps(
     if not po_missing:
         po_arg: str | None = None
         skipped.append("📰 Posts (ya publicados)")
-    elif len(po_missing) == len(po_expected):
+    elif (not pause_fb) and len(po_missing) == len(po_expected):
         po_arg = "posts"
     else:
         po_arg = ",".join(po_missing)

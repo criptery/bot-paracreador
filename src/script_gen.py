@@ -777,9 +777,9 @@ def create_script_v2(
             '  "prompt_portada": "Single unmistakable cinematic 35mm cover-hook image prompt in English synthesizing the CENTRAL SUBJECT of the entire video (e.g. a frightened 3-year-old toddler in pajamas standing alone amid towering misty Montana pines with distant rescue flashlight beams, OR a glowing UFO hovering over dark coastal waves). Place the central subject clearly in the center/lower-center with darker atmospheric headroom at top for title legibility; zero text, zero collage",\n'
             '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Villa de Guadalupe, Ciudad de México)",\n'
             '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. TEPEYAC, MÉXICO)",\n'
-            '  "pregunta_gancho": "Titular gancho COMPLETO de 5 a 8 palabras impactantes (máx 54 chars, que se entienda solo sin cortarse)",\n'
+            '  "pregunta_gancho": "Titular gancho COMPLETO de 3 a 6 palabras gigantes de alto impacto (máx 44 chars en 16:9, máx 54 chars en 9:16; que se entienda solo sin cortarse)",\n'
             '  "epoca_o_dato": "Año o dato breve (ej. DICIEMBRE 1531)",\n'
-            '  "pregunta_debate": "Pregunta corta para generar comentarios",\n'
+            '  "pregunta_debate": "Pregunta de ELECCIÓN REAL de 2 o 3 opciones concretas (ej. ¿Fe, arte o algo que aún no sabemos explicar? — PROHIBIDO preguntar genéricamente qué opinas)",\n'
             '  "comparativa": {\n'
             f'    "titulo_izq": "{comp_left}",\n'
             '    "texto_izq": "Síntesis clara en máx 80 caracteres",\n'
@@ -788,14 +788,14 @@ def create_script_v2(
             "  },\n"
             '  "social_posts": {\n'
             '    "story_hook": "Frase ultra-impactante de máx 9 palabras para Historia 24h (IG/FB/TikTok)",\n'
-            '    "extracto": "Micro-relato adictivo de 3 párrafos cortos (110-145 palabras) que cuenta el 70% de la historia y corta en el instante de máxima tensión invitando a ver el video completo",\n'
+            '    "extracto": "Micro-relato adictivo de 3 párrafos cortos (110-145 palabras) que abre DIRECTO con el detalle más raro del caso (PROHIBIDO abrir con Investigamos/Analizamos/Descubre) y corta en máxima tensión",\n'
             '    "historia_completa": "Crónica escrita completa y envolvente (200-260 palabras) lista para leerse como publicación de blog/carrusel en Facebook o Instagram"\n'
             "  },\n"
             '  "plataformas": {\n'
-            '    "youtube": {"titulo": "SEO máx 75 chars", "descripcion": "2 párrafos + pregunta de debate", "hashtags": ["#document_ai", "#historia"]},\n'
-            '    "tiktok": {"titulo": "Gancho corto máx 85 chars", "descripcion": "2 frases virales + pregunta", "hashtags": ["#historiasreales", "#curiosidades", "#document_ai"]},\n'
-            '    "facebook": {"titulo": "Título conversacional", "descripcion": "2 párrafos + pregunta final", "hashtags": ["#document_ai", "#documental"]},\n'
-            '    "instagram": {"titulo": "Gancho limpio máx 75 chars", "descripcion": "Micro-caption con pregunta abierta", "hashtags": ["#document_ai", "#reelsespanol", "#historia"]}\n'
+            '    "youtube": {"titulo": "Título magnético SEO máx 75 chars (sin relleno)", "descripcion": "Abre DIRECTO con el gancho más raro (PROHIBIDO abrir con Investigamos/Analizamos/Descubre) + 1 párrafo breve + pregunta de elección real de 2-3 opciones", "hashtags": ["#document_ai", "#historia"]},\n'
+            '    "tiktok": {"titulo": "Gancho brutal de 1 frase máx 85 chars", "descripcion": "Abre DIRECTO con el caso/pregunta + 1 frase + elección real de 2-3 opciones", "hashtags": ["#historiasreales", "#curiosidades", "#document_ai"]},\n'
+            '    "facebook": {"titulo": "Gancho directo sin marca", "descripcion": "Abre DIRECTO con el gancho más raro (PROHIBIDO Investigamos/Analizamos/Te contamos) + 1 párrafo + pregunta de elección real de 2-3 opciones", "hashtags": ["#document_ai", "#documental"]},\n'
+            '    "instagram": {"titulo": "Gancho limpio máx 75 chars", "descripcion": "Abre DIRECTO con el gancho + micro-contexto + pregunta de elección real de 2-3 opciones", "hashtags": ["#document_ai", "#reelsespanol", "#historia"]}\n'
             "  },\n"
             if need_meta
             else ""
@@ -804,7 +804,15 @@ def create_script_v2(
         mid_end = max(3, int(total * 0.55))
         turn_start = mid_end + 1
         turn_end = max(turn_start, total - 2)
-        if archetype == "mito" and config.is_long:
+        if config.is_micro:
+            arc_guide = (
+                "ESTRUCTURA RELÁMPAGO 'MICRO 35-45 SEGUNDOS' EN 4 ESCENAS (MÁXIMA RETENCIÓN PARA REELS / TIKTOK):\n"
+                "  • Escena 1 (0 a 3s — GANCHO BRUTAL, 10-15 palabras): caso concreto + el detalle más extraño o pregunta imposible. CERO intro de marca, CERO saludos.\n"
+                "  • Escena 2 (3 a 20s — EVIDENCIA O DATO DOCUMENTADO, 20-26 palabras): fecha, lugar y qué se afirma en los registros o reportes (usa 'se afirma', 'según testigos' o 'reportan' cuando no haya prueba concluyente).\n"
+                "  • Escena 3 (20 a 35s — EL GIRO O LO QUE NO ENCAJA, 20-26 palabras): la contradicción real que obliga a mirar hasta el final.\n"
+                "  • Escena 4 (35 a 45s — PREGUNTA DE ELECCIÓN REAL, 12-18 palabras): cierra con una elección concreta de 2 o 3 opciones reales (ej. '¿Fe, arte o algo que aún no sabemos explicar?') y corta en seco. PROHIBIDO decir 'suscríbete' o 'déjanos tu opinión'."
+            )
+        elif archetype == "mito" and config.is_long:
             arc_guide = (
                 f"ESTRUCTURA ORGÁNICA DE GUION 'CÓDICE VIVO' EN 4 MOVIMIENTOS (MODO MÍSTICO LARGO — RELATO DEL MITO Y FUNCIÓN CULTURAL PROFUNDA):\n"
                 f"  • Escena 1 (APERTURA ÉPICA DE 3 SEGUNDOS): entra directo en medio de la acción o imagen más poderosa del mito. Cero saludos, cero escepticismo.\n"
@@ -876,6 +884,8 @@ def create_script_v2(
             f"PRESENCIA OBLIGATORIA DE LA IMAGEN DEL TEMA PRINCIPAL{subj_hint}: si el tema trata sobre una imagen, figura, aparición, monumento u objeto real famoso (ej. la Virgen de Guadalupe, un códice, una catedral, un artefacto), la Escena 1 y las escenas que hablen directamente de él DEBEN poner su nombre real exacto de Wikipedia en 'search_query' y describirlo con fidelidad exacta en 'prompt_imagen'.",
             "COHERENCIA ESTRICTA IMAGEN <-> NARRACIÓN (CERO IMÁGENES FUERA DE CONTEXTO NI MAPAS VIEJOS): en 'search_query' pon un nombre real de Wikipedia ÚNICAMENTE si el narrador menciona un monumento, reliquia, obra de arte, vehículo o edificio concreto fotografiable en ESA escena. NUNCA pongas nombres genéricos de estados, regiones o lagos pequeños que solo tengan mapas en Wikipedia; si la escena narra un suceso humano, bosque, rescate o diálogo, DEJA 'search_query' VACÍO (\"\") para generar una fotografía cinematográfica exacta.",
             "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE cambiar de plano y sujeto respecto a la anterior, respetando 'biblia_visual'. Un solo cuadro continuo, cero collages.",
+            "CUIDADO EDITORIAL DOCUMENTAL: cuando un dato venga de reportes, expedientes abiertos o leyendas sin prueba concluyente, usa formulaciones claras como 'se afirma', 'según testigos', 'reportan' o 'la tradición cuenta' (sin vender teorías como hechos probados).",
+            "CAPTIONS SIN APERTURAS FLOJAS: en TODOS los campos de 'plataformas.*.descripcion', PROHIBIDO empezar con 'Investigamos…', 'Analizamos…', 'Exploramos…', 'Descubre…', 'Te contamos…' o 'En document_ai…'. Abre directo con el gancho o pregunta más rara del caso.",
             "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica la historia (y en otra únicamente si viaja a OTRA ciudad/país distinto).",
         ]
         if is_mistico:
@@ -892,11 +902,11 @@ def create_script_v2(
         if end == total:
             if config.is_long:
                 special_rules.append(
-                    f"Escena {total} (FINAL): concluye el enigma, lanza una pregunta de debate e invita brevemente a suscribirse y comentar."
+                    f"Escena {total} (FINAL): cierra el caso y lanza una pregunta de ELECCIÓN REAL de 2 o 3 opciones concretas (ej. '¿Error humano, encubrimiento o fenómeno sin explicación?') + invitación breve a seguir la serie."
                 )
             else:
                 special_rules.append(
-                    f"Escena {total} (FINAL): remata el enigma y lanza una pregunta binaria corta para comentarios. PROHIBIDO decir 'suscríbete' en formato corto."
+                    f"Escena {total} (FINAL): remata con una pregunta de ELECCIÓN REAL de 2 o 3 opciones concretas (ej. '¿Fe, arte o algo que aún no sabemos explicar?'). PROHIBIDO decir 'suscríbete' o 'déjanos tu opinión' genérico en formato corto."
                 )
         if batch_heroes:
             special_rules.append(

@@ -175,6 +175,8 @@ class Config:
 
     # Publishers
     post_text_mode: str = _env("POST_TEXT_MODE", "extracto").lower()  # 'extracto' (cliffhanger) or 'completo'
+    declare_ai_content: bool = _env("DECLARE_AI_CONTENT", "true").lower() == "true"
+    pause_facebook_queue: bool = _env("PAUSE_FACEBOOK_QUEUE", "false").lower() == "true"
     youtube_client_id: str = _env("YOUTUBE_CLIENT_ID")
     youtube_client_secret: str = _env("YOUTUBE_CLIENT_SECRET")
     youtube_refresh_token: str = _env("YOUTUBE_REFRESH_TOKEN")
@@ -204,19 +206,23 @@ class Config:
             object.__setattr__(self, "visual_style", "cinematic")
 
         is_long = self.video_format == "long"
+        is_micro = self.video_format == "micro"
         if self.width <= 0:
             object.__setattr__(self, "width", 1920 if is_long else 1080)
         if self.height <= 0:
             object.__setattr__(self, "height", 1080 if is_long else 1920)
         if self.max_seconds <= 0:
-            object.__setattr__(self, "max_seconds", 900 if is_long else 172)
+            object.__setattr__(self, "max_seconds", 900 if is_long else (52 if is_micro else 172))
         if self.num_scenes <= 0:
-            object.__setattr__(self, "num_scenes", 16 if is_long else 10)
+            object.__setattr__(self, "num_scenes", 16 if is_long else (4 if is_micro else 10))
         if self.hero_clips_budget <= 0:
-            object.__setattr__(self, "hero_clips_budget", 4 if is_long else 3)
+            object.__setattr__(self, "hero_clips_budget", 4 if is_long else (1 if is_micro else 3))
         if is_long and self.words_per_scene_max <= 36:
             object.__setattr__(self, "words_per_scene_min", 48)
             object.__setattr__(self, "words_per_scene_max", 65)
+        elif is_micro:
+            object.__setattr__(self, "words_per_scene_min", 18)
+            object.__setattr__(self, "words_per_scene_max", 26)
 
         chosen_key, profile = resolve_voice_profile(self.voice_style, self.narrative_tone)
         if self.voice_style == "auto" or self.voice_style not in VOICE_PROFILES:
@@ -249,6 +255,10 @@ class Config:
     @property
     def is_long(self) -> bool:
         return self.video_format == "long"
+
+    @property
+    def is_micro(self) -> bool:
+        return self.video_format == "micro"
 
 
 def load_config() -> Config:
