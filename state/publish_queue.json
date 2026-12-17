@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T21:21:37Z",
+  "updated_at": "2026-12-17T23:21:54Z",
   "items": [
     {
       "id": "49727942747:posts",
@@ -78,17 +78,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T19:52:15Z"
-    },
-    {
-      "id": "49914601747:stories",
-      "run_id": "49914601747",
-      "title": "Cicada 3301: El enigma cibernético que desconcertó a internet",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-17T23:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T00:33:22Z"
     },
     {
       "id": "49914601747:posts",
@@ -304,6 +293,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49914601747:stories",
+      "run_id": "49914601747",
+      "title": "Cicada 3301: El enigma cibernético que desconcertó a internet",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-17T23:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T00:33:22Z",
+      "executed_at": "2026-12-17T23:21:54Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4054463091940902675; story_facebook: OK: Facebook Story OK (post_id=2129676174345291); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720416949276002312)"
     },
     {
       "id": "49609009859:posts",
