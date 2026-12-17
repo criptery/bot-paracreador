@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-16T22:10:18+00:00",
-  "total": 62,
+  "updated_at": "2026-12-17T00:59:03+00:00",
+  "total": 63,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1286,6 +1286,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-16T22:10:18+00:00",
       "expires_at": "2027-03-16T22:10:18+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49945150435",
+      "titulo": "El OVNI de traje rojo en la misión Gemini 6",
+      "topic": "El \"OVNI de traje rojo\" de los astronautas Wally Schirra y Tom Stafford en Gemini 6 (Órbita terrestre, 16 de diciembre de 1965 — reportaron ",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 97.22,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-17T00:59:03+00:00",
+      "expires_at": "2027-03-17T00:59:03+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
