@@ -155,24 +155,16 @@ def _compute_missing_steps(
     catalog_rec: dict[str, Any] | None,
     config: Config | None = None,
 ) -> tuple[str | None, str | None, str | None, list[str]]:
-    """Inspect video_catalog.json and return (video_plats, story_plats, post_plats, skipped_labels).
-
-    Long 16:9 videos target YouTube + Facebook for the video itself (keeping IG & TikTok 100% vertical),
-    while their vertical 9:16 Stories and 4:5 Posts/Carousels still go to IG + FB + TikTok!
-    """
-    is_long = str((catalog_rec or {}).get("video_format") or "short").strip().lower() == "long"
+    """Inspect video_catalog.json and return (video_plats, story_plats, post_plats, skipped_labels)."""
     if not catalog_rec or not isinstance(catalog_rec.get("published"), dict):
-        return ("youtube,facebook" if is_long else "all"), "stories", "posts", []
+        return "all", "stories", "posts", []
 
     pub = catalog_rec["published"]
     has_ig = bool(config and config.ig_user_id) if config is not None else True
     has_fb = bool(config and config.fb_page_id) if config is not None else True
     has_tt = bool(config and (config.tiktok_access_token or config.tiktok_refresh_token)) if config is not None else True
 
-    if is_long:
-        vid_expected = ["youtube"] + (["facebook"] if has_fb else [])
-    else:
-        vid_expected = ["youtube", "facebook", "tiktok"] + (["instagram"] if has_ig else [])
+    vid_expected = ["youtube", "facebook", "tiktok"] + (["instagram"] if has_ig else [])
     vid_missing = [p for p in vid_expected if not pub.get(p)]
 
     st_expected = (["story_instagram"] if has_ig else []) + (["story_facebook"] if has_fb else []) + (["story_tiktok"] if has_tt else [])
@@ -185,7 +177,7 @@ def _compute_missing_steps(
     if not vid_missing:
         vid_arg: str | None = None
         skipped.append("🎬 Video (ya publicado)")
-    elif not is_long and len(vid_missing) == len(vid_expected):
+    elif len(vid_missing) == len(vid_expected):
         vid_arg = "all"
     else:
         vid_arg = ",".join(vid_missing)
