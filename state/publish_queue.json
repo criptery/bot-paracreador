@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T01:35:14Z",
+  "updated_at": "2026-12-17T04:21:06Z",
   "items": [
     {
       "id": "49603368845:posts",
@@ -11,17 +11,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T03:27:33Z"
-    },
-    {
-      "id": "49609009859:stories",
-      "run_id": "49609009859",
-      "title": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-17T04:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-16T03:45:13Z"
     },
     {
       "id": "49609009859:posts",
@@ -201,6 +190,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T01:35:14Z"
+    },
+    {
+      "id": "49609009859:stories",
+      "run_id": "49609009859",
+      "title": "La abducción que desafió a la ciencia: El caso de Betty y Barney Hill",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-17T04:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-16T03:45:13Z",
+      "executed_at": "2026-12-17T04:21:06Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4053888941820652601; story_facebook: OK: Facebook Story OK (post_id=2632217637290573); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720122982970771476)"
     },
     {
       "id": "49609009859:video",
