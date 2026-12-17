@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-17T15:19:21+00:00",
-  "total": 67,
+  "updated_at": "2026-12-17T15:57:08+00:00",
+  "total": 68,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1397,6 +1397,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-17T15:19:21+00:00",
       "expires_at": "2027-03-17T15:19:21+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50093457840",
+      "titulo": "Sol Invictus y el misterio detrás del 25 de diciembre",
+      "topic": "Sol Invictus y el 25 de diciembre instaurado por el emperador Aureliano (Roma, Italia, 274 d. C. — festividad imperial del solsticio de invi",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "🖼️ Retrato Íntimo · Icono Cultural",
+      "duration_seconds": 101.89,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-17T15:57:08+00:00",
+      "expires_at": "2027-03-17T15:57:08+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
