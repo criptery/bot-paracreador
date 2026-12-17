@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T14:21:23Z",
+  "updated_at": "2026-12-17T15:04:59Z",
   "items": [
     {
       "id": "49603368845:posts",
@@ -247,6 +247,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T11:28:33Z"
+    },
+    {
+      "id": "50081201880:video",
+      "run_id": "50081201880",
+      "title": "El Nain Rouge, el duende escarlata que acecha Detroit",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-20T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T15:04:59Z"
+    },
+    {
+      "id": "50081201880:stories",
+      "run_id": "50081201880",
+      "title": "El Nain Rouge, el duende escarlata que acecha Detroit",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-20T04:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T15:04:59Z"
+    },
+    {
+      "id": "50081201880:posts",
+      "run_id": "50081201880",
+      "title": "El Nain Rouge, el duende escarlata que acecha Detroit",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-20T22:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T15:04:59Z"
     },
     {
       "id": "49727942747:video",
