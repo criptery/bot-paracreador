@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T05:31:21Z",
+  "updated_at": "2026-12-17T11:28:33Z",
   "items": [
     {
       "id": "49603368845:posts",
@@ -224,6 +224,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T05:31:21Z"
+    },
+    {
+      "id": "49985028067:video",
+      "run_id": "49985028067",
+      "title": "El caso de Latoya Ammons y los 200 demonios de Indiana",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "youtube,facebook",
+      "due_at": "2026-12-18T20:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T11:28:33Z"
+    },
+    {
+      "id": "49985028067:stories",
+      "run_id": "49985028067",
+      "title": "El caso de Latoya Ammons y los 200 demonios de Indiana",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-18T23:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T11:28:33Z"
+    },
+    {
+      "id": "49985028067:posts",
+      "run_id": "49985028067",
+      "title": "El caso de Latoya Ammons y los 200 demonios de Indiana",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-19T19:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-17T11:28:33Z"
     },
     {
       "id": "49609009859:stories",
