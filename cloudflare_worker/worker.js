@@ -464,6 +464,9 @@ async function handleMessage(env, message) {
           { text: "⚡ Todo Auto · Largo 16:9", callback_data: "go:auto:long:auto" },
         ],
         [
+          { text: "🔥 Micro 35–45s (FB/TT) · Auto", callback_data: "go:auto:micro:auto" },
+        ],
+        [
           { text: "✨ Guion Auto (elegir visual) · 9:16", callback_data: "tone:auto:short" },
           { text: "✨ Guion Auto (elegir visual) · 16:9", callback_data: "tone:auto:long" },
         ],
