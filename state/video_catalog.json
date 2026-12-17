@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-17T14:21:22+00:00",
-  "total": 65,
+  "updated_at": "2026-12-17T15:01:35+00:00",
+  "total": 66,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1359,6 +1359,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-17T05:51:20+00:00",
       "expires_at": "2027-03-17T05:51:20+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50081201880",
+      "titulo": "El Nain Rouge, el duende escarlata que acecha Detroit",
+      "topic": "El Nain Rouge, el duende escarlata de Detroit y Antoine de La Mothe Cadillac (Detroit, Michigan, siglos XVIII–XX — figura legendaria asociad",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 129.0,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-17T15:01:35+00:00",
+      "expires_at": "2027-03-17T15:01:35+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
