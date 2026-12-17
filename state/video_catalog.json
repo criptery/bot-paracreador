@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-17T04:21:06+00:00",
-  "total": 63,
+  "updated_at": "2026-12-17T05:26:32+00:00",
+  "total": 64,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1313,6 +1313,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-17T00:59:03+00:00",
       "expires_at": "2027-03-17T00:59:03+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "49982730124",
+      "titulo": "Atrapados en el hielo: La odisea del Endurance",
+      "topic": "La expedición Endurance de Ernest Shackleton (Mar de Weddell, Antártida, 1914–1916 — 28 hombres atrapados en el hielo antártico tras perder ",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 121.5,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-17T05:26:32+00:00",
+      "expires_at": "2027-03-17T05:26:32+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
