@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18T04:21:13Z",
+  "updated_at": "2026-12-18T14:23:57Z",
   "items": [
     {
       "id": "49727942747:posts",
@@ -22,18 +22,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T14:42:48Z"
-    },
-    {
-      "id": "49864202165:video",
-      "run_id": "49864202165",
-      "title": "El Robo de la Mona Lisa: Cuando el Louvre perdió su tesoro",
-      "video_format": "short",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2026-12-18T14:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-16T19:52:15Z"
     },
     {
       "id": "49864202165:stories",
@@ -271,6 +259,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49864202165:video",
+      "run_id": "49864202165",
+      "title": "El Robo de la Mona Lisa: Cuando el Louvre perdió su tesoro",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-18T14:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-16T19:52:15Z",
+      "executed_at": "2026-12-18T14:23:57Z",
+      "summary": "youtube: OK: https://youtube.com/shorts/z-kuwiDInQQ (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1230702196577916; tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7720648947601836038); instagram: OK: https://www.instagram.com/reel/DhF9VLA"
     },
     {
       "id": "49723860130:stories",
