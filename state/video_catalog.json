@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-18T05:20:24+00:00",
-  "total": 71,
+  "updated_at": "2026-12-18T05:28:06+00:00",
+  "total": 72,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1489,6 +1489,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-18T05:20:24+00:00",
       "expires_at": "2027-03-18T05:20:24+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50231495490",
+      "titulo": "El Misterio del Paso de Dyatlov: Nueve Vidas en la Nieve",
+      "topic": "El Incidente del Paso de Dyatlov (Montañas Urales, Rusia, 1959 — Muerte inexplicable de nueve esquiadores experimentados en la nieve)",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 106.26,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-18T05:28:06+00:00",
+      "expires_at": "2027-03-18T05:28:06+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
