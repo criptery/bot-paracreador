@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-18T04:48:37+00:00",
-  "total": 70,
+  "updated_at": "2026-12-18T05:20:24+00:00",
+  "total": 71,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1470,6 +1470,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-18T04:48:37+00:00",
       "expires_at": "2027-03-18T04:48:37+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50230965667",
+      "titulo": "Pompeya: La Ciudad Sepultada Bajo el Vesubio",
+      "topic": "La Erupción del Volcán Vesubio y la Destrucción de Pompeya (Campania, Italia, 79 d.C. — La ciudad romana sepultada bajo metros de ceniza)",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 37.67,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-18T05:20:24+00:00",
+      "expires_at": "2027-03-18T05:20:24+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
