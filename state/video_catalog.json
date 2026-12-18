@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-18T05:28:06+00:00",
-  "total": 72,
+  "updated_at": "2026-12-18T13:52:32+00:00",
+  "total": 73,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1508,6 +1508,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-18T05:28:06+00:00",
       "expires_at": "2027-03-18T05:28:06+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50306975822",
+      "titulo": "El exorcismo de Earling: El caso de Anna Ecklund",
+      "topic": "El caso de posesión de Anna Ecklund atendido por el padre Theophilus Riesinger (Earling, Iowa, 1928 — uno de los exorcismos más documentados",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 319.55,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-18T13:52:32+00:00",
+      "expires_at": "2027-03-18T13:52:32+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
