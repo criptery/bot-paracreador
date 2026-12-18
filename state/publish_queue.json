@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18T19:21:28Z",
+  "updated_at": "2026-12-18T20:23:54Z",
   "items": [
     {
       "id": "49723860130:posts",
@@ -90,18 +90,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T05:31:21Z"
-    },
-    {
-      "id": "49985028067:video",
-      "run_id": "49985028067",
-      "title": "El caso de Latoya Ammons y los 200 demonios de Indiana",
-      "video_format": "long",
-      "step": "video",
-      "platforms": "youtube,facebook",
-      "due_at": "2026-12-18T20:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T11:28:33Z"
     },
     {
       "id": "49985028067:stories",
@@ -226,6 +214,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49985028067:video",
+      "run_id": "49985028067",
+      "title": "El caso de Latoya Ammons y los 200 demonios de Indiana",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "youtube,facebook",
+      "due_at": "2026-12-18T20:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T11:28:33Z",
+      "executed_at": "2026-12-18T20:23:54Z",
+      "summary": "youtube: OK: https://www.youtube.com/watch?v=3SDp_nG-zU4 (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1177850694615248; tiktok: OK: TikTok OK (PROCESSING_UPLOAD, publish_id=v_inbox_file~v2.7720741512262322182); instagram: OK: https://www.instagram.com/reel/DhG"
     },
     {
       "id": "49914601747:posts",
