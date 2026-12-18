@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-18T20:23:54Z",
+  "updated_at": "2026-12-18T21:21:25Z",
   "items": [
-    {
-      "id": "49723860130:posts",
-      "run_id": "49723860130",
-      "title": "El Milagro Silencioso: La Tregua de Navidad de 1914",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-18T21:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-16T14:42:48Z"
-    },
     {
       "id": "49864202165:posts",
       "run_id": "49864202165",
@@ -214,6 +203,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49723860130:posts",
+      "run_id": "49723860130",
+      "title": "El Milagro Silencioso: La Tregua de Navidad de 1914",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-18T21:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-16T14:42:48Z",
+      "executed_at": "2026-12-18T21:21:25Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/DhGtK89jOFy/; post_facebook: OK: https://www.facebook.com/1515624008300372_122112322557568629; post_tiktok: OK: TikTok Carrusel (4 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7720757027978971143)"
     },
     {
       "id": "49985028067:video",
