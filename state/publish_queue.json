@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18T16:21:37Z",
+  "updated_at": "2026-12-18T18:21:17Z",
   "items": [
     {
       "id": "49723860130:posts",
@@ -11,17 +11,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T14:42:48Z"
-    },
-    {
-      "id": "49864202165:stories",
-      "run_id": "49864202165",
-      "title": "El Robo de la Mona Lisa: Cuando el Louvre perdió su tesoro",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-18T18:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-16T19:52:15Z"
     },
     {
       "id": "49864202165:posts",
@@ -248,6 +237,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49864202165:stories",
+      "run_id": "49864202165",
+      "title": "El Robo de la Mona Lisa: Cuando el Louvre perdió su tesoro",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-18T18:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-16T19:52:15Z",
+      "executed_at": "2026-12-18T18:21:17Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4055036559615754776; story_facebook: OK: Facebook Story OK (post_id=1116884534710840); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720710188101339144)"
     },
     {
       "id": "49727942747:posts",
