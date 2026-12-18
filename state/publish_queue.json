@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18T18:21:17Z",
+  "updated_at": "2026-12-18T19:21:28Z",
   "items": [
     {
       "id": "49723860130:posts",
@@ -22,17 +22,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T19:52:15Z"
-    },
-    {
-      "id": "49914601747:posts",
-      "run_id": "49914601747",
-      "title": "Cicada 3301: El enigma cibernético que desconcertó a internet",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-18T19:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T00:33:22Z"
     },
     {
       "id": "49945150435:video",
@@ -237,6 +226,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49914601747:posts",
+      "run_id": "49914601747",
+      "title": "Cicada 3301: El enigma cibernético que desconcertó a internet",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-18T19:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T00:33:22Z",
+      "executed_at": "2026-12-18T19:21:28Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/DhGfcTYie9m/; post_facebook: OK: https://www.facebook.com/1515624008300372_122112296169568629; post_tiktok: OK: TikTok Carrusel (4 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7720726148682057729)"
     },
     {
       "id": "49864202165:stories",
