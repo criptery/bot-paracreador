@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-18T04:21:12+00:00",
-  "total": 69,
+  "updated_at": "2026-12-18T04:48:37+00:00",
+  "total": 70,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1451,6 +1451,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-17T23:03:27+00:00",
       "expires_at": "2027-03-17T23:03:27+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50226019196",
+      "titulo": "El Naufragio del Titanic y el Iceberg Fatídico",
+      "topic": "El Naufragio del Transatlántico RMS Titanic y el iceberg fatídico (Atlántico Norte, 1912 — El hundimiento del buque insumergible en su viaje",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 271.76,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-18T04:48:37+00:00",
+      "expires_at": "2027-03-18T04:48:37+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
