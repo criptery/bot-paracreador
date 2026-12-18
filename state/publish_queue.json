@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18T21:21:25Z",
+  "updated_at": "2026-12-18T23:21:09Z",
   "items": [
     {
       "id": "49864202165:posts",
@@ -79,17 +79,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T05:31:21Z"
-    },
-    {
-      "id": "49985028067:stories",
-      "run_id": "49985028067",
-      "title": "El caso de Latoya Ammons y los 200 demonios de Indiana",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-18T23:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T11:28:33Z"
     },
     {
       "id": "49985028067:posts",
@@ -203,6 +192,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49985028067:stories",
+      "run_id": "49985028067",
+      "title": "El caso de Latoya Ammons y los 200 demonios de Indiana",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-18T23:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T11:28:33Z",
+      "executed_at": "2026-12-18T23:21:09Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4055187489043593681; story_facebook: OK: Facebook Story OK (post_id=4792446584366607); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720786558445766676)"
     },
     {
       "id": "49723860130:posts",
