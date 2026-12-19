@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-19T19:21:20Z",
+  "updated_at": "2026-12-19T20:24:30Z",
   "items": [
     {
       "id": "49945150435:posts",
@@ -58,18 +58,6 @@
       "created_at": "2026-12-17T15:04:59Z"
     },
     {
-      "id": "50083945305:video",
-      "run_id": "50083945305",
-      "title": "Secretos de piedra: El misterio de Eastern State",
-      "video_format": "long",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2026-12-19T20:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T15:49:34Z"
-    },
-    {
       "id": "50083945305:stories",
       "run_id": "50083945305",
       "title": "Secretos de piedra: El misterio de Eastern State",
@@ -124,6 +112,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "50083945305:video",
+      "run_id": "50083945305",
+      "title": "Secretos de piedra: El misterio de Eastern State",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-19T20:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T15:49:34Z",
+      "executed_at": "2026-12-19T20:24:30Z",
+      "summary": "youtube: OK: https://www.youtube.com/watch?v=j8oUWZFNqAw (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1031115763401356; tiktok: OK: TikTok OK (PROCESSING_UPLOAD, publish_id=v_inbox_file~v2.7721112548975642632); instagram: OK: https://www.instagram.com/reel/DhJ"
     },
     {
       "id": "49985028067:posts",
