@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-19T14:24:38+00:00",
-  "total": 74,
+  "updated_at": "2026-12-19T15:48:38+00:00",
+  "total": 75,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1578,6 +1578,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-18T14:50:47+00:00",
       "expires_at": "2027-03-18T14:50:47+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50506664985",
+      "titulo": "Sobrevivió a una caída de 3 km en la selva amazónica",
+      "topic": "La Travesía de Juliane Koepcke (Selva Amazónica, Perú, 1971 — Única superviviente de una caída libre de 3 km tras un rayo)",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 35.76,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-19T15:48:38+00:00",
+      "expires_at": "2027-03-19T15:48:38+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
