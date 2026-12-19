@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-19T01:22:45+00:00",
+  "updated_at": "2026-12-19T04:21:13+00:00",
   "total": 74,
   "videos": [
     {
@@ -1353,12 +1353,12 @@
         "post_instagram": "",
         "post_facebook": "",
         "post_tiktok": "",
-        "story_instagram": "",
-        "story_facebook": "",
-        "story_tiktok": ""
+        "story_instagram": "https://www.instagram.com/stories/document_ai/4055338524505460467",
+        "story_facebook": "Facebook Story OK (post_id=2430423777697956)",
+        "story_tiktok": "TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720864761143920692)"
       },
       "status": "published",
-      "last_published_at": "2026-12-19T01:22:45+00:00"
+      "last_published_at": "2026-12-19T04:21:13+00:00"
     },
     {
       "run_id": "49982730124",

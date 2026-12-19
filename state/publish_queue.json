@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-19T01:22:46Z",
+  "updated_at": "2026-12-19T04:21:14Z",
   "items": [
     {
       "id": "49864202165:posts",
@@ -11,17 +11,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-16T19:52:15Z"
-    },
-    {
-      "id": "49945150435:stories",
-      "run_id": "49945150435",
-      "title": "El OVNI de traje rojo en la misión Gemini 6",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-19T04:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T01:35:14Z"
     },
     {
       "id": "49945150435:posts",
@@ -180,6 +169,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "49945150435:stories",
+      "run_id": "49945150435",
+      "title": "El OVNI de traje rojo en la misión Gemini 6",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-19T04:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T01:35:14Z",
+      "executed_at": "2026-12-19T04:21:14Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4055338524505460467; story_facebook: OK: Facebook Story OK (post_id=2430423777697956); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7720864761143920692)"
     },
     {
       "id": "49945150435:video",
