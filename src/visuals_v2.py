@@ -1679,6 +1679,31 @@ def _maybe_attach_secondary_long_shot(
     return primary_paths
 
 
+def _extract_video_frame_jpeg(video_path: Path) -> bytes | None:
+    """Extract a mid-early frame from a Veo clip as compressed JPEG bytes for Level-3 Visual Bible reference."""
+    import subprocess
+    import tempfile
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="veo_ref_") as td:
+            out_jpg = Path(td) / "ref.jpg"
+            res = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-ss", "0.8", "-i", str(video_path),
+                    "-frames:v", "1", "-vf", "scale='min(768,iw)':-2", "-q:v", "4",
+                    str(out_jpg),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=20,
+            )
+            if res.returncode == 0 and out_jpg.exists() and out_jpg.stat().st_size > 2000:
+                return out_jpg.read_bytes()
+    except Exception:
+        pass
+    return None
+
+
 def resolve_scene_visuals(
     scene: dict,
     scene_idx: int,
@@ -1690,6 +1715,7 @@ def resolve_scene_visuals(
     explicit_biome: str = "",
     archive_entities: list[str] | None = None,
     visual_bible: str = "",
+    protagonist_visual: str = "",
     primary_subject: str = "",
     cover_prompt: str = "",
     prefer_ai_hook: bool = True,
@@ -1722,10 +1748,17 @@ def resolve_scene_visuals(
     prompt_en = str(scene.get("prompt_imagen", "")).strip() or topic
     if scene_idx == 0 and (cover_prompt or "").strip():
         prompt_en = cover_prompt.strip()
-    vb_clean = (visual_bible or "").strip()[:420]
+    vb_clean = (visual_bible or "").strip()[:300]
+    prot_clean = (protagonist_visual or "").strip()[:260]
+    has_protagonist_here = bool(scene.get("mismo_protagonista"))
+    # Global visual bible (palette/era/lens) goes to all scenes; protagonist look ONLY when protagonist is in THIS scene!
+    bible_parts = [vb_clean] if vb_clean else []
+    if has_protagonist_here and prot_clean:
+        bible_parts.append(f"Protagonist: {prot_clean}")
+    combined_bible = ". ".join(bible_parts)
     ai_prompt_en = (
-        f"{prompt_en}. Visual Bible: {vb_clean}"
-        if vb_clean and vb_clean.lower() not in prompt_en.lower()
+        f"{prompt_en}. Visual style: {combined_bible}"
+        if combined_bible and combined_bible.lower() not in prompt_en.lower()
         else prompt_en
     )
     search_query = str(scene.get("search_query", "")).strip()
@@ -1770,6 +1803,11 @@ def resolve_scene_visuals(
                 veo_prompt, veo_mp4, config, state, biome=biome, topic=topic
             )
             if clip_path is not None:
+                if state.reference_image_bytes is None and (has_protagonist_here or scene_idx == 0):
+                    ref_b = _extract_video_frame_jpeg(clip_path)
+                    if ref_b:
+                        state.reference_image_bytes = ref_b
+                        print(f"   📖 Biblia Visual: ancla extraída de clip Veo (Escena {scene_num:02d})")
                 state.record(veo_label)
                 print(f"   🎬 Escena {scene_num:02d} ({biome}): clip animado vía {veo_label}")
                 return [clip_path]
@@ -1844,6 +1882,11 @@ def resolve_scene_visuals(
                 veo_prompt, veo_mp4, config, state, biome=biome, topic=topic
             )
             if clip_path is not None:
+                if state.reference_image_bytes is None and (has_protagonist_here or scene_idx == 0):
+                    ref_b = _extract_video_frame_jpeg(clip_path)
+                    if ref_b:
+                        state.reference_image_bytes = ref_b
+                        print(f"   📖 Biblia Visual: ancla extraída de clip Veo (Escena {scene_num:02d})")
                 state.record(veo_label)
                 print(f"   🎬 Escena {scene_num:02d} ({biome}): clip animado vía {veo_label}")
                 return [clip_path]

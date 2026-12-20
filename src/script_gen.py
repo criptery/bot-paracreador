@@ -773,10 +773,11 @@ def create_script_v2(
             '  "sujeto_visual_principal": "Nombre real exacto en Wikipedia del protagonista/icono visual #1 que DEBE aparecer en imagen real o recreación fiel (ej. Nuestra Señora de Guadalupe)",\n'
             '  "tipo_bioma": "EXACTAMENTE uno de: desert, forest, mountain, ocean, urban, medieval, ruins, arctic",\n'
             '  "entorno_visual": "Ancla geográfica breve en inglés (ej. 16th century Tepeyac hill Mexico City)",\n'
-            '  "biblia_visual": "Detailed English visual bible (max 380 chars): PROTAGONIST (exact age, face/hair, fixed clothing that NEVER changes across scenes, or \'none\' if place/object); ERA & SETTING (exact year/decade & location); PALETTE & CAMERA (exact color grading, lighting, 35mm lens/grain)",\n'
+            '  "biblia_visual": "Global cinematography bible in English (max 240 chars): exact historical decade/era, color palette, lighting, and 35mm documentary lens texture. DO NOT describe any person/protagonist here (that goes in protagonista_visual)",\n'
+            '  "protagonista_visual": "Exact English physical description of the recurring human protagonist (age, face/hair, fixed period clothing) ONLY if a human recurs across scenes, else empty string",\n'
             '  "prompt_portada": "Single unmistakable cinematic 35mm cover-hook image prompt in English synthesizing the CENTRAL SUBJECT of the entire video (e.g. a frightened 3-year-old toddler in pajamas standing alone amid towering misty Montana pines with distant rescue flashlight beams, OR a glowing UFO hovering over dark coastal waves). Place the central subject clearly in the center/lower-center with darker atmospheric headroom at top for title legibility; zero text, zero collage",\n'
             '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Villa de Guadalupe, Ciudad de México)",\n'
-            '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. TEPEYAC, MÉXICO)",\n'
+            '  "ubicacion_etiqueta": "CIUDAD Y PAÍS/ESTADO EN MAYÚSCULAS SIN ABREVIATURAS INVENTADAS (máx 26 chars, ej. PASCAGOULA, EE. UU. o TEPEYAC, MÉXICO — PROHIBIDO siglas inventadas como MTO.)",\n'
             '  "pregunta_gancho": "Titular gancho COMPLETO de 3 a 6 palabras gigantes de alto impacto (máx 44 chars en 16:9, máx 54 chars en 9:16; que se entienda solo sin cortarse)",\n'
             '  "epoca_o_dato": "Año o dato breve (ej. DICIEMBRE 1531)",\n'
             '  "pregunta_debate": "Pregunta de ELECCIÓN REAL de 2 o 3 opciones concretas (ej. ¿Fe, arte o algo que aún no sabemos explicar? — PROHIBIDO preguntar genéricamente qué opinas)",\n'
@@ -874,7 +875,7 @@ def create_script_v2(
         climax_max = config.words_per_scene_max + (10 if config.is_long else 6)
         subj_hint = f' (ej. "{primary_visual_subject}")' if primary_visual_subject else ""
         special_rules: list[str] = [
-            "PROHIBIDO USAR MULETILLAS O FRASES DE PLANTILLA: jamás digas 'el clímax de la historia', 'llega el clímax', 'los expertos antropólogos sugieren', 'los científicos sugieren', 'los especialistas sugieren', 'patologías no diagnosticadas', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'en conclusión' ni 'acto tres'. Narra con español cotidiano y natural (di 'niño' en vez de 'infante', 'bosque' en vez de 'parajes', 'sospechas' en vez de 'suspicacia', 'trastornos sin diagnóstico' en vez de 'patologías no diagnosticadas').",
+            "PROHIBIDO USAR MULETILLAS O FRASES DE PLANTILLA: jamás digas 'el clímax de la historia', 'llega el clímax', 'los expertos antropólogos sugieren', 'los expertos sugieren', 'los científicos sugieren', 'los especialistas sugieren', 'patologías no diagnosticadas', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'en conclusión' ni 'acto tres'. Narra con español cotidiano y natural (di 'niño' en vez de 'infante', 'bosque' en vez de 'parajes', 'sospechas' en vez de 'suspicacia', 'trastornos sin diagnóstico' en vez de 'patologías no diagnosticadas').",
             f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras).",
             f"PROFUNDIDAD Y RITMO VARIABLE DE ESCENAS (NO RECORTAR NI RESUMIR DE MÁS): Escena 1 directa y magnética ({hook_words} palabras); escenas 2 a {total - 1} ricas en detalle humano y datos concretos ({config.words_per_scene_min}-{config.words_per_scene_max} palabras CADA UNA — PROHIBIDO escribir escenas flacas de 15-20 palabras); escena cumbre aún más envolvente ({climax_min}-{climax_max} palabras).",
             "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada o mirada perdida de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo con fidelidad en las escenas finales/giro, diferenciando entre hechos oficiales y teorías populares. PROHIBIDO suavizar o inventar emociones falsas (jamás digas 'sonriente' si la foto o testimonio real muestra shock, desorientación o miedo).",
@@ -1050,7 +1051,8 @@ def create_script_v2(
                 "sujeto_visual_principal": raw_subj,
                 "tipo_bioma": raw_biome if raw_biome in VALID_BIOMES else "",
                 "entorno_visual": str(data.get("entorno_visual") or "").strip(),
-                "biblia_visual": str(data.get("biblia_visual") or "").strip()[:420],
+                "biblia_visual": str(data.get("biblia_visual") or "").strip()[:300],
+                "protagonista_visual": str(data.get("protagonista_visual") or "").strip()[:260],
                 "prompt_portada": str(data.get("prompt_portada") or "").strip()[:360],
                 "ubicacion_lugar": str(data.get("ubicacion_lugar") or loc_default).strip(),
                 "ubicacion_etiqueta": str(data.get("ubicacion_etiqueta") or loc_default).strip().upper()[:26],
@@ -1077,7 +1079,10 @@ def create_script_v2(
             non_landscape_hints = (
                 "indoor", "interior", "room", "office", "laboratory", "desk", "archive", "map",
                 "close-up", "closeup", "macro", "radar", "radio", "compass", "document",
-                "newspaper", "screen", "control", "cockpit", "vehicle", "truck", "jeep", "aircraft",
+                "newspaper", "press", "headline", "screen", "control", "cockpit", "vehicle",
+                "truck", "jeep", "aircraft", "tape", "recorder", "reel", "microphone",
+                "police", "sheriff", "station", "interrogation", "hospital", "clinic",
+                "court", "trial", "interview", "crowd", "humanoid", "creature", "entity", "ufo",
             )
             short_anchor = biome_anchor.split(",")[0].strip() if biome_anchor else ""
             if (
@@ -1124,6 +1129,7 @@ def create_script_v2(
         "tipo_bioma": metadata.get("tipo_bioma", ""),
         "entorno_visual": metadata.get("entorno_visual", ""),
         "biblia_visual": metadata.get("biblia_visual", ""),
+        "protagonista_visual": metadata.get("protagonista_visual", ""),
         "prompt_portada": metadata.get("prompt_portada", ""),
         "ubicacion_lugar": metadata.get("ubicacion_lugar", ""),
         "ubicacion_etiqueta": metadata.get("ubicacion_etiqueta", ""),
