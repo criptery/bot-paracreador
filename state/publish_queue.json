@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-20T21:15:32Z",
+  "updated_at": "2026-12-20T22:21:29Z",
   "items": [
-    {
-      "id": "50081201880:posts",
-      "run_id": "50081201880",
-      "title": "El Nain Rouge, el duende escarlata que acecha Detroit",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-20T22:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T15:04:59Z"
-    },
     {
       "id": "50093457840:posts",
       "run_id": "50093457840",
@@ -124,6 +113,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-20T21:15:27Z"
+    },
+    {
+      "id": "50081201880:posts",
+      "run_id": "50081201880",
+      "title": "El Nain Rouge, el duende escarlata que acecha Detroit",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-20T22:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T15:04:59Z",
+      "executed_at": "2026-12-20T22:21:29Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/DhL9pIwDeVU/; post_facebook: OK: https://www.facebook.com/1515624008300372_122113188675568629; post_tiktok: OK: TikTok Carrusel (4 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7721514625434388486)"
     },
     {
       "id": "50083945305:posts",
