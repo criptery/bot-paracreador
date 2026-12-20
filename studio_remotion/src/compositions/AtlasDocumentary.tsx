@@ -600,7 +600,6 @@ const ArchivalMediaCard: React.FC<{
   readonly narrativeTone: "tecnico" | "mistico";
 }> = ({
   mediaSrc,
-  secondaryMediaSrc,
   isVideo,
   keepVideoAudio,
   isFullBleedHook,
