@@ -19,7 +19,7 @@ def _bot_url(token: str, method: str) -> str:
 def build_approval_keyboard(run_id: str) -> dict[str, Any]:
     return {
         "inline_keyboard": [
-            [{"text": "📅 Programar secuencia (08:30 · 14:30 · 19:30)", "callback_data": f"sched:{run_id}"}],
+            [{"text": "📅 Programar (1/día · Lun-Dom)", "callback_data": f"sched:{run_id}"}],
             [{"text": "✅ Publicar Video ahora en todas", "callback_data": f"pub:{run_id}:all"}],
             [
                 {"text": "📺 YT", "callback_data": f"pub:{run_id}:youtube"},
@@ -28,7 +28,7 @@ def build_approval_keyboard(run_id: str) -> dict[str, Any]:
                 {"text": "📸 IG Reel", "callback_data": f"pub:{run_id}:instagram"},
             ],
             [
-                {"text": "📰 Post Extracto", "callback_data": f"pub:{run_id}:posts"},
+                {"text": "📰 Post Completo", "callback_data": f"pub:{run_id}:posts"},
                 {"text": "📲 Historias 24h", "callback_data": f"pub:{run_id}:stories"},
             ],
             [{"text": "❌ Descartar", "callback_data": f"pub:{run_id}:cancel"}],
@@ -117,23 +117,32 @@ def send_approval_video(
 
     kb = build_approval_keyboard(config.github_run_id)
     sent_resp: dict[str, Any] | None = None
-    try:
-        with open(video_path, "rb") as vf:
-            resp = requests.post(
-                _bot_url(config.telegram_bot_token, "sendVideo"),
-                data={
-                    "chat_id": config.telegram_chat_id,
-                    "caption": caption,
-                    "parse_mode": "HTML",
-                    "supports_streaming": "true",
-                    "reply_markup": json.dumps(kb),
-                },
-                files={"video": (video_path.name, vf, "video/mp4")},
-                timeout=300,
-            )
-        resp.raise_for_status()
-        sent_resp = resp.json()
-    except Exception:
+    last_err = ""
+    for attempt in range(3):
+        try:
+            with open(video_path, "rb") as vf:
+                resp = requests.post(
+                    _bot_url(config.telegram_bot_token, "sendVideo"),
+                    data={
+                        "chat_id": config.telegram_chat_id,
+                        "caption": caption,
+                        "parse_mode": "HTML",
+                        "supports_streaming": "true",
+                        "reply_markup": json.dumps(kb),
+                    },
+                    files={"video": (video_path.name, vf, "video/mp4")},
+                    timeout=300,
+                )
+            resp.raise_for_status()
+            sent_resp = resp.json()
+            break
+        except Exception as exc:
+            last_err = str(exc)[:140]
+            if attempt < 2:
+                import time as _time
+                _time.sleep(3 * (attempt + 1))
+    if sent_resp is None:
+        print(f"⚠️ Telegram sendVideo falló tras 3 intentos: {last_err}")
         sent_resp = send_message(
             f"{caption}\n\n⚠️ <i>Preview omitido por red; video guardado listo para publicar.</i>",
             config,

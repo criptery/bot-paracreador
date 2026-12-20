@@ -810,8 +810,8 @@ def create_script_v2(
                 "ESTRUCTURA RELÁMPAGO 'MICRO 35-45 SEGUNDOS' EN 4 ESCENAS (MÁXIMA RETENCIÓN PARA REELS / TIKTOK):\n"
                 "  • Escena 1 (0 a 3s — GANCHO BRUTAL, 10-15 palabras): caso concreto + el detalle más extraño o pregunta imposible. CERO intro de marca, CERO saludos.\n"
                 "  • Escena 2 (3 a 20s — EVIDENCIA O DATO DOCUMENTADO, 20-26 palabras): fecha, lugar y qué se afirma en los registros o reportes (usa 'se afirma', 'según testigos' o 'reportan' cuando no haya prueba concluyente).\n"
-                "  • Escena 3 (20 a 35s — EL GIRO O LO QUE NO ENCAJA, 20-26 palabras): la contradicción real que obliga a mirar hasta el final.\n"
-                "  • Escena 4 (35 a 45s — PREGUNTA DE ELECCIÓN REAL, 12-18 palabras): cierra con una elección concreta de 2 o 3 opciones reales (ej. '¿Fe, arte o algo que aún no sabemos explicar?') y corta en seco. PROHIBIDO decir 'suscríbete' o 'déjanos tu opinión'."
+                "  • Escena 3 (20 a 35s — EL GIRO O DETALLE INQUIETANTE, 20-26 palabras): revela el giro que sorprende o lo que nadie esperaba (PROHIBIDO repetir literalmente 'la contradicción real').\n"
+                "  • Escena 4 (35 a 45s — PREGUNTA DE ELECCIÓN REAL, 12-18 palabras): cierra con una pregunta de elección real coherente con lo que narraste (si la causa ya fue confirmada por la ciencia, NO preguntes si fue maldición vs ciencia; pregunta qué pasaría si ocurriera hoy o qué decisión tomarías). PROHIBIDO decir 'suscríbete' o 'déjanos tu opinión'."
             )
         elif archetype == "mito" and config.is_long:
             arc_guide = (

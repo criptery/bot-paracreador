@@ -936,7 +936,15 @@ def _fetch_veo_api_clip(
     aspect = "16:9" if config.is_long else "9:16"
     biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
     _, regional_neg = _extra_regional_exclusions(topic, biome)
-    neg = ", ".join(p for p in ("text, captions, watermark, logo, split screen", biome_neg, regional_neg) if p)
+    neg = ", ".join(
+        p
+        for p in (
+            "text, captions, watermark, logo, split screen, film border, Super 8 frame, sprocket holes, timecode numbers, VHS overlay",
+            biome_neg,
+            regional_neg,
+        )
+        if p
+    )
     clean_prompt = sanitize_prompt(prompt_veo).strip()
 
     if use_vertex:
