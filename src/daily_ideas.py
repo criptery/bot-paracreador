@@ -13,9 +13,67 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config, load_config
+from .publish_queue import DEFAULT_TZ_OFFSET_H, WEEKLY_FORMAT_WEEKDAYS, _parse_iso, load_queue
 from .script_gen import call_llm_json
 from .telegram_client import send_message
 from .vertex_ai import is_vertex_active
+
+WEEKDAY_NAMES_ES: tuple[str, ...] = (
+    "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo",
+)
+MONTH_NAMES_ES: tuple[str, ...] = (
+    "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
+)
+FORMAT_LABELS_ES: dict[str, str] = {
+    "micro": "🔥 Micro 40s (9:16)",
+    "short": "⚡ Corto 9:16 (60–90s)",
+    "long": "🎬 Largo 16:9 (4:30–5:30m)",
+}
+
+
+def _format_for_weekday(weekday: int) -> str:
+    for fmt, days in WEEKLY_FORMAT_WEEKDAYS.items():
+        if weekday in days:
+            return fmt
+    return "short"
+
+
+def _resolve_next_gap_target(
+    state_dir: Path,
+    tz_offset_hours: int = DEFAULT_TZ_OFFSET_H,
+) -> dict[str, Any]:
+    """Check publish_queue.json: if today has no scheduled/published video, target today; else find the next free day."""
+    tz = datetime.timezone(datetime.timedelta(hours=tz_offset_hours))
+    now_local = datetime.datetime.now(datetime.timezone.utc).astimezone(tz)
+    today = now_local.date()
+
+    occupied_days: set[str] = set()
+    for it in load_queue(state_dir):
+        if it.get("step") == "video" and it.get("status") in {"pending", "done"}:
+            due = str(it.get("due_at") or "").strip()
+            if due:
+                try:
+                    occupied_days.add(_parse_iso(due).astimezone(tz).date().isoformat())
+                except Exception:
+                    pass
+
+    today_covered = today.isoformat() in occupied_days
+    target_date = today
+    if today_covered:
+        for offset in range(1, 30):
+            cand = today + datetime.timedelta(days=offset)
+            if cand.isoformat() not in occupied_days:
+                target_date = cand
+                break
+
+    target_fmt = _format_for_weekday(target_date.weekday())
+    return {
+        "today_label": f"{WEEKDAY_NAMES_ES[today.weekday()]} {today.day:02d}/{MONTH_NAMES_ES[today.month - 1]}",
+        "target_label": f"{WEEKDAY_NAMES_ES[target_date.weekday()]} {target_date.day:02d}/{MONTH_NAMES_ES[target_date.month - 1]}",
+        "today_covered": today_covered,
+        "target_format": target_fmt,
+        "target_format_label": FORMAT_LABELS_ES.get(target_fmt, FORMAT_LABELS_ES["short"]),
+    }
 
 VALID_STYLES = {"atlas", "cinematic", "retro16"}
 STYLE_BADGES: dict[str, str] = {
@@ -106,21 +164,15 @@ def record_topics_in_history(state_dir: Path, topics: list[str], max_items: int 
     return path
 
 
-def build_topic_step1_keyboard() -> dict[str, Any]:
-    """Inline buttons compatible with cloudflare_worker/worker.js Step 1 handler."""
+def build_topic_step1_keyboard(target_format: str = "short") -> dict[str, Any]:
+    """Ultra-clean 1-tap Todo Auto buttons compatible with cloudflare_worker/worker.js ('go:auto:<fmt>:auto')."""
+    tf = (target_format or "short").strip().lower()
     return {
         "inline_keyboard": [
             [
-                {"text": "✨ Auto · Corto 9:16", "callback_data": "tone:auto:short"},
-                {"text": "✨ Auto · Largo 16:9", "callback_data": "tone:auto:long"},
-            ],
-            [
-                {"text": "🔬 Técnico · Corto 9:16", "callback_data": "tone:tecnico:short"},
-                {"text": "🔬 Técnico · Largo 16:9", "callback_data": "tone:tecnico:long"},
-            ],
-            [
-                {"text": "🔮 Místico · Corto 9:16", "callback_data": "tone:mistico:short"},
-                {"text": "🔮 Místico · Largo 16:9", "callback_data": "tone:mistico:long"},
+                {"text": "🔥 Micro Auto ⭐" if tf == "micro" else "🔥 Micro Auto", "callback_data": "go:auto:micro:auto"},
+                {"text": "⚡ Corto Auto ⭐" if tf == "short" else "⚡ Corto Auto", "callback_data": "go:auto:short:auto"},
+                {"text": "🎬 Largo Auto ⭐" if tf == "long" else "🎬 Largo Auto", "callback_data": "go:auto:long:auto"},
             ],
             [{"text": "❌ Descartar idea", "callback_data": "tone:cancel:0"}],
         ]
@@ -132,6 +184,7 @@ def _build_ideas_prompt(
     focus: str = "",
     avoid_topics: list[str] | None = None,
     chosen_subniches: list[str] | None = None,
+    target_format: str = "short",
 ) -> str:
     today = datetime.date.today().isoformat()
     focus_line = f"Enfoque adicional pedido hoy: {focus}.\n" if focus else ""
@@ -148,34 +201,58 @@ def _build_ideas_prompt(
             + "\n"
         )
 
+    tf = (target_format or "short").strip().lower()
+    if tf == "micro":
+        fmt_directive = (
+            "FORMATO OBJETIVO OBLIGATORIO DE HOY: 'micro' (35–45 segundos 9:16 para máxima retención en TikTok/Reels).\n"
+            "- Selecciona EXACTAMENTE 3 casos ideales para MICRO: UNA anomalía científica, paradoja real, objeto imposible, "
+            "fenómeno natural extremo o misterio puntual ultra-viral que se entienda y golpee en 40 segundos "
+            "(estilo Lago Nyos, Señal Wow!, Sonido Bloop, Mecanismo de Anticitera, Piedras Navegantes).\n"
+            "- EVITA sagas históricas largas con 15 personajes que no quepan en 40 segundos.\n"
+            "- Pon 'formato_sugerido': 'micro' en TODAS las propuestas."
+        )
+    elif tf == "long":
+        fmt_directive = (
+            "FORMATO OBJETIVO OBLIGATORIO DE HOY: 'long' (documental 16:9 de 4:30–5:30 min para YouTube).\n"
+            "- DOCUMENTACIÓN EXTENSA OBLIGATORIA (CERO RELLENO): CADA tema DEBE tener suficiente historia real verificable "
+            "para 4 actos distintos SIN repetirse: (a) antecedentes y contexto, (b) desarrollo con personajes reales y cronología, "
+            "(c) investigación oficial o giro clave, y (d) secuelas, impacto cultural o teorías.\n"
+            "- Prioriza casos ICÓNICOS de altísimo alcance mundial que la gente busca en YouTube "
+            "(estilo Paso de Dyatlov, Faro de las Islas Flannan, Mary Celeste, Náufragos de los Andes, Pompeya, Derinkuyu).\n"
+            "- Pon 'formato_sugerido': 'long' en TODAS las propuestas."
+        )
+    else:
+        fmt_directive = (
+            "FORMATO OBJETIVO OBLIGATORIO DE HOY: 'short' (60–90 segundos 9:16 con giro fuerte).\n"
+            "- Selecciona casos reales con un GIRO narrativo potente, testimonio oficial desconcertante o leyenda icónica "
+            "que brille en 1m 30s sin quedar apretada ni con relleno (estilo Pascagoula, Ryker Webb, Plaga del Baile, Guerra del Emú).\n"
+            "- Pon 'formato_sugerido': 'short' en TODAS las propuestas."
+        )
+
     return (
         f"Eres el director editorial del canal '@document_ai7' (hoy es {today}, semilla creativa #{random.randint(1000, 9999)}).\n"
         f"{focus_line}"
+        f"{fmt_directive}\n\n"
         f"Genera exactamente {count} propuestas TOTALMENTE FRESCAS, DIFERENTES ENTRE SÍ Y VERIFICABLES, "
         "asignando UNA propuesta a cada uno de estos sub-nichos rotativos de hoy:\n"
         f"{subniche_lines}\n"
         f"{blacklist_block}\n"
-        "CRITERIO DE ALTO ALCANCE E IMPACTO PREVIO (CLAVE PARA VIDEOS LARGOS):\n"
-        "- PRIORIZA TEMAS ICÓNICOS Y RECONOCIBLES que la audiencia YA busca en YouTube/TikTok y tienen alto interés previo (nivel Betty y Barney Hill, Paso de Dyatlov, Faro de las Islas Flannan, Mary Celeste, Manuscrito Voynich, Pompeya, Derinkuyu, Señal Wow!).\n"
-        "- EVITA temas demasiado oscuros, hiper-locales o desconocidos que nadie buscaría.\n"
-        "- Varía los nichos en cada entrega (NO metas 3 casos OVNI seguidos; mezcla misterio clásico, historia épica, supervivencia, arqueología, ciencia y mitología) y respeta estrictamente la lista negra.\n"
-        "- Nada de chismes de celebridades modernas ni temas ligeros sin arco narrativo.\n\n"
         "REGLAS ESTRICTAS ANTI-ALUCINACIÓN Y CALIDAD V2:\n"
-        "1. DOCUMENTACIÓN EXTENSA OBLIGATORIA PARA LARGOS (CERO RELLENO): cualquier tema sugerido como 'long' DEBE tener suficiente historia real verificable para 4 actos distintos SIN repetirse: (a) antecedentes y contexto, (b) desarrollo con varios testigos/personajes reales y fechas concretas, (c) investigación oficial o giro clave, y (d) secuelas, impacto cultural o teorías. Si el caso es solo una anécdota breve de 1 párrafo, clasifícalo como 'short' y JAMÁS como 'long'.\n"
-        "2. CADA tema DEBE tener una imagen o protagonista visual icónico para la portada y los primeros 3 segundos.\n"
-        "3. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
-        "4. Formato OBLIGATORIO del campo 'tema':\n"
+        "1. PRIORIZA TEMAS ICÓNICOS Y RECONOCIBLES que la audiencia YA busca en YouTube/TikTok; evita temas hiper-locales que nadie buscaría.\n"
+        "2. Varía los nichos en cada entrega (NO metas 3 casos OVNI seguidos; mezcla misterio clásico, historia épica, supervivencia, arqueología, ciencia y mitología) y respeta estrictamente la lista negra.\n"
+        "3. CADA tema DEBE tener una imagen o protagonista visual icónico para la portada y los primeros 3 segundos.\n"
+        "4. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
+        "5. Formato OBLIGATORIO del campo 'tema':\n"
         "   'Nombre del Caso Icónico (Lugar exacto, época/año — Hecho o enigma central en máximo 12 palabras)'\n"
-        "5. Evita violencia gráfica o suicidios.\n"
-        "6. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16' (prioriza 'cinematic' y 'atlas' para documentales largos).\n"
-        "7. PRIORIZA formato 'long' (16:9, documental completo de 5-7 min ideal para monetizar en YouTube; sugiere 'short' solo si la historia es breve).\n\n"
+        "6. Evita violencia gráfica o suicidios.\n"
+        "7. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16'.\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
         "    {\n"
         '      "tema": "Nombre (Lugar, época — Hecho verificable)",\n'
         '      "tono_sugerido": "auto, tecnico o mistico",\n'
-        '      "formato_sugerido": "short o long",\n'
+        f'      "formato_sugerido": "{tf}",\n'
         '      "estilo_sugerido": "atlas, cinematic o retro16",\n'
         '      "gancho": "Pregunta o contraste brutal de 1 frase para los primeros 3 segundos"\n'
         "    }\n"
@@ -189,6 +266,7 @@ def generate_daily_ideas(
     count: int = 3,
     focus: str = "",
     avoid_topics: list[str] | None = None,
+    target_format: str = "short",
 ) -> list[dict[str, str]]:
     """Call Gemini/Groq at creative temperature to produce fresh, non-repeating verified proposals."""
     history = list(avoid_topics) if avoid_topics is not None else load_ideas_history(config.state_dir)
@@ -205,6 +283,7 @@ def generate_daily_ideas(
             focus=focus,
             avoid_topics=seen_now,
             chosen_subniches=subniches,
+            target_format=target_format,
         )
         data = call_llm_json(
             prompt,
@@ -230,8 +309,8 @@ def generate_daily_ideas(
             collected.append(
                 {
                     "tema": tema,
-                    "tono_sugerido": str(item.get("tono_sugerido", "tecnico")).strip().lower(),
-                    "formato_sugerido": str(item.get("formato_sugerido", "short")).strip().lower(),
+                    "tono_sugerido": str(item.get("tono_sugerido", "auto")).strip().lower(),
+                    "formato_sugerido": target_format if target_format in {"micro", "short", "long"} else str(item.get("formato_sugerido", "short")).strip().lower(),
                     "estilo_sugerido": estilo,
                     "gancho": str(item.get("gancho", "")).strip(),
                 }
@@ -247,33 +326,50 @@ def format_idea_card(idx: int, idea: dict[str, str]) -> str:
     """Format an idea card ending with 'Tema: ...' so worker.js callbacks extract it cleanly."""
     raw_tone = str(idea.get("tono_sugerido") or "auto").strip().lower()
     tone = "🔮 Místico" if raw_tone == "mistico" else ("🔬 Técnico" if raw_tone == "tecnico" else "✨ Auto")
-    fmt = "Largo 16:9" if idea.get("formato_sugerido") == "long" else "Corto 9:16"
+    fmt_raw = str(idea.get("formato_sugerido") or "short").strip().lower()
+    fmt = FORMAT_LABELS_ES.get(fmt_raw, "⚡ Corto 9:16 (60–90s)")
     style_raw = str(idea.get("estilo_sugerido", "cinematic")).strip().lower()
     style = html.escape(STYLE_BADGES.get(style_raw, style_raw))
     gancho = html.escape(idea.get("gancho", ""))
     tema = html.escape(idea["tema"])
     return (
         f"💡 <b>Idea diaria #{idx}</b>\n"
-        f"<b>Sugerencia:</b> {tone} · {fmt} · {style}\n"
+        f"<b>Sugerencia:</b> {fmt} · {tone} · {style}\n"
         + (f"<i>{gancho}</i>\n" if gancho else "")
         + f"\n<b>Tema:</b> {tema}"
     )
 
 
 def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[dict[str, str]]:
-    """Generate fresh non-repeating ideas, persist them to history, and push interactive cards to Telegram."""
-    ideas = generate_daily_ideas(config, count=count, focus=focus)
+    """Generate fresh non-repeating ideas matched to the next free weekly calendar slot and send to Telegram."""
+    gap = _resolve_next_gap_target(config.state_dir)
+    target_fmt = str(gap["target_format"])
+    ideas = generate_daily_ideas(config, count=count, focus=focus, target_format=target_fmt)
     record_topics_in_history(config.state_dir, [i["tema"] for i in ideas])
+
+    if gap["today_covered"]:
+        slot_line = (
+            f"✅ <b>Hoy ({gap['today_label']})</b> ya tiene video en <code>/cola</code>.\n"
+            f"📅 <b>Próximo hueco libre:</b> {gap['target_label']} → <b>{gap['target_format_label']}</b>"
+        )
+    else:
+        slot_line = (
+            f"📅 <b>Hoy ({gap['today_label']})</b> aún está libre en <code>/cola</code> → "
+            f"<b>{gap['target_format_label']}</b>"
+        )
+
     send_message(
         f"🗞️ <b>Ideas diarias V2 — {len(ideas)} casos nuevos sin repetir</b>\n"
-        "Cada idea se guarda en el historial para no volver a repetirse (la elijas o la descartes).\n"
-        "Elige <b>1 o 2 máximo hoy</b> (espaciados 8h para cuidar el alcance en TikTok):",
+        f"{slot_line}\n"
+        "Toca el botón con ⭐ para crear directo en <b>Todo Auto</b> (1 video/día):",
         config,
     )
-    keyboard = build_topic_step1_keyboard()
+    keyboard = build_topic_step1_keyboard(target_format=target_fmt)
     for idx, idea in enumerate(ideas, start=1):
         send_message(format_idea_card(idx, idea), config, reply_markup=keyboard)
-    print(f"✅ {len(ideas)} ideas diarias nuevas enviadas y registradas en historial.")
+    print(
+        f"✅ {len(ideas)} ideas diarias nuevas ({target_fmt} para {gap['target_label']}) enviadas y registradas en historial."
+    )
     return ideas
 
 
