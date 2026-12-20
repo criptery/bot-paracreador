@@ -152,11 +152,41 @@ jobs:
 
       - name: Persist generated topic and video catalog
         if: always()
+        env:
+          TOPIC_INPUT: ${{ inputs.topic }}
         run: |
-          if [ -f state/ideas_history.json ] || [ -f state/video_catalog.json ]; then
+          if [ -f output/metadata.json ] || [ -f state/ideas_history.json ] || [ -f state/video_catalog.json ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            [ -f state/ideas_history.json ] && git add -f state/ideas_history.json
-            [ -f state/video_catalog.json ] && git add -f state/video_catalog.json
-            git diff --staged --quiet || (git commit -m "chore: update V2 ideas and video catalog [skip ci]" && git pull --rebase origin main && git push)
+            for attempt in 1 2 3; do
+              git fetch origin main || true
+              git checkout origin/main -- state/video_catalog.json state/ideas_history.json 2>/dev/null || true
+              python3 -c '
+          import json, os
+          from pathlib import Path
+          from src.daily_ideas import record_topics_in_history
+          from src.video_catalog import register_generated_video
+          state_dir = Path("state")
+          topic = (os.getenv("TOPIC_INPUT") or "").strip()
+          meta_p = Path("output/metadata.json")
+          if meta_p.exists():
+              meta = json.loads(meta_p.read_text(encoding="utf-8"))
+              register_generated_video(state_dir, os.getenv("GITHUB_RUN_ID", "local"), meta)
+              if not topic:
+                  topic = str(meta.get("topic") or meta.get("titulo") or "").strip()
+          if topic:
+              record_topics_in_history(state_dir, [topic])
+          '
+              [ -f state/ideas_history.json ] && git add -f state/ideas_history.json
+              [ -f state/video_catalog.json ] && git add -f state/video_catalog.json
+              if git diff --staged --quiet; then
+                break
+              fi
+              git commit -m "chore: update V2 ideas and video catalog [skip ci]"
+              if git push origin HEAD:main; then
+                break
+              fi
+              git reset --soft HEAD~1
+              sleep 3
+            done
           fi
