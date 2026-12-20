@@ -248,6 +248,7 @@ class VisualRunState:
     veo_api_clips: int = 0
     estimated_google_usd: float = 0.0
     google_models_cache: dict[str, list[str]] | None = None
+    reference_image_bytes: bytes | None = None
 
     def record(self, label: str) -> None:
         self.source_counts[label] = self.source_counts.get(label, 0) + 1
@@ -535,6 +536,15 @@ def _is_google_billing_or_quota_block(status_code: int, body_text: str) -> bool:
     return False
 
 
+def _encode_reference_jpeg(img: Image.Image) -> bytes:
+    """Compress a visual-bible anchor frame to max 768px JPEG for fast Level-3 multimodal API calls."""
+    copy_im = img.convert("RGB").copy()
+    copy_im.thumbnail((768, 768), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    copy_im.save(buf, format="JPEG", quality=82)
+    return buf.getvalue()
+
+
 def _fetch_gemini_image(
     prompt_en: str,
     config: Config,
@@ -542,6 +552,7 @@ def _fetch_gemini_image(
     biome: str = "mountain",
     topic: str = "",
     scene_idx: int = 0,
+    reference_image_bytes: bytes | None = None,
 ) -> tuple[Image.Image | None, str]:
     """Generate a visually distinct, biome-safe image via Vertex AI (Imagen 3) or AI Studio (Nano Banana)."""
     use_vertex = is_vertex_active(config)
@@ -593,7 +604,9 @@ def _fetch_gemini_image(
             )
             state.disabled_providers.add("google_image")
             return None, ""
-        raw_bytes, vtx_label = vertex_generate_image(full_prompt, aspect, config)
+        raw_bytes, vtx_label = vertex_generate_image(
+            full_prompt, aspect, config, reference_image_bytes=reference_image_bytes
+        )
         if raw_bytes:
             img = Image.open(io.BytesIO(raw_bytes))
             img.load()
@@ -624,7 +637,31 @@ def _fetch_gemini_image(
 
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload_variants: list[tuple[dict, bool]] = []
-        if supports_img_grounding:
+        if reference_image_bytes:
+            b64_ref = base64.b64encode(reference_image_bytes).decode("ascii")
+            ref_parts = [
+                {"inlineData": {"mimeType": "image/jpeg", "data": b64_ref}},
+                {
+                    "text": (
+                        "VISUAL BIBLE REFERENCE ANCHOR: Preserve the EXACT same protagonist face, age, hair, "
+                        "clothing, era, color palette, and 35mm documentary lighting shown in this reference image, "
+                        f"while depicting this new angle/action: {full_prompt}"
+                    )
+                },
+            ]
+            payload_variants.append(
+                (
+                    {
+                        "contents": [{"role": "user", "parts": ref_parts}],
+                        "generationConfig": {
+                            "responseModalities": ["IMAGE"],
+                            "imageConfig": {"aspectRatio": aspect},
+                        },
+                    },
+                    False,
+                )
+            )
+        if supports_img_grounding and not reference_image_bytes:
             payload_variants.append(
                 (
                     {
@@ -1554,10 +1591,17 @@ def _fetch_verified_ai_image(
     scene_idx: int,
     scene_num: int,
     shot_label: str = "A",
+    reference_image_bytes: bytes | None = None,
 ) -> tuple[Image.Image | None, str]:
-    """Generate an AI image via Nano Banana/Imagen 3 and validate it once with Gemini Vision QA."""
+    """Generate an AI image via Nano Banana/Imagen 3 (with optional Level-3 visual reference) and validate once with Vision QA."""
     img, label = _fetch_gemini_image(
-        ai_prompt, config, state, biome=biome, topic=topic, scene_idx=scene_idx
+        ai_prompt,
+        config,
+        state,
+        biome=biome,
+        topic=topic,
+        scene_idx=scene_idx,
+        reference_image_bytes=reference_image_bytes,
     )
     if img is None:
         return None, ""
@@ -1571,7 +1615,13 @@ def _fetch_verified_ai_image(
             f"Single seamless full-bleed 35mm documentary photograph, absolutely zero letters or text, zero panels: {ai_prompt}"
         )
         retry_img, retry_label = _fetch_gemini_image(
-            fix_prompt, config, state, biome=biome, topic=topic, scene_idx=scene_idx + 17
+            fix_prompt,
+            config,
+            state,
+            biome=biome,
+            topic=topic,
+            scene_idx=scene_idx + 17,
+            reference_image_bytes=reference_image_bytes,
         )
         if retry_img is not None:
             return retry_img, f"{retry_label} (QA ✓)"
@@ -1599,10 +1649,11 @@ def _maybe_attach_secondary_long_shot(
     if not prompt_b or config.google_genmedia_mode not in {"nano_banana", "veo_hybrid"}:
         return primary_paths
     ai_prompt_b = (
-        f"{prompt_b}. Visual continuity: {vb_clean}"
+        f"{prompt_b}. Visual Bible: {vb_clean}"
         if vb_clean and vb_clean.lower() not in prompt_b.lower()
         else prompt_b
     )
+    ref_bytes = state.reference_image_bytes if bool(scene.get("mismo_protagonista")) else None
     out_b = temp_dir / f"vis_{scene_idx:02d}_1.jpg"
     try:
         img_b, lbl_b = _fetch_verified_ai_image(
@@ -1615,6 +1666,7 @@ def _maybe_attach_secondary_long_shot(
             scene_idx=scene_idx + 100,
             scene_num=scene_num,
             shot_label="B",
+            reference_image_bytes=ref_bytes,
         )
         if img_b is not None:
             apply_visual_style(img_b, config).save(out_b, quality=95)
@@ -1670,9 +1722,9 @@ def resolve_scene_visuals(
     prompt_en = str(scene.get("prompt_imagen", "")).strip() or topic
     if scene_idx == 0 and (cover_prompt or "").strip():
         prompt_en = cover_prompt.strip()
-    vb_clean = (visual_bible or "").strip()[:180]
+    vb_clean = (visual_bible or "").strip()[:420]
     ai_prompt_en = (
-        f"{prompt_en}. Visual continuity: {vb_clean}"
+        f"{prompt_en}. Visual Bible: {vb_clean}"
         if vb_clean and vb_clean.lower() not in prompt_en.lower()
         else prompt_en
     )
@@ -1710,6 +1762,8 @@ def resolve_scene_visuals(
             veo_prompt = raw_veo if (has_cover_hook or scene.get("prompt_veo")) else (
                 f"Slow cinematic camera motion, {prompt_en}, documentary film style, ambient environmental sound only, no speech"
             )
+            if vb_clean and vb_clean.lower() not in veo_prompt.lower():
+                veo_prompt = f"{veo_prompt}. Visual Bible: {vb_clean[:240]}"
         veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
         try:
             clip_path, veo_label = _fetch_veo_api_clip(
@@ -1782,6 +1836,8 @@ def resolve_scene_visuals(
     # Optional Veo clip on later hero scene only if Scene 1 Veo didn't already use the cap
     if is_hero_scene and not is_hook_scene and config.google_genmedia_mode == "veo_hybrid":
         veo_prompt = str(scene.get("prompt_veo") or "").strip() or prompt_en
+        if vb_clean and vb_clean.lower() not in veo_prompt.lower():
+            veo_prompt = f"{veo_prompt}. Visual Bible: {vb_clean[:240]}"
         veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
         try:
             clip_path, veo_label = _fetch_veo_api_clip(
@@ -1794,9 +1850,10 @@ def resolve_scene_visuals(
         except Exception as exc:
             print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
 
-    # Automated Nano Banana / Imagen 3 (with Gemini Vision QA + 2nd shot for Long videos)
+    # Automated Nano Banana / Imagen 3 (with Level-3 Visual Bible reference + Gemini Vision QA + 2nd shot for Long videos)
     if config.google_genmedia_mode in {"nano_banana", "veo_hybrid"}:
         try:
+            use_ref = bool(scene.get("mismo_protagonista")) and state.reference_image_bytes is not None
             nb_img, nb_label = _fetch_verified_ai_image(
                 ai_prompt_en,
                 str(scene.get("narracion") or ""),
@@ -1807,8 +1864,12 @@ def resolve_scene_visuals(
                 scene_idx=scene_idx,
                 scene_num=scene_num,
                 shot_label="A",
+                reference_image_bytes=state.reference_image_bytes if use_ref else None,
             )
             if nb_img is not None:
+                if state.reference_image_bytes is None and (scene_idx == 0 or bool(scene.get("mismo_protagonista"))):
+                    state.reference_image_bytes = _encode_reference_jpeg(nb_img)
+                    print(f"   📖 Biblia Visual: ancla de referencia capturada (Escena {scene_num:02d})")
                 apply_visual_style(nb_img, config).save(out_path, quality=95)
                 state.successful_images.append(out_path)
                 state.record(nb_label)

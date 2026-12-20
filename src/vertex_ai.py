@@ -173,13 +173,52 @@ def vertex_generate_image(
     full_prompt: str,
     aspect_ratio: str,
     config: Config,
+    reference_image_bytes: bytes | None = None,
 ) -> tuple[bytes | None, str]:
-    """Generate an image on Vertex AI using Imagen 3 (:predict) or Gemini Image (:generateContent)."""
+    """Generate an image on Vertex AI using Gemini Flash Image (when reference_image_bytes is given for Level-3 Visual Bible consistency) or Imagen 3 (:predict)."""
     token, project_id = get_vertex_auth(config)
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     pref_loc = (config.gcp_location or "us-central1").strip()
 
-    # 1) Primary on Vertex AI: Imagen 3 (:predict)
+    # Level-3 Visual Bible: when a protagonist/style reference frame is provided, call multimodal Gemini Flash Image FIRST
+    if reference_image_bytes:
+        b64_ref = base64.b64encode(reference_image_bytes).decode("ascii")
+        ref_prompt = (
+            "VISUAL BIBLE REFERENCE ANCHOR: Preserve the EXACT same protagonist face, age, hair, clothing, "
+            "historical era, color palette, and 35mm documentary lighting shown in this reference image, "
+            f"while creating this new distinct camera angle and scene: {full_prompt}"
+        )
+        for model in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
+            for loc in (pref_loc, "global"):
+                url = vertex_model_url(project_id, loc, model, "generateContent")
+                payload = {
+                    "contents": [
+                        {
+                            "role": "user",
+                            "parts": [
+                                {"inlineData": {"mimeType": "image/jpeg", "data": b64_ref}},
+                                {"text": ref_prompt},
+                            ],
+                        }
+                    ],
+                    "generationConfig": {
+                        "responseModalities": ["IMAGE"],
+                        "imageConfig": {"aspectRatio": aspect_ratio},
+                    },
+                }
+                try:
+                    resp = requests.post(url, headers=headers, json=payload, timeout=90)
+                    if not resp.ok:
+                        continue
+                    for cand in resp.json().get("candidates") or []:
+                        for part in (cand.get("content") or {}).get("parts") or []:
+                            inline = part.get("inlineData") or part.get("inline_data")
+                            if inline and inline.get("data"):
+                                return base64.b64decode(inline["data"]), f"Vertex Gemini Ref ({model})"
+                except Exception:
+                    continue
+
+    # 1) Primary on Vertex AI (text-only): Imagen 3 (:predict)
     imagen_models: list[str] = []
     if config.gemini_image_model and config.gemini_image_model.lower() != "auto" and "imagen" in config.gemini_image_model.lower():
         imagen_models.append(config.gemini_image_model.strip())

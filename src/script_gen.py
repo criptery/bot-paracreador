@@ -773,7 +773,7 @@ def create_script_v2(
             '  "sujeto_visual_principal": "Nombre real exacto en Wikipedia del protagonista/icono visual #1 que DEBE aparecer en imagen real o recreación fiel (ej. Nuestra Señora de Guadalupe)",\n'
             '  "tipo_bioma": "EXACTAMENTE uno de: desert, forest, mountain, ocean, urban, medieval, ruins, arctic",\n'
             '  "entorno_visual": "Ancla geográfica breve en inglés (ej. 16th century Tepeyac hill Mexico City)",\n'
-            '  "biblia_visual": "1 concise English sentence defining consistent era, color palette, lighting, and protagonist look across all scenes",\n'
+            '  "biblia_visual": "Detailed English visual bible (max 380 chars): PROTAGONIST (exact age, face/hair, fixed clothing that NEVER changes across scenes, or \'none\' if place/object); ERA & SETTING (exact year/decade & location); PALETTE & CAMERA (exact color grading, lighting, 35mm lens/grain)",\n'
             '  "prompt_portada": "Single unmistakable cinematic 35mm cover-hook image prompt in English synthesizing the CENTRAL SUBJECT of the entire video (e.g. a frightened 3-year-old toddler in pajamas standing alone amid towering misty Montana pines with distant rescue flashlight beams, OR a glowing UFO hovering over dark coastal waves). Place the central subject clearly in the center/lower-center with darker atmospheric headroom at top for title legibility; zero text, zero collage",\n'
             '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Villa de Guadalupe, Ciudad de México)",\n'
             '  "ubicacion_etiqueta": "LUGAR EN MAYÚSCULAS (máx 24 chars, ej. TEPEYAC, MÉXICO)",\n'
@@ -888,6 +888,7 @@ def create_script_v2(
             "CUIDADO EDITORIAL DOCUMENTAL: cuando un dato venga de reportes, expedientes abiertos o leyendas sin prueba concluyente, usa formulaciones claras como 'se afirma', 'según testigos', 'reportan' o 'la tradición cuenta' (sin vender teorías como hechos probados).",
             "CAPTIONS SIN APERTURAS FLOJAS: en TODOS los campos de 'plataformas.*.descripcion', PROHIBIDO empezar con 'Investigamos…', 'Analizamos…', 'Exploramos…', 'Descubre…', 'Te contamos…' o 'En document_ai…'. Abre directo con el gancho o pregunta más rara del caso.",
             "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica la historia (y en otra únicamente si viaja a OTRA ciudad/país distinto).",
+            "BIBLIA VISUAL Y CONTINUIDAD DE PROTAGONISTA: marca 'mismo_protagonista': true ÚNICAMENTE en las escenas donde el protagonista central humano/entidad aparece visiblemente en cámara (para mantener su mismo rostro y ropa por referencia visual), y false en paisajes, mapas o documentos.",
         ]
         if is_mistico:
             focus_tail = (
@@ -970,6 +971,7 @@ def create_script_v2(
             '      "search_query": "Concrete real place or historical object name (or empty)",\n'
             '      "capitulo": "RÓTULO BREVE EN MAYÚSCULAS",\n'
             '      "pie_foto": "",\n'
+            '      "mismo_protagonista": false,\n'
             '      "ubicacion_mapa": "Solo si esta escena introduce un lugar geográfico NUEVO, si no deja vacío"\n'
             "    }\n"
             "  ]\n}"
@@ -1048,7 +1050,7 @@ def create_script_v2(
                 "sujeto_visual_principal": raw_subj,
                 "tipo_bioma": raw_biome if raw_biome in VALID_BIOMES else "",
                 "entorno_visual": str(data.get("entorno_visual") or "").strip(),
-                "biblia_visual": str(data.get("biblia_visual") or "").strip()[:220],
+                "biblia_visual": str(data.get("biblia_visual") or "").strip()[:420],
                 "prompt_portada": str(data.get("prompt_portada") or "").strip()[:360],
                 "ubicacion_lugar": str(data.get("ubicacion_lugar") or loc_default).strip(),
                 "ubicacion_etiqueta": str(data.get("ubicacion_etiqueta") or loc_default).strip().upper()[:26],
@@ -1109,6 +1111,7 @@ def create_script_v2(
                     "search_query": str(sc.get("search_query", "")).strip(),
                     "capitulo": str(sc.get("capitulo", "")).strip()[:34],
                     "pie_foto": str(sc.get("pie_foto", "")).strip()[:48],
+                    "mismo_protagonista": bool(sc.get("mismo_protagonista", False)),
                     "ubicacion_mapa": str(sc.get("ubicacion_mapa", "")).strip()[:44],
                 }
             )
