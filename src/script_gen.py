@@ -777,7 +777,7 @@ def create_script_v2(
             '  "protagonista_visual": "Exact English physical description of the recurring human protagonist (age, face/hair, fixed period clothing) ONLY if a human recurs across scenes, else empty string",\n'
             '  "prompt_portada": "Single unmistakable cinematic 35mm cover-hook image prompt in English synthesizing the CENTRAL SUBJECT of the entire video (e.g. a frightened 3-year-old toddler in pajamas standing alone amid towering misty Montana pines with distant rescue flashlight beams, OR a glowing UFO hovering over dark coastal waves). Place the central subject clearly in the center/lower-center with darker atmospheric headroom at top for title legibility; zero text, zero collage",\n'
             '  "ubicacion_lugar": "Lugar real para geocodificar en mapa (ej. Villa de Guadalupe, Ciudad de México)",\n'
-            '  "ubicacion_etiqueta": "CIUDAD Y PAÍS/ESTADO EN MAYÚSCULAS SIN ABREVIATURAS INVENTADAS (máx 26 chars, ej. PASCAGOULA, EE. UU. o TEPEYAC, MÉXICO — PROHIBIDO siglas inventadas como MTO.)",\n'
+            '  "ubicacion_etiqueta": "CIUDAD Y PAÍS/ESTADO EN MAYÚSCULAS SIN ABREVIATURAS INVENTADAS (máx 30 chars, ej. ROANOKE, EE. UU. o TEPEYAC, MÉXICO — PROHIBIDO siglas inventadas como MTO.)",\n'
             '  "pregunta_gancho": "Titular gancho COMPLETO de 3 a 6 palabras gigantes de alto impacto (máx 44 chars en 16:9, máx 54 chars en 9:16; que se entienda solo sin cortarse)",\n'
             '  "epoca_o_dato": "Año o dato breve (ej. DICIEMBRE 1531)",\n'
             '  "pregunta_debate": "Pregunta de ELECCIÓN REAL de 2 o 3 opciones concretas (ej. ¿Fe, arte o algo que aún no sabemos explicar? — PROHIBIDO preguntar genéricamente qué opinas)",\n'
@@ -981,17 +981,23 @@ def create_script_v2(
         best_data: dict[str, Any] = {}
         best_scenes: list[dict[str, Any]] = []
         best_avg_words = 0.0
-        min_avg_target = max(23.0, float(config.words_per_scene_min) - 5.0)
+        min_avg_target = (
+            max(44.0, float(config.words_per_scene_min) - 4.0)
+            if config.is_long
+            else max(23.0, float(config.words_per_scene_min) - 5.0)
+        )
+        target_dur_str = "~5:00 min (documental largo de YouTube)" if config.is_long else "~1:50 min"
+        target_sent_str = "3 a 4 oraciones completas y detalladas" if config.is_long else "2 a 3 oraciones completas"
         retry_reason = ""
         for batch_attempt in range(3):
             attempt_prompt = base_prompt
             if batch_attempt > 0 and retry_reason == "short_words":
                 attempt_prompt += (
-                    f"\n\nCORRECCIÓN DE PROFUNDIDAD (intento {batch_attempt + 1}): tu borrador anterior promedió solo "
-                    f"{best_avg_words:.0f} palabras por escena (demasiado breve y dejó detalles fuera). "
-                    f"Reescribe las {count} escenas con {config.words_per_scene_min}-{config.words_per_scene_max} palabras "
-                    f"CADA UNA (2 a 3 oraciones completas por escena) para alcanzar ~1:50 min, desarrollando bien el caso, "
-                    "el detalle viral/inquietante y las teorías."
+                    f"\n\nCORRECCIÓN CRÍTICA DE EXTENSIÓN (intento {batch_attempt + 1}): tu borrador anterior promedió solo "
+                    f"{best_avg_words:.0f} palabras por escena (demasiado breve). "
+                    f"REESCRIBE las {count} escenas con {config.words_per_scene_min}-{config.words_per_scene_max} palabras "
+                    f"CADA UNA ({target_sent_str} por escena) para alcanzar {target_dur_str}, desarrollando a fondo los hechos "
+                    "documentados, testimonios, cronología, contexto histórico y teorías sin repetir ideas entre escenas."
                 )
             elif batch_attempt > 0:
                 attempt_prompt += (
@@ -1017,7 +1023,8 @@ def create_script_v2(
                 best_scenes = valid_raw
                 best_avg_words = avg_words
             if len(valid_raw) >= count:
-                if count >= 6 and batch_attempt == 0 and avg_words < min_avg_target:
+                max_expand_attempts = 2 if config.is_long else 1
+                if count >= 6 and batch_attempt < max_expand_attempts and avg_words < min_avg_target:
                     retry_reason = "short_words"
                     print(
                         f"   ℹ️ Guion demasiado breve ({avg_words:.1f} palabras/escena < {min_avg_target:.0f}); "
@@ -1055,7 +1062,7 @@ def create_script_v2(
                 "protagonista_visual": str(data.get("protagonista_visual") or "").strip()[:260],
                 "prompt_portada": str(data.get("prompt_portada") or "").strip()[:360],
                 "ubicacion_lugar": str(data.get("ubicacion_lugar") or loc_default).strip(),
-                "ubicacion_etiqueta": str(data.get("ubicacion_etiqueta") or loc_default).strip().upper()[:26],
+                "ubicacion_etiqueta": str(data.get("ubicacion_etiqueta") or loc_default).strip().upper()[:32],
                 "pregunta_gancho": _clean_cover_hook(
                     str(data.get("pregunta_gancho") or ""),
                     str(data.get("titulo") or topic),

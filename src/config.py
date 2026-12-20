@@ -147,7 +147,7 @@ class Config:
     veo_api_model: str = _env("VEO_API_MODEL", "auto")
     veo_api_max_clips: int = int(_env("VEO_API_MAX_CLIPS", "0"))
     veo_api_duration_sec: int = int(_env("VEO_API_DURATION_SEC", "4"))
-    google_api_max_usd_per_video: float = float(_env("GOOGLE_API_MAX_USD_PER_VIDEO", "3.50"))
+    google_api_max_usd_per_video: float = float(_env("GOOGLE_API_MAX_USD_PER_VIDEO", "4.50"))
     enable_image_search_grounding: bool = _env("ENABLE_IMAGE_SEARCH_GROUNDING", "true").lower() == "true"
     enable_vision_qa: bool = _env("ENABLE_VISION_QA", "true").lower() == "true"
 
