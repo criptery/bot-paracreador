@@ -18,7 +18,7 @@ import requests
 from .config import Config, load_config
 from .pipeline_publish import run_publish
 from .telegram_client import send_message
-from .video_catalog import load_video_catalog, mark_video_discarded, register_generated_video
+from .video_catalog import load_video_catalog, mark_video_discarded, record_generated_video
 
 QUEUE_FILENAME = "publish_queue.json"
 DEFAULT_STORY_DELAY_H = 4.0
@@ -251,7 +251,7 @@ def enqueue_video_sequence(
                 if meta_p.exists():
                     meta_obj = json.loads(meta_p.read_text(encoding="utf-8"))
                     if isinstance(meta_obj, dict):
-                        register_generated_video(state_dir, rid, meta_obj)
+                        record_generated_video(state_dir, meta_obj, rid)
                         cat_rec = _lookup_catalog_record(state_dir, rid)
         except Exception:
             pass
