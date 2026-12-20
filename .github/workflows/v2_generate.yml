@@ -79,10 +79,11 @@ jobs:
       GOOGLE_GENMEDIA_MODE: ${{ vars.GOOGLE_GENMEDIA_MODE || 'nano_banana' }}
       GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'auto' }}
       VEO_API_MODEL: ${{ vars.VEO_API_MODEL || 'auto' }}
-      VEO_API_MAX_CLIPS: ${{ vars.VEO_API_MAX_CLIPS || '1' }}
+      VEO_API_MAX_CLIPS: ${{ vars.VEO_API_MAX_CLIPS || '0' }}
       VEO_API_DURATION_SEC: ${{ vars.VEO_API_DURATION_SEC || '4' }}
-      GOOGLE_API_MAX_USD_PER_VIDEO: ${{ vars.GOOGLE_API_MAX_USD_PER_VIDEO || '1.10' }}
+      GOOGLE_API_MAX_USD_PER_VIDEO: ${{ vars.GOOGLE_API_MAX_USD_PER_VIDEO || '3.50' }}
       ENABLE_IMAGE_SEARCH_GROUNDING: ${{ vars.ENABLE_IMAGE_SEARCH_GROUNDING || 'true' }}
+      ENABLE_VISION_QA: ${{ vars.ENABLE_VISION_QA || 'true' }}
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
