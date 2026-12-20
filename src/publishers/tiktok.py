@@ -227,7 +227,7 @@ def publish_tiktok_photo_post(video_path: Path, metadata: dict[str, Any], config
 
     if proxy_url:
         slides = [post_img]
-        for idx in range(1, 4):
+        for idx in range(1, 6):
             cand = video_path.with_name(f"carousel_{idx:02d}.jpg")
             if cand.exists():
                 slides.append(cand)
