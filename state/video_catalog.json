@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-20T14:23:20+00:00",
-  "total": 76,
+  "updated_at": "2026-12-20T15:58:19+00:00",
+  "total": 77,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1640,6 +1640,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-19T15:57:36+00:00",
       "expires_at": "2027-03-19T15:57:36+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50646402483",
+      "titulo": "El terrorífico encuentro en el río Pascagoula de 1973",
+      "topic": "El encuentro de Pascagoula de Charles Hickson y Calvin Parker (Pascagoula, Misisipi, 11 de octubre de 1973 — dos trabajadores pesqueros repo",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 101.29,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-20T15:58:19+00:00",
+      "expires_at": "2027-03-20T15:58:19+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
