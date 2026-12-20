@@ -600,6 +600,7 @@ const ArchivalMediaCard: React.FC<{
   readonly narrativeTone: "tecnico" | "mistico";
 }> = ({
   mediaSrc,
+  secondaryMediaSrc,
   isVideo,
   keepVideoAudio,
   isFullBleedHook,
@@ -734,6 +735,7 @@ const ArchivalMediaCard: React.FC<{
 
 const FullFrameDocumentaryStage: React.FC<{
   readonly mediaSrc: string;
+  readonly secondaryMediaSrc?: string;
   readonly isVideo: boolean;
   readonly keepVideoAudio: boolean;
   readonly isLandscapePhoto: boolean;
@@ -751,6 +753,7 @@ const FullFrameDocumentaryStage: React.FC<{
   readonly sceneDurationFrames: number;
 }> = ({
   mediaSrc,
+  secondaryMediaSrc,
   isVideo,
   keepVideoAudio,
   isLandscapePhoto,
@@ -771,8 +774,20 @@ const FullFrameDocumentaryStage: React.FC<{
   const { fps, width, height } = useVideoConfig();
 
   const mediaUrl = mediaSrc ? staticFile(mediaSrc) : "";
+  const secondaryUrl = secondaryMediaSrc ? staticFile(secondaryMediaSrc) : "";
   const safeDuration = Math.max(2, sceneDurationFrames);
   const isPixel = visualStyle === "retro16" || visualStyle === "pokemon";
+
+  // 2-shot cut at 50% of Long scenes so visuals refresh every ~8-10 seconds
+  const hasSecondaryShot = Boolean(secondaryUrl) && !isVideo && !isContextMap && safeDuration >= fps * 8;
+  const cutFrame = Math.floor(safeDuration * 0.5);
+  const crossDur = Math.max(4, Math.round(0.32 * fps));
+  const secondaryOpacity = hasSecondaryShot
+    ? interpolate(frame, [cutFrame - Math.floor(crossDur / 2), cutFrame + Math.ceil(crossDur / 2)], [0, 1], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
 
   // Stepped 8fps frame quantization for authentic retro16 / pokemon hardware feel
   const camFrame = isPixel ? Math.floor(frame / 3) * 3 : frame;
@@ -894,7 +909,30 @@ const FullFrameDocumentaryStage: React.FC<{
             }}
           />
         ) : mediaUrl ? (
-          <Img src={mediaUrl} style={imgStyle} />
+          <>
+            <Img src={mediaUrl} style={imgStyle} />
+            {hasSecondaryShot && secondaryOpacity > 0.01 ? (
+              <Img
+                src={secondaryUrl}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  imageRendering: isPixel ? "pixelated" : undefined,
+                  opacity: secondaryOpacity,
+                  scale: `${interpolate(
+                    Math.max(0, camFrame - cutFrame),
+                    [0, Math.max(1, safeDuration - cutFrame)],
+                    [1.08, 1.0],
+                    { extrapolateRight: "clamp" },
+                  )}`,
+                  translate: `${-camX * 0.85}px ${-camY * 0.7}px`,
+                }}
+              />
+            ) : null}
+          </>
         ) : null}
 
         {/* Per-style atmospheric overlays */}
@@ -1188,7 +1226,7 @@ const KineticCaptions: React.FC<{
             display: "flex",
             flexWrap: "nowrap",
             justifyContent: "center",
-            gap: 12,
+            gap: isLong ? 20 : 18,
           }}
         >
           {lineWordIndices.map((wi: number) => {
@@ -1200,8 +1238,10 @@ const KineticCaptions: React.FC<{
               <span
                 key={wi}
                 style={{
+                  display: "inline-block",
+                  padding: "0 2px",
                   color: isActive ? activeColor : isPast ? "#FFFFFF" : "#E2E8F0",
-                  scale: isActive ? "1.06" : "1",
+                  scale: isActive ? "1.03" : "1",
                   textShadow:
                     "0 4px 0 rgba(0,0,0,0.95), 0 -2px 0 rgba(0,0,0,0.95), 3px 0 0 rgba(0,0,0,0.95), -3px 0 0 rgba(0,0,0,0.95), 0 8px 18px rgba(0,0,0,0.85)",
                 }}
@@ -1300,7 +1340,7 @@ export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
           : isMidMapBeat
             ? Math.min(Math.floor(sceneDur * 0.35), Math.round(1.05 * compFps))
             : 0;
-        const showActBadge = arrIdx === 1 || arrIdx === 4 || arrIdx === 7;
+        const showActBadge = isLong && (arrIdx === 0 || arrIdx === 4 || arrIdx === 8 || arrIdx === 12);
 
         return (
           <Sequence
@@ -1346,6 +1386,7 @@ export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
             ) : (
               <FullFrameDocumentaryStage
                 mediaSrc={scene.mediaSrc || ""}
+                secondaryMediaSrc={scene.secondaryMediaSrc || ""}
                 isVideo={Boolean(scene.isVideo)}
                 keepVideoAudio={Boolean(scene.keepVideoAudio)}
                 isLandscapePhoto={Boolean(scene.isLandscapePhoto)}
