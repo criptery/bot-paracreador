@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-20T17:13:06Z",
+  "updated_at": "2026-12-20T17:14:15Z",
   "items": [
     {
       "id": "50081201880:posts",
@@ -78,6 +78,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-20T17:13:06Z"
+    },
+    {
+      "id": "50653206934:video",
+      "run_id": "50653206934",
+      "title": "El fraude OVNI que engañó al mundo con maquetas",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-23T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-20T17:14:15Z"
+    },
+    {
+      "id": "50653206934:stories",
+      "run_id": "50653206934",
+      "title": "El fraude OVNI que engañó al mundo con maquetas",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-23T03:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-20T17:14:15Z"
+    },
+    {
+      "id": "50653206934:posts",
+      "run_id": "50653206934",
+      "title": "El fraude OVNI que engañó al mundo con maquetas",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-23T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-20T17:14:15Z"
     },
     {
       "id": "49982730124:posts",
