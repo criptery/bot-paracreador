@@ -1394,7 +1394,7 @@ export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
                 isLastScene={arrIdx === scenes.length - 1}
                 showActBadge={showActBadge}
                 actHeadline={scene.headline || ""}
-                epocaText={props.epocaText || ""}
+                epocaText={arrIdx === 0 ? (props.epocaText || "") : ""}
                 locationLabel={props.locationLabel || ""}
                 visualStyle={activeStyle}
                 narrativeTone={activeTone}
