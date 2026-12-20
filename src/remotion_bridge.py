@@ -146,6 +146,12 @@ def prepare_remotion_bundle(
 
     cursor_frame = cover_frames
     remotion_scenes: list[dict[str, Any]] = []
+    total_scenes_cnt = len(scene_assets)
+    act_sfx_indices = (
+        {1, 5, 9, 13}
+        if config.is_long
+        else {1, max(2, (total_scenes_cnt // 2) + 1)}
+    )
     for item in scene_assets:
         idx = int(item["index"])
         dur_sec = float(item["duration"])
@@ -154,17 +160,21 @@ def prepare_remotion_bundle(
         audio_src_path: Path = item["audio_path"]
         dst_audio = run_public / f"audio_{idx:02d}{audio_src_path.suffix.lower() or '.mp3'}"
         shutil.copy2(audio_src_path, dst_audio)
-        # Inject a crisp 0.70s cinematic sub-bass whoosh/impact SFX at t=0s on Scene 1 (Muse-style 0-3s hook punch!)
-        if idx == 1:
+        # Inject crisp 0.70s sub-bass whoosh at t=0s (Scene 1) and subtle act-transition boom on act boundaries
+        if idx in act_sfx_indices:
             try:
-                sfx_out = run_public / f"audio_01_whoosh{dst_audio.suffix}"
+                is_hook_sfx = idx == 1
+                noise_amp = "0.35" if is_hook_sfx else "0.20"
+                boom_vol = "0.28" if is_hook_sfx else "0.18"
+                boom_freq = "58" if is_hook_sfx else "50"
+                sfx_out = run_public / f"audio_{idx:02d}_sfx{dst_audio.suffix}"
                 sfx_cmd = [
                     "ffmpeg", "-y",
                     "-i", str(dst_audio),
                     "-f", "lavfi", "-t", "0.75",
-                    "-i", "anoisesrc=color=pink:r=44100:a=0.35,bandpass=f=480:w=2.0,afade=t=in:st=0:d=0.18,afade=t=out:st=0.22:d=0.50",
+                    "-i", f"anoisesrc=color=pink:r=44100:a={noise_amp},bandpass=f=480:w=2.0,afade=t=in:st=0:d=0.18,afade=t=out:st=0.22:d=0.50",
                     "-f", "lavfi", "-t", "0.55",
-                    "-i", "sine=frequency=58:sample_rate=44100,afade=t=in:st=0:d=0.04,afade=t=out:st=0.10:d=0.45,volume=0.28",
+                    "-i", f"sine=frequency={boom_freq}:sample_rate=44100,afade=t=in:st=0:d=0.04,afade=t=out:st=0.10:d=0.45,volume={boom_vol}",
                     "-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[sfx];[0:a][sfx]amix=inputs=2:duration=first:normalize=0[out]",
                     "-map", "[out]",
                     "-c:a", "libmp3lame" if dst_audio.suffix.lower() == ".mp3" else "aac",
@@ -207,6 +217,13 @@ def prepare_remotion_bundle(
                 except Exception:
                     keep_video_audio = False
 
+        secondary_rel = ""
+        sec_path: Path | None = item.get("secondary_media_path")
+        if sec_path is not None and sec_path.exists() and not is_video:
+            dst_sec = run_public / f"media_{idx:02d}_b{sec_path.suffix.lower() or '.jpg'}"
+            shutil.copy2(sec_path, dst_sec)
+            secondary_rel = f"run/{dst_sec.name}"
+
         remotion_scenes.append(
             {
                 "index": idx,
@@ -216,6 +233,7 @@ def prepare_remotion_bundle(
                 "subtitle": str(item.get("subtitle") or ""),
                 "audioSrc": f"run/{dst_audio.name}",
                 "mediaSrc": media_rel,
+                "secondaryMediaSrc": secondary_rel,
                 "isVideo": is_video,
                 "keepVideoAudio": keep_video_audio,
                 "isFullBleedHook": bool(item.get("is_full_bleed_hook")),

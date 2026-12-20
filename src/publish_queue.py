@@ -25,7 +25,15 @@ DEFAULT_STORY_DELAY_H = 4.0
 DEFAULT_POST_DELAY_H = 21.0
 DEFAULT_VIDEO_GAP_H = 11.0
 DEFAULT_TZ_OFFSET_H = -6  # America/Mexico_City (UTC-6)
-DEFAULT_SHORT_SLOTS = ("08:30", "19:30")
+# Weekly 1-video/day editorial calendar (Python weekday: 0=Mon .. 6=Sun)
+# Aligned to :30 slots so the hourly Cloudflare Cron (:28) triggers right on time.
+WEEKLY_FORMAT_WEEKDAYS: dict[str, tuple[int, ...]] = {
+    "micro": (0, 3),      # Lunes, Jueves (19:30)
+    "short": (1, 4, 6),   # Martes, Viernes, Domingo (19:30)
+    "long": (2, 5),       # Miércoles, Sábado (14:30)
+}
+DEFAULT_MICRO_SLOTS = ("19:30",)
+DEFAULT_SHORT_SLOTS = ("19:30",)
 DEFAULT_LONG_SLOTS = ("14:30",)
 
 
@@ -40,14 +48,21 @@ def _next_fixed_video_slot_utc(
     *,
     tz_offset_hours: int = DEFAULT_TZ_OFFSET_H,
     slots_local: tuple[str, ...] = DEFAULT_SHORT_SLOTS,
+    allowed_weekdays: tuple[int, ...] | None = None,
+    occupied_local_days: set[str] | None = None,
 ) -> datetime.datetime:
-    """Return the earliest upcoming local slot (e.g. 08:30 or 19:30 UTC-6) not yet occupied in the queue."""
+    """Return the earliest upcoming local slot matching allowed_weekdays with max 1 item/day."""
     tz = datetime.timezone(datetime.timedelta(hours=tz_offset_hours))
     now_local = now_utc.astimezone(tz)
     parsed_slots = sorted(_parse_slot_hm(s) for s in slots_local)
     min_allowed = now_utc - datetime.timedelta(minutes=5)
-    for day_offset in range(0, 120):
+    occ_days = occupied_local_days or set()
+    for day_offset in range(0, 180):
         day = now_local.date() + datetime.timedelta(days=day_offset)
+        if allowed_weekdays is not None and day.weekday() not in allowed_weekdays:
+            continue
+        if day.isoformat() in occ_days:
+            continue
         for hh, mm in parsed_slots:
             cand_local = datetime.datetime(day.year, day.month, day.day, hh, mm, 0, tzinfo=tz)
             cand_utc = cand_local.astimezone(datetime.timezone.utc)
@@ -64,22 +79,18 @@ def _aligned_story_and_post_utc(
     video_format: str = "short",
     tz_offset_hours: int = DEFAULT_TZ_OFFSET_H,
 ) -> tuple[datetime.datetime, datetime.datetime]:
-    """Place Story and Post at peak daytime :30 hours aligned with 08:30 (short), 14:30 (long), and 19:30 (short)."""
+    """Place Story same day and Post next day at 12:30 (max 1 Video + 1 Story + 1 Post/day):
+      - Micro / Short (19:30) -> Story 21:30 -> Post next day 12:30
+      - Long (14:30)          -> Story 18:30 -> Post next day 12:30
+    """
     tz = datetime.timezone(datetime.timedelta(hours=tz_offset_hours))
     v_local = video_due_utc.astimezone(tz)
     next_day = v_local.date() + datetime.timedelta(days=1)
     if (video_format or "short").lower() == "long" or (12 <= v_local.hour < 17):
-        # Afternoon Long (14:30) -> Story 17:30 (+3h) -> Post next day 13:30 (+23h)
-        story_local = datetime.datetime(v_local.year, v_local.month, v_local.day, 17, 30, 0, tzinfo=tz)
-        post_local = datetime.datetime(next_day.year, next_day.month, next_day.day, 13, 30, 0, tzinfo=tz)
-    elif v_local.hour < 12:
-        # Morning Short (08:30) -> Story 12:30 (+4h) -> Post next day 10:30 (+26h)
-        story_local = datetime.datetime(v_local.year, v_local.month, v_local.day, 12, 30, 0, tzinfo=tz)
-        post_local = datetime.datetime(next_day.year, next_day.month, next_day.day, 10, 30, 0, tzinfo=tz)
+        story_local = datetime.datetime(v_local.year, v_local.month, v_local.day, 18, 30, 0, tzinfo=tz)
     else:
-        # Evening Short (19:30) -> Story 22:30 (+3h) -> Post next day 16:30 (+21h)
-        story_local = datetime.datetime(v_local.year, v_local.month, v_local.day, 22, 30, 0, tzinfo=tz)
-        post_local = datetime.datetime(next_day.year, next_day.month, next_day.day, 16, 30, 0, tzinfo=tz)
+        story_local = datetime.datetime(v_local.year, v_local.month, v_local.day, 21, 30, 0, tzinfo=tz)
+    post_local = datetime.datetime(next_day.year, next_day.month, next_day.day, 12, 30, 0, tzinfo=tz)
     return story_local.astimezone(datetime.timezone.utc), post_local.astimezone(datetime.timezone.utc)
 
 
@@ -235,18 +246,44 @@ def enqueue_video_sequence(
     cat_title = str((cat_rec or {}).get("titulo") or (cat_rec or {}).get("topic") or "").strip()
     resolved_title = (title or "").strip() or cat_title or f"Video {rid}"
     video_format = str((cat_rec or {}).get("video_format") or "short").strip().lower()
-    target_slots = long_slots_local if video_format == "long" else short_slots_local
+    if video_format == "long":
+        target_slots = long_slots_local
+        target_weekdays = WEEKLY_FORMAT_WEEKDAYS["long"]
+    elif video_format == "micro":
+        target_slots = DEFAULT_MICRO_SLOTS
+        target_weekdays = WEEKLY_FORMAT_WEEKDAYS["micro"]
+    else:
+        target_slots = short_slots_local
+        target_weekdays = WEEKLY_FORMAT_WEEKDAYS["short"]
 
     vid_arg, st_arg, po_arg, _skipped = _compute_missing_steps(cat_rec, config=config)
     if not (vid_arg or st_arg or po_arg):
         return [], False
 
+    tz = datetime.timezone(datetime.timedelta(hours=tz_offset_hours))
     occupied_vid_slots: set[str] = set()
+    occupied_vid_days: set[str] = set()
+    occupied_post_days: set[str] = set()
+    occupied_story_days: set[str] = set()
     for it in items:
-        if it.get("step") == "video" and it.get("status") in {"pending", "done"}:
-            ref_iso = str(it.get("due_at") or "").strip()
-            if ref_iso:
-                occupied_vid_slots.add(ref_iso)
+        if it.get("status") not in {"pending", "done"}:
+            continue
+        ref_iso = str(it.get("due_at") or "").strip()
+        if not ref_iso:
+            continue
+        try:
+            local_day = _parse_iso(ref_iso).astimezone(tz).date().isoformat()
+        except Exception:
+            local_day = ""
+        step_name = str(it.get("step") or "")
+        if step_name == "video":
+            occupied_vid_slots.add(ref_iso)
+            if local_day:
+                occupied_vid_days.add(local_day)
+        elif step_name == "posts" and local_day:
+            occupied_post_days.add(local_day)
+        elif step_name == "stories" and local_day:
+            occupied_story_days.add(local_day)
 
     new_items: list[dict[str, Any]] = []
     if vid_arg is not None:
@@ -255,6 +292,8 @@ def enqueue_video_sequence(
             cur_now,
             tz_offset_hours=tz_offset_hours,
             slots_local=target_slots,
+            allowed_weekdays=target_weekdays,
+            occupied_local_days=occupied_vid_days,
         )
         new_items.append(
             {
@@ -274,15 +313,20 @@ def enqueue_video_sequence(
             base_due, video_format=video_format, tz_offset_hours=tz_offset_hours
         )
     else:
-        # Video already published -> place remaining Stories/Posts in the next clean daytime slots
+        # Video already published -> place remaining Stories/Posts in next free days (max 1/day, never stacking)
         story_due = _next_fixed_video_slot_utc(
-            set(), cur_now, tz_offset_hours=tz_offset_hours, slots_local=("12:30", "17:30", "22:30")
+            set(),
+            cur_now,
+            tz_offset_hours=tz_offset_hours,
+            slots_local=("18:30", "21:30"),
+            occupied_local_days=occupied_story_days,
         )
         post_due = _next_fixed_video_slot_utc(
             set(),
             (story_due + datetime.timedelta(hours=2)) if st_arg else cur_now,
             tz_offset_hours=tz_offset_hours,
-            slots_local=("10:30", "13:30", "16:30"),
+            slots_local=("12:30",),
+            occupied_local_days=occupied_post_days,
         )
 
     if st_arg is not None:

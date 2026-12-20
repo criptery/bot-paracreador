@@ -441,3 +441,63 @@ def vertex_generate_video(
         errors.append(f"{model}@{loc}: respuesta sin bytesBase64Encoded")
 
     raise RuntimeError(" | ".join(errors[-3:]) or "Vertex Veo no disponible")
+
+
+def vertex_inspect_image(
+    img_jpeg_bytes: bytes,
+    narration: str,
+    prompt_en: str,
+    config: Config,
+) -> tuple[bool, str]:
+    """Fast Vision QA on Vertex AI (Gemini Flash Lite). Returns (ok, reason). Fails open on network errors."""
+    if not img_jpeg_bytes:
+        return True, ""
+    token, project_id = get_vertex_auth(config)
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    pref_loc = (config.gcp_location or "us-central1").strip()
+    b64_img = base64.b64encode(img_jpeg_bytes).decode("ascii")
+    qa_prompt = (
+        "You are a strict documentary visual quality inspector. Inspect this frame against the narration.\n"
+        f"NARRATION: {(narration or '')[:260]}\n"
+        f"INTENDED SHOT: {(prompt_en or '')[:220]}\n\n"
+        "Mark ok=false ONLY if there is a CLEAR defect:\n"
+        "1. Split-screen, multi-panel grid, collage, or picture-in-picture border.\n"
+        "2. Prominent garbled/misspelled AI gibberish text, letters, or watermarks.\n"
+        "3. Obvious literal pun or completely off-topic subject (e.g., a pocket watch when narrating 'Time magazine', "
+        "or modern politicians/offices for a historical/forest/paranormal scene).\n"
+        "Otherwise mark ok=true.\n"
+        'Return ONLY valid JSON: {"ok": true, "reason": "short reason in English if false, empty if true"}'
+    )
+    payload: dict[str, Any] = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"inlineData": {"mimeType": "image/jpeg", "data": b64_img}},
+                    {"text": qa_prompt},
+                ],
+            }
+        ],
+        "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
+    }
+    for model in ("gemini-2.5-flash-lite", "gemini-2.5-flash"):
+        for loc in (pref_loc, "global"):
+            url = vertex_model_url(project_id, loc, model, "generateContent")
+            try:
+                resp = requests.post(url, headers=headers, json=payload, timeout=22)
+                if not resp.ok:
+                    continue
+                cands = resp.json().get("candidates") or []
+                if not cands:
+                    continue
+                parts = (cands[0].get("content") or {}).get("parts") or []
+                raw = "".join(str(p.get("text", "")) for p in parts).strip()
+                if not raw:
+                    continue
+                raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict) and "ok" in parsed:
+                    return bool(parsed.get("ok")), str(parsed.get("reason") or "").strip()[:140]
+            except Exception:
+                continue
+    return True, ""

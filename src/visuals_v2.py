@@ -18,7 +18,12 @@ import requests
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from .config import Config
-from .vertex_ai import is_vertex_active, vertex_generate_image, vertex_generate_video
+from .vertex_ai import (
+    is_vertex_active,
+    vertex_generate_image,
+    vertex_generate_video,
+    vertex_inspect_image,
+)
 
 USER_AGENT = "DocumentAIBotV2/2.1 (hybrid Google AI Pro documentary pipeline)"
 VIDEO_EXTS = (".mp4", ".mov", ".webm")
@@ -1481,6 +1486,147 @@ def _fetch_wikimedia_entity_photo(
     return _fetch_wikipedia_real_photo(archive_entities, biome, topic, state)
 
 
+def _inspect_visual_with_vision(
+    img: Image.Image,
+    narration: str,
+    prompt_en: str,
+    config: Config,
+) -> tuple[bool, str]:
+    """Run lightweight Gemini Vision QA to reject split-screens, garbled text, or off-topic puns."""
+    if not getattr(config, "enable_vision_qa", True):
+        return True, ""
+    try:
+        thumb = img.convert("RGB").copy()
+        thumb.thumbnail((512, 512), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        thumb.save(buf, format="JPEG", quality=78)
+        jpg_bytes = buf.getvalue()
+
+        if is_vertex_active(config):
+            return vertex_inspect_image(jpg_bytes, narration, prompt_en, config)
+
+        if config.gemini_api_key:
+            import json as _json
+
+            b64_img = base64.b64encode(jpg_bytes).decode("ascii")
+            qa_prompt = (
+                "Inspect this documentary frame against the narration. Mark ok=false ONLY for severe defects: "
+                "split-screen/collage, prominent garbled AI text/watermarks, or obvious literal pun / off-topic subject.\n"
+                f"NARRATION: {(narration or '')[:240]}\nINTENDED: {(prompt_en or '')[:200]}\n"
+                'Return ONLY JSON: {"ok": true, "reason": ""}'
+            )
+            url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent"
+            resp = requests.post(
+                url,
+                headers={"x-goog-api-key": config.gemini_api_key, "Content-Type": "application/json"},
+                json={
+                    "contents": [
+                        {
+                            "parts": [
+                                {"inlineData": {"mimeType": "image/jpeg", "data": b64_img}},
+                                {"text": qa_prompt},
+                            ]
+                        }
+                    ],
+                    "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
+                },
+                timeout=22,
+            )
+            if resp.ok:
+                parts = (((resp.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+                raw = "".join(str(p.get("text", "")) for p in parts).strip()
+                raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+                parsed = _json.loads(raw)
+                if isinstance(parsed, dict) and "ok" in parsed:
+                    return bool(parsed.get("ok")), str(parsed.get("reason") or "").strip()[:140]
+    except Exception:
+        pass
+    return True, ""
+
+
+def _fetch_verified_ai_image(
+    ai_prompt: str,
+    narration: str,
+    config: Config,
+    state: VisualRunState,
+    biome: str,
+    topic: str,
+    scene_idx: int,
+    scene_num: int,
+    shot_label: str = "A",
+) -> tuple[Image.Image | None, str]:
+    """Generate an AI image via Nano Banana/Imagen 3 and validate it once with Gemini Vision QA."""
+    img, label = _fetch_gemini_image(
+        ai_prompt, config, state, biome=biome, topic=topic, scene_idx=scene_idx
+    )
+    if img is None:
+        return None, ""
+    ok, reason = _inspect_visual_with_vision(img, narration, ai_prompt, config)
+    if not ok:
+        print(
+            f"   🔍 Inspector Visual rechazó Escena {scene_num:02d}-{shot_label} ({reason or 'defecto visual'}) — regenerando..."
+        )
+        fix_prompt = (
+            f"STRICT CORRECTION (avoid: {reason or 'split screen, garbled text, off-topic pun'}). "
+            f"Single seamless full-bleed 35mm documentary photograph, absolutely zero letters or text, zero panels: {ai_prompt}"
+        )
+        retry_img, retry_label = _fetch_gemini_image(
+            fix_prompt, config, state, biome=biome, topic=topic, scene_idx=scene_idx + 17
+        )
+        if retry_img is not None:
+            return retry_img, f"{retry_label} (QA ✓)"
+    return img, label
+
+
+def _maybe_attach_secondary_long_shot(
+    primary_paths: list[Path],
+    scene: dict,
+    scene_idx: int,
+    scene_num: int,
+    temp_dir: Path,
+    config: Config,
+    state: VisualRunState,
+    biome: str,
+    topic: str,
+    vb_clean: str,
+) -> list[Path]:
+    """For Long videos, generate a distinct 2nd visual shot (prompt_imagen_b) so visuals cut every ~8-10s."""
+    if not config.is_long or not primary_paths:
+        return primary_paths
+    if primary_paths[0].suffix.lower() in VIDEO_EXTS:
+        return primary_paths
+    prompt_b = str(scene.get("prompt_imagen_b") or "").strip()
+    if not prompt_b or config.google_genmedia_mode not in {"nano_banana", "veo_hybrid"}:
+        return primary_paths
+    ai_prompt_b = (
+        f"{prompt_b}. Visual continuity: {vb_clean}"
+        if vb_clean and vb_clean.lower() not in prompt_b.lower()
+        else prompt_b
+    )
+    out_b = temp_dir / f"vis_{scene_idx:02d}_1.jpg"
+    try:
+        img_b, lbl_b = _fetch_verified_ai_image(
+            ai_prompt_b,
+            str(scene.get("narracion") or ""),
+            config,
+            state,
+            biome=biome,
+            topic=topic,
+            scene_idx=scene_idx + 100,
+            scene_num=scene_num,
+            shot_label="B",
+        )
+        if img_b is not None:
+            apply_visual_style(img_b, config).save(out_b, quality=95)
+            state.successful_images.append(out_b)
+            state.record(lbl_b)
+            print(f"   🎞️ Escena {scene_num:02d}-B ({biome}): 2.º plano vía {lbl_b}")
+            return [primary_paths[0], out_b]
+    except Exception as exc:
+        print(f"   ℹ️ Escena {scene_num:02d}-B omitido ({exc}).")
+    return primary_paths
+
+
 def resolve_scene_visuals(
     scene: dict,
     scene_idx: int,
@@ -1614,7 +1760,9 @@ def resolve_scene_visuals(
                 state.successful_images.append(out_path)
                 state.record(wm_label)
                 print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")
-                return [out_path]
+                return _maybe_attach_secondary_long_shot(
+                    [out_path], scene, scene_idx, scene_num, temp_dir, config, state, biome, topic, vb_clean
+                )
             state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
             if state.last_copyright_reference:
                 print(
@@ -1646,18 +1794,28 @@ def resolve_scene_visuals(
         except Exception as exc:
             print(f"   ⚠️ Veo API falló ({exc}); usando imagen IA/respaldo...")
 
-    # Automated Nano Banana (with distinct shot framing + Image Search Grounding on 3.1 models)
+    # Automated Nano Banana / Imagen 3 (with Gemini Vision QA + 2nd shot for Long videos)
     if config.google_genmedia_mode in {"nano_banana", "veo_hybrid"}:
         try:
-            nb_img, nb_label = _fetch_gemini_image(
-                ai_prompt_en, config, state, biome=biome, topic=topic, scene_idx=scene_idx
+            nb_img, nb_label = _fetch_verified_ai_image(
+                ai_prompt_en,
+                str(scene.get("narracion") or ""),
+                config,
+                state,
+                biome=biome,
+                topic=topic,
+                scene_idx=scene_idx,
+                scene_num=scene_num,
+                shot_label="A",
             )
             if nb_img is not None:
                 apply_visual_style(nb_img, config).save(out_path, quality=95)
                 state.successful_images.append(out_path)
                 state.record(nb_label)
                 print(f"   🍌 Escena {scene_num:02d} ({biome}): visual vía {nb_label}")
-                return [out_path]
+                return _maybe_attach_secondary_long_shot(
+                    [out_path], scene, scene_idx, scene_num, temp_dir, config, state, biome, topic, vb_clean
+                )
         except Exception as exc:
             print(f"   ⚠️ Nano Banana API no disponible ({exc}); usando respaldo...")
 

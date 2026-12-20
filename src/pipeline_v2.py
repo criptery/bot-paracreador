@@ -324,6 +324,7 @@ async def run_build(
                     "duration": audio_dur,
                     "timings": timings,
                     "media_path": raw_media_first,
+                    "secondary_media_path": visuals[1] if len(visuals) > 1 else None,
                     "raw_visuals": visuals,
                     "is_full_bleed_hook": idx == 0,
                     "is_comparison": is_atlas_summary,
@@ -347,15 +348,21 @@ async def run_build(
             social_meta = script_data.get("social_posts") if isinstance(script_data.get("social_posts"), dict) else {}
             s_hook = str(social_meta.get("story_hook") or cover_title)
             generate_story_card(thumb_source, s_hook, cover_title, story_card_path, work_cfg)
-            # Export up to 3 evenly spaced 4:5 carousel slides for native TikTok Photo Mode swipeable posts
+            # Export up to 5 evenly spaced 4:5 carousel slides (+ post_card.jpg = 6 photos total for TikTok Photo Mode)
             extra_imgs = [p for p in state.successful_images if p.exists() and p != thumb_source]
-            if len(extra_imgs) > 3 and raw_media_first is not None and extra_imgs[0] == raw_media_first:
+            if len(extra_imgs) > 5 and raw_media_first is not None and extra_imgs[0] == raw_media_first:
                 extra_imgs = extra_imgs[1:]
             if extra_imgs:
                 from PIL import Image as _PilImg, ImageOps as _PilOps
 
-                step = max(1, len(extra_imgs) // 3)
-                picked_slides = [extra_imgs[min(len(extra_imgs) - 1, i * step)] for i in range(min(3, len(extra_imgs)))]
+                num_extra = min(5, len(extra_imgs))
+                if num_extra == 1:
+                    picked_slides = [extra_imgs[0]]
+                else:
+                    picked_slides = [
+                        extra_imgs[round(i * (len(extra_imgs) - 1) / (num_extra - 1))]
+                        for i in range(num_extra)
+                    ]
                 for s_idx, s_src in enumerate(picked_slides, start=1):
                     with _PilImg.open(s_src) as sim:
                         _PilOps.fit(sim.convert("RGB"), (1080, 1350), method=_PilImg.Resampling.LANCZOS).save(
@@ -472,7 +479,19 @@ async def run_build(
 
     if out_dir.resolve() != config.output_dir.resolve():
         config.output_dir.mkdir(parents=True, exist_ok=True)
-        for fname in ("video.mp4", "preview.mp4", "thumbnail.jpg", "post_card.jpg", "story.jpg", "metadata.json"):
+        for fname in (
+            "video.mp4",
+            "preview.mp4",
+            "thumbnail.jpg",
+            "post_card.jpg",
+            "story.jpg",
+            "carousel_01.jpg",
+            "carousel_02.jpg",
+            "carousel_03.jpg",
+            "carousel_04.jpg",
+            "carousel_05.jpg",
+            "metadata.json",
+        ):
             src_f = out_dir / fname
             if src_f.exists():
                 shutil.copy2(src_f, config.output_dir / fname)

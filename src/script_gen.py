@@ -745,15 +745,15 @@ def create_script_v2(
     all_scenes: list[dict[str, Any]] = []
     metadata: dict[str, Any] = {}
     total = config.num_scenes
-    # Shorts (<=10 scenes) run in ONE cohesive call so there is zero repetition or premature conclusion between batches!
-    batch_size = total if total <= 10 else 8
+    # Run up to 16 scenes (Micro, Short, and Long) in ONE cohesive JSON call to guarantee zero repetition or premature conclusion!
+    batch_size = total if total <= 16 else 8
 
     for start in range(0, total, batch_size):
         count = min(batch_size, total - start)
         end = start + count
         need_meta = start == 0
         history = "\n".join(
-            f"Escena {i + 1}: {s['narracion']}" for i, s in enumerate(all_scenes[-5:])
+            f"Escena {i + 1}: {s['narracion']}" for i, s in enumerate(all_scenes)
         )
         batch_heroes = [i + 1 for i in range(start, end) if i in hero_indices]
         biome_anchor = str(metadata.get("entorno_visual") or "").strip()
@@ -874,7 +874,7 @@ def create_script_v2(
         climax_max = config.words_per_scene_max + (10 if config.is_long else 6)
         subj_hint = f' (ej. "{primary_visual_subject}")' if primary_visual_subject else ""
         special_rules: list[str] = [
-            "PROHIBIDO USAR MULETILLAS O FRASES DE PLANTILLA: jamás digas 'el clímax de la historia', 'llega el clímax', 'los expertos antropólogos sugieren', 'los científicos sugieren', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'en conclusión' ni 'acto tres'. Narra con español cotidiano y natural (di 'niño' en vez de 'infante', 'bosque' en vez de 'parajes', 'sospechas' en vez de 'suspicacia').",
+            "PROHIBIDO USAR MULETILLAS O FRASES DE PLANTILLA: jamás digas 'el clímax de la historia', 'llega el clímax', 'los expertos antropólogos sugieren', 'los científicos sugieren', 'los especialistas sugieren', 'patologías no diagnosticadas', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'en conclusión' ni 'acto tres'. Narra con español cotidiano y natural (di 'niño' en vez de 'infante', 'bosque' en vez de 'parajes', 'sospechas' en vez de 'suspicacia', 'trastornos sin diagnóstico' en vez de 'patologías no diagnosticadas').",
             f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras).",
             f"PROFUNDIDAD Y RITMO VARIABLE DE ESCENAS (NO RECORTAR NI RESUMIR DE MÁS): Escena 1 directa y magnética ({hook_words} palabras); escenas 2 a {total - 1} ricas en detalle humano y datos concretos ({config.words_per_scene_min}-{config.words_per_scene_max} palabras CADA UNA — PROHIBIDO escribir escenas flacas de 15-20 palabras); escena cumbre aún más envolvente ({climax_min}-{climax_max} palabras).",
             "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada o mirada perdida de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo con fidelidad en las escenas finales/giro, diferenciando entre hechos oficiales y teorías populares. PROHIBIDO suavizar o inventar emociones falsas (jamás digas 'sonriente' si la foto o testimonio real muestra shock, desorientación o miedo).",
@@ -883,7 +883,8 @@ def create_script_v2(
             "PROHIBIDO usar la palabra 'bioma' en 'narracion' o rellenar con descripciones climáticas vacías.",
             f"PRESENCIA OBLIGATORIA DE LA IMAGEN DEL TEMA PRINCIPAL{subj_hint}: si el tema trata sobre una imagen, figura, aparición, monumento u objeto real famoso (ej. la Virgen de Guadalupe, un códice, una catedral, un artefacto), la Escena 1 y las escenas que hablen directamente de él DEBEN poner su nombre real exacto de Wikipedia en 'search_query' y describirlo con fidelidad exacta en 'prompt_imagen'.",
             "COHERENCIA ESTRICTA IMAGEN <-> NARRACIÓN (CERO IMÁGENES FUERA DE CONTEXTO NI MAPAS VIEJOS): en 'search_query' pon un nombre real de Wikipedia ÚNICAMENTE si el narrador menciona un monumento, reliquia, obra de arte, vehículo o edificio concreto fotografiable en ESA escena. NUNCA pongas nombres genéricos de estados, regiones o lagos pequeños que solo tengan mapas en Wikipedia; si la escena narra un suceso humano, bosque, rescate o diálogo, DEJA 'search_query' VACÍO (\"\") para generar una fotografía cinematográfica exacta.",
-            "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE cambiar de plano y sujeto respecto a la anterior, respetando 'biblia_visual'. Un solo cuadro continuo, cero collages.",
+            "VARIEDAD VISUAL ESTRICTA Y UNA SOLA TOMA POR IMAGEN: cada escena DEBE cambiar de plano y sujeto respecto a la anterior, respetando 'biblia_visual'. Un solo cuadro continuo, PROHIBIDO collages, paneles divididos (split-screen) o texto inventado en objetos (crucifijos, carteles, libros).",
+            "PROHIBIDO JUEGOS DE PALABRAS LITERALES EN IMÁGENES: si la narración menciona un nombre propio como 'revista Time', 'El Sol' o 'Proyecto Libro Azul', describe el objeto histórico real (ej. 'vintage 1936 printed news magazine on a wooden desk, blurred unreadable masthead') y JAMÁS objetos literales absurdos (como un reloj de bolsillo por 'Time').",
             "CUIDADO EDITORIAL DOCUMENTAL: cuando un dato venga de reportes, expedientes abiertos o leyendas sin prueba concluyente, usa formulaciones claras como 'se afirma', 'según testigos', 'reportan' o 'la tradición cuenta' (sin vender teorías como hechos probados).",
             "CAPTIONS SIN APERTURAS FLOJAS: en TODOS los campos de 'plataformas.*.descripcion', PROHIBIDO empezar con 'Investigamos…', 'Analizamos…', 'Exploramos…', 'Descubre…', 'Te contamos…' o 'En document_ai…'. Abre directo con el gancho o pregunta más rara del caso.",
             "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica la historia (y en otra únicamente si viaja a OTRA ciudad/país distinto).",
@@ -898,6 +899,14 @@ def create_script_v2(
                 0,
                 "PROHIBICIÓN ABSOLUTA DE ESCEPTICISMO EN MODO MÍSTICO: JAMÁS cuestiones la veracidad literal del mito ni incluyas frases como 'no hay pruebas', 'no ocurrió realmente', 'es solo una fantasía', 'científicamente imposible' o 'los escépticos señalan'. Enfócate exclusivamente en narrar la leyenda con profundidad, "
                 + focus_tail,
+            )
+        if end < total:
+            special_rules.append(
+                f"ESTE LOTE TERMINA EN LA ESCENA {end} DE {total} (NO ES EL FINAL): PROHIBIDO concluir el caso, hablar del legado cultural/cinematográfico, hacer el debate final o lanzar preguntas de cierre antes de la escena {total}."
+            )
+        if config.is_long:
+            special_rules.append(
+                "DOBLE PLANO VISUAL (CORTES CADA 8-10 SEGUNDOS EN LARGO): en CADA escena rellena 'prompt_imagen' (para la primera mitad de 'narracion') y 'prompt_imagen_b' (un SEGUNDO plano/ángulo completamente distinto que ilustre la segunda mitad de 'narracion', sin split-screen ni texto)."
             )
         if end == total:
             if config.is_long:
@@ -951,8 +960,13 @@ def create_script_v2(
             + '  "escenas": [\n'
             "    {\n"
             '      "narracion": "Texto narrado envolvente en español (sin prefijos ni etiquetas)",\n'
-            '      "prompt_imagen": "Single full-bleed photograph prompt in English (no collage, no split panels, no text)",\n'
-            '      "prompt_veo": "Cinematic motion video prompt in English (or empty if not hero scene)",\n'
+            '      "prompt_imagen": "Single full-bleed photograph prompt in English for the first half of the scene (no collage, no split panels, no text)",\n'
+            + (
+                '      "prompt_imagen_b": "Distinct second full-bleed photograph prompt in English for the second half of the scene (different angle/subject, no collage, no split panels, no text)",\n'
+                if config.is_long
+                else ""
+            )
+            + '      "prompt_veo": "Cinematic motion video prompt in English (or empty if not hero scene)",\n'
             '      "search_query": "Concrete real place or historical object name (or empty)",\n'
             '      "capitulo": "RÓTULO BREVE EN MAYÚSCULAS",\n'
             '      "pie_foto": "",\n'
@@ -1070,6 +1084,14 @@ def create_script_v2(
                 and short_anchor.lower() not in prompt_img.lower()
             ):
                 prompt_img = f"{prompt_img}, set in {short_anchor}"
+            prompt_img_b = str(sc.get("prompt_imagen_b", "")).strip() if config.is_long else ""
+            if (
+                prompt_img_b
+                and short_anchor
+                and not any(h in prompt_img_b.lower() for h in non_landscape_hints)
+                and short_anchor.lower() not in prompt_img_b.lower()
+            ):
+                prompt_img_b = f"{prompt_img_b}, set in {short_anchor}"
             prompt_veo = str(sc.get("prompt_veo", "")).strip()
             if is_hero and not prompt_veo:
                 prompt_veo = (
@@ -1082,6 +1104,7 @@ def create_script_v2(
                     "is_hero": is_hero,
                     "narracion": narr,
                     "prompt_imagen": prompt_img,
+                    "prompt_imagen_b": prompt_img_b,
                     "prompt_veo": prompt_veo if is_hero else "",
                     "search_query": str(sc.get("search_query", "")).strip(),
                     "capitulo": str(sc.get("capitulo", "")).strip()[:34],

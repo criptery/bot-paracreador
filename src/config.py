@@ -145,10 +145,11 @@ class Config:
     google_genmedia_mode: str = _env("GOOGLE_GENMEDIA_MODE", "nano_banana").lower()
     gemini_image_model: str = _env("GEMINI_IMAGE_MODEL", "auto")
     veo_api_model: str = _env("VEO_API_MODEL", "auto")
-    veo_api_max_clips: int = int(_env("VEO_API_MAX_CLIPS", "1"))
+    veo_api_max_clips: int = int(_env("VEO_API_MAX_CLIPS", "0"))
     veo_api_duration_sec: int = int(_env("VEO_API_DURATION_SEC", "4"))
-    google_api_max_usd_per_video: float = float(_env("GOOGLE_API_MAX_USD_PER_VIDEO", "1.10"))
+    google_api_max_usd_per_video: float = float(_env("GOOGLE_API_MAX_USD_PER_VIDEO", "3.50"))
     enable_image_search_grounding: bool = _env("ENABLE_IMAGE_SEARCH_GROUNDING", "true").lower() == "true"
+    enable_vision_qa: bool = _env("ENABLE_VISION_QA", "true").lower() == "true"
 
     # Cloud visual fallbacks (used when a scene has no local Flow/Veo/Colab asset)
     visual_mode: str = _env("VISUAL_MODE", "hybrid").lower()
@@ -174,7 +175,7 @@ class Config:
     github_token: str = _env("GITHUB_TOKEN")
 
     # Publishers
-    post_text_mode: str = _env("POST_TEXT_MODE", "extracto").lower()  # 'extracto' (cliffhanger) or 'completo'
+    post_text_mode: str = _env("POST_TEXT_MODE", "completo").lower()  # 'completo' (full story) or 'extracto' (cliffhanger)
     declare_ai_content: bool = _env("DECLARE_AI_CONTENT", "true").lower() == "true"
     pause_facebook_queue: bool = _env("PAUSE_FACEBOOK_QUEUE", "false").lower() == "true"
     youtube_client_id: str = _env("YOUTUBE_CLIENT_ID")
@@ -216,7 +217,9 @@ class Config:
         if self.num_scenes <= 0:
             object.__setattr__(self, "num_scenes", 16 if is_long else (4 if is_micro else 10))
         if self.hero_clips_budget <= 0:
-            object.__setattr__(self, "hero_clips_budget", 4 if is_long else (1 if is_micro else 3))
+            object.__setattr__(self, "hero_clips_budget", 3 if is_long else 2)
+        if self.veo_api_max_clips <= 0:
+            object.__setattr__(self, "veo_api_max_clips", 3 if is_long else 2)
         if is_long and self.words_per_scene_max <= 36:
             object.__setattr__(self, "words_per_scene_min", 48)
             object.__setattr__(self, "words_per_scene_max", 65)
