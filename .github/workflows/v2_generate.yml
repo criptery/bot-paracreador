@@ -165,13 +165,13 @@ jobs:
           import json, os
           from pathlib import Path
           from src.daily_ideas import record_topics_in_history
-          from src.video_catalog import register_generated_video
+          from src.video_catalog import record_generated_video
           state_dir = Path("state")
           topic = (os.getenv("TOPIC_INPUT") or "").strip()
           meta_p = Path("output/metadata.json")
           if meta_p.exists():
               meta = json.loads(meta_p.read_text(encoding="utf-8"))
-              register_generated_video(state_dir, os.getenv("GITHUB_RUN_ID", "local"), meta)
+              record_generated_video(state_dir, meta, os.getenv("GITHUB_RUN_ID", "local"))
               if not topic:
                   topic = str(meta.get("topic") or meta.get("titulo") or "").strip()
           if topic:
