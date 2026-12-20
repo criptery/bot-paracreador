@@ -334,7 +334,7 @@ def format_idea_card(idx: int, idea: dict[str, str]) -> str:
     tema = html.escape(idea["tema"])
     return (
         f"💡 <b>Idea diaria #{idx}</b>\n"
-        f"<b>Sugerencia:</b> {fmt} · {tone} · {style}\n"
+        f"<b>Sugerencia:</b> {fmt} · ✨ Auto-Director\n"
         + (f"<i>{gancho}</i>\n" if gancho else "")
         + f"\n<b>Tema:</b> {tema}"
     )
