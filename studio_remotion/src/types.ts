@@ -28,6 +28,7 @@ export type AtlasSceneProp = {
   readonly subtitle: string;
   readonly audioSrc: string;
   readonly mediaSrc: string;
+  readonly secondaryMediaSrc?: string;
   readonly isVideo: boolean;
   readonly keepVideoAudio: boolean;
   readonly isFullBleedHook: boolean;
