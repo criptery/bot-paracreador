@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-19T23:21:24Z",
+  "updated_at": "2026-12-20T01:23:07Z",
   "items": [
     {
       "id": "49982730124:posts",
@@ -11,18 +11,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T05:31:21Z"
-    },
-    {
-      "id": "50081201880:video",
-      "run_id": "50081201880",
-      "title": "El Nain Rouge, el duende escarlata que acecha Detroit",
-      "video_format": "short",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2026-12-20T01:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-17T15:04:59Z"
     },
     {
       "id": "50081201880:stories",
@@ -90,6 +78,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-17T16:49:23Z"
+    },
+    {
+      "id": "50081201880:video",
+      "run_id": "50081201880",
+      "title": "El Nain Rouge, el duende escarlata que acecha Detroit",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-20T01:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-17T15:04:59Z",
+      "executed_at": "2026-12-20T01:23:07Z",
+      "summary": "youtube: OK: https://youtube.com/shorts/uyPNDYio9c0 (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/2120169838616207; tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7721189869641386005); instagram: OK: https://www.instagram.com/reel/DhJtlmH"
     },
     {
       "id": "50083945305:stories",
