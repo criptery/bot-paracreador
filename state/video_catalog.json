@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-20T16:21:26+00:00",
-  "total": 77,
+  "updated_at": "2026-12-20T17:02:14+00:00",
+  "total": 78,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1659,6 +1659,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-20T15:58:19+00:00",
       "expires_at": "2027-03-20T15:58:19+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50653206934",
+      "titulo": "El fraude OVNI que engañó al mundo con maquetas",
+      "topic": "Billy Meier, contacto alienígena y sus fotografías de ovnis",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 121.26,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-20T17:02:14+00:00",
+      "expires_at": "2027-03-20T17:02:14+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
