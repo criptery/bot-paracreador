@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-21T06:20:45+00:00",
-  "total": 81,
+  "updated_at": "2026-12-21T06:32:30+00:00",
+  "total": 82,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1738,6 +1738,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-20T21:15:32+00:00",
       "expires_at": "2027-03-20T21:15:32+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "50743171112",
+      "titulo": "La extraña epidemia de 1518 donde bailar era la condena",
+      "topic": "La Plaga de Danza de 1518 (Estrasburgo, Alsacia, 1518 — Cientos de personas atrapadas en una epidemia inexplicable de movimientos incesantes",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 32.0,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-21T06:32:30+00:00",
+      "expires_at": "2027-03-21T06:32:30+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
