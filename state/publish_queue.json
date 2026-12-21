@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-21T06:21:51Z",
+  "updated_at": "2026-12-21T06:33:49Z",
   "items": [
     {
       "id": "50093457840:posts",
@@ -181,6 +181,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-21T06:21:51Z"
+    },
+    {
+      "id": "50743171112:video",
+      "run_id": "50743171112",
+      "title": "La extraña epidemia de 1518 donde bailar era la condena",
+      "video_format": "micro",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-25T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-21T06:33:49Z"
+    },
+    {
+      "id": "50743171112:stories",
+      "run_id": "50743171112",
+      "title": "La extraña epidemia de 1518 donde bailar era la condena",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-25T03:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-21T06:33:49Z"
+    },
+    {
+      "id": "50743171112:posts",
+      "run_id": "50743171112",
+      "title": "La extraña epidemia de 1518 donde bailar era la condena",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-25T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-21T06:33:49Z"
     },
     {
       "id": "50081201880:posts",
