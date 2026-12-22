@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-22T03:21:39Z",
+  "updated_at": "2026-12-22T18:21:18Z",
   "items": [
-    {
-      "id": "50654576813:posts",
-      "run_id": "50654576813",
-      "title": "El artefacto imposible que desconcierta a la ciencia",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-22T18:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-20T17:13:06Z"
-    },
     {
       "id": "50653206934:video",
       "run_id": "50653206934",
@@ -181,6 +170,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-21T06:33:49Z"
+    },
+    {
+      "id": "50654576813:posts",
+      "run_id": "50654576813",
+      "title": "El artefacto imposible que desconcierta a la ciencia",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-22T18:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-20T17:13:06Z",
+      "executed_at": "2026-12-22T18:21:18Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/DhQrvcSFCmo/; post_facebook: OK: https://www.facebook.com/1515624008300372_122113896699568629; post_tiktok: OK: TikTok Carrusel (3 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7722194883125970964)"
     },
     {
       "id": "50654576813:stories",
