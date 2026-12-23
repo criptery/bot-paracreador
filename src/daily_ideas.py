@@ -94,7 +94,18 @@ SUB_NICHE_POOL: tuple[str, ...] = (
     "Iconos culturales, arte y tesoros con historia real: obras famosas, reliquias sagradas o robos legendarios con alto interés en búsquedas",
     "Misterios modernos virales y expedientes oficiales: casos reales contemporáneos con gran impacto en prensa y redes sociales",
     "Acontecimiento real impresionante de una personalidad icónica: episodio poco conocido y verificable de supervivencia, valentía, espionaje o ingenio vivido por una figura mundialmente famosa (estilo Clint Eastwood sobreviviendo a un accidente aéreo en 1951, Hedy Lamarr inventando la tecnología base del Wi-Fi, Christopher Lee comando en la Segunda Guerra Mundial, Roald Dahl piloto y espía, Harrison Ford rescatando excursionistas en helicóptero)",
+    "Tendencia, efeméride o acontecimiento del día a día conectado con historia real: noticia cultural reciente, descubrimiento científico de esta semana, aniversario histórico de esta fecha o historia poco conocida de una figura que hoy está en boca de todos",
 )
+
+TRENDING_FOCUS_KEYWORDS = {
+    "hoy", "tendencias", "tendencia", "actualidad", "noticias",
+    "reciente", "virales", "viral", "efemerides",
+}
+
+
+def _is_trending_focus(focus: str) -> bool:
+    tokens = set(_extract_tokens(focus or ""))
+    return bool(tokens and (tokens & TRENDING_FOCUS_KEYWORDS))
 
 STOPWORDS_KEY = {
     "el", "la", "los", "las", "un", "una", "de", "del", "en", "y", "o", "a",
@@ -214,16 +225,26 @@ def build_topic_step1_keyboard(target_format: str = "short") -> dict[str, Any]:
 
 
 def _research_focus_facts(focus: str, config: Config) -> str:
-    """Lightweight live Google Search grounding for /ideas <focus> so all proposed events are real and verified."""
+    """Lightweight live Google Search grounding for /ideas <focus> (or daily trending topics)."""
     clean_focus = (focus or "").strip()
     if not clean_focus or not is_vertex_active(config):
         return ""
-    prompt = (
-        f'Investiga en fuentes confiables 5 a 6 acontecimientos, episodios, anécdotas históricas o ángulos REALES, '
-        f'sorprendentes y verificables sobre: "{clean_focus}".\n'
-        "Para cada uno incluye: año exacto, lugar y hecho verificable en 1-2 líneas. "
-        "Nada de chismes de farándula ni rumores sin fuente. Máximo 350 palabras en español."
-    )
+    if _is_trending_focus(clean_focus):
+        today = datetime.date.today().isoformat()
+        prompt = (
+            f"Hoy es {today}. Investiga en Google 5 a 6 acontecimientos REALES y verificables de hoy o de esta semana: "
+            "descubrimientos científicos recientes, noticias culturales, efemérides históricas importantes de esta fecha "
+            "o historias reales poco conocidas de personalidades que hoy están en tendencia.\n"
+            "Cero chismes baratos de farándula y cero política partidista. "
+            "Incluye fecha/año exacto, lugar y el dato clave verificable en 1-2 líneas cada uno. Máximo 350 palabras en español."
+        )
+    else:
+        prompt = (
+            f'Investiga en fuentes confiables 5 a 6 acontecimientos, episodios, anécdotas históricas o ángulos REALES, '
+            f'sorprendentes y verificables sobre: "{clean_focus}".\n'
+            "Para cada uno incluye: año exacto, lugar y hecho verificable en 1-2 líneas. "
+            "Nada de chismes de farándula ni rumores sin fuente. Máximo 350 palabras en español."
+        )
     try:
         brief, _sources, _model = vertex_generate_text(
             prompt, config, temperature=0.2, json_mode=False, use_google_search=True
@@ -243,7 +264,23 @@ def _build_ideas_prompt(
 ) -> str:
     today = datetime.date.today().isoformat()
     clean_focus = (focus or "").strip()
-    if clean_focus:
+    if clean_focus and _is_trending_focus(clean_focus):
+        facts_block = (
+            f"\nACONTECIMIENTOS Y TENDENCIAS VERIFICADAS HOY ({today}):\n{focus_facts.strip()}\n"
+            if (focus_facts or "").strip()
+            else ""
+        )
+        scope_block = (
+            f"ENFOQUE DE ACTUALIDAD / TENDENCIAS DEL DÍA ({today}):\n"
+            f"Convierte acontecimientos reales que están pasando hoy o esta semana —descubrimientos científicos recientes, "
+            f"noticias culturales, efemérides históricas de esta fecha o historias poco conocidas de figuras que hoy están en tendencia— "
+            f"en exactamente {count} ideas de video documentales verificables (cero política partidista ni chismes baratos).\n"
+            f"{facts_block}"
+        )
+        variety_rule = (
+            "2. Asegura variedad entre las 3 ideas de actualidad (ciencia, cultura/efeméride y personaje en tendencia) y respeta estrictamente la lista negra.\n"
+        )
+    elif clean_focus:
         facts_block = (
             f"\nHECHOS REALES VERIFICADOS EN GOOGLE SEARCH SOBRE ESTE ENFOQUE "
             f"(básate en estos hechos reales y no inventes):\n{focus_facts.strip()}\n"
@@ -326,7 +363,8 @@ def _build_ideas_prompt(
         "   'Nombre del Caso Icónico (Lugar exacto, época/año — Hecho o enigma central en máximo 12 palabras)'\n"
         "6. Evita violencia gráfica o suicidios.\n"
         "7. Nada de chismes de farándula ni romances; si el tema involucra a una celebridad, DEBE ser un acontecimiento histórico, de supervivencia, ciencia o valentía real y verificable con fecha y lugar concretos (jamás solo el nombre de la persona).\n"
-        "8. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16'.\n\n"
+        "8. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16'.\n"
+        "9. REGLA DE GANCHO (PRIMEROS 5 SEGUNDOS — NOMBRE DEL FOCO AL FRENTE Y SIN REPETIR): en temas de personalidades o actualidad, el campo 'gancho' DEBE mencionar el nombre exacto de la persona o foco dentro de las primeras 6 palabras. Además, las 3 ideas de esta entrega DEBEN usar 3 estructuras de apertura DISTINTAS (rotando entre '¿Sabías que [Nombre]...?', 'Antes de ser famoso, [Nombre]...', '[Nombre] sobrevivió a / logró...', 'Casi nadie sabe que [Nombre]...', 'En [Año], [Nombre]...', 'Un accidente/suceso estuvo a punto de cambiar a [Nombre]...'). PROHIBIDO empezar las 3 ideas con '¿Sabías que...?'.\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
@@ -335,7 +373,7 @@ def _build_ideas_prompt(
         '      "tono_sugerido": "auto, tecnico o mistico",\n'
         f'      "formato_sugerido": "{tf}",\n'
         '      "estilo_sugerido": "atlas, cinematic o retro16",\n'
-        '      "gancho": "Pregunta o contraste brutal de 1 frase para los primeros 3 segundos"\n'
+        '      "gancho": "Gancho máx 14 palabras con el NOMBRE del foco en las primeras 6 palabras y fórmula distinta en cada idea"\n'
         "    }\n"
         "  ]\n"
         "}"

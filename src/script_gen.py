@@ -46,6 +46,25 @@ ARCHETYPE_LABELS: dict[str, str] = {
     "retrato": "🖼️ Retrato Íntimo · Icono Cultural",
 }
 
+FOCUS_HOOK_FORMULAS: tuple[str, ...] = (
+    "Pregunta directa: '¿Sabías que [Nombre/Foco] ...?'",
+    "Antes de la fama: 'Antes de ser famoso, [Nombre/Foco] casi ...'",
+    "Acción directa al frente: '[Nombre/Foco] sobrevivió a / enfrentó / descubrió ...'",
+    "Fecha + nombre + detonante: 'En [Año], [Nombre/Foco] vivió algo que casi nadie conoce...'",
+    "Verdad oculta: 'Casi nadie sabe que [Nombre/Foco] ...'",
+    "Peligro límite: 'Un accidente / una noche estuvo a punto de borrar a [Nombre/Foco] de la historia...'",
+    "Doble faceta / contraste: 'Mucho antes de [su faceta conocida], [Nombre/Foco] ...'",
+)
+
+
+def _pick_focus_hook_formula(topic: str) -> str:
+    """Deterministically rotate 5-second focus-first hook formulas across videos to prevent repetition."""
+    import hashlib
+
+    digest = hashlib.md5((topic or "").strip().lower().encode("utf-8")).digest()
+    idx = int.from_bytes(digest[:4], "big") % len(FOCUS_HOOK_FORMULAS)
+    return FOCUS_HOOK_FORMULAS[idx]
+
 # 1-to-1 coupling: each narrative archetype owns a distinct script format AND a distinct Alnilam vocal delivery
 SCRIPT_STYLE_BLUEPRINTS: dict[str, dict[str, str]] = {
     "mito": {
@@ -874,9 +893,10 @@ def create_script_v2(
         climax_min = config.words_per_scene_max
         climax_max = config.words_per_scene_max + (10 if config.is_long else 6)
         subj_hint = f' (ej. "{primary_visual_subject}")' if primary_visual_subject else ""
+        picked_hook = _pick_focus_hook_formula(topic)
         special_rules: list[str] = [
             "PROHIBIDO USAR MULETILLAS O FRASES DE PLANTILLA: jamás digas 'el clímax de la historia', 'llega el clímax', 'los expertos antropólogos sugieren', 'los expertos sugieren', 'los científicos sugieren', 'los especialistas sugieren', 'patologías no diagnosticadas', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'en conclusión' ni 'acto tres'. Narra con español cotidiano y natural (di 'niño' en vez de 'infante', 'bosque' en vez de 'parajes', 'sospechas' en vez de 'suspicacia', 'trastornos sin diagnóstico' en vez de 'patologías no diagnosticadas').",
-            f"REGLA DE LOS PRIMEROS 3 SEGUNDOS (ESCENA 1): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras).",
+            f"REGLA DE LOS PRIMEROS 3–5 SEGUNDOS (ESCENA 1 — NOMBRE DEL FOCO AL FRENTE): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras). Cuando el tema trate sobre una persona famosa, figura histórica, icono o noticia actual (ej. Clint Eastwood, Hedy Lamarr, Paso Dyatlov), el NOMBRE EXACTO del protagonista/foco DEBE aparecer dentro de las primeras 6 palabras de la Escena 1. Para variar los ganchos entre videos y NO repetir siempre '¿Sabías que...?', usa preferentemente esta estructura de apertura para este video: {picked_hook}.",
             f"PROFUNDIDAD Y RITMO VARIABLE DE ESCENAS (NO RECORTAR NI RESUMIR DE MÁS): Escena 1 directa y magnética ({hook_words} palabras); escenas 2 a {total - 1} ricas en detalle humano y datos concretos ({config.words_per_scene_min}-{config.words_per_scene_max} palabras CADA UNA — PROHIBIDO escribir escenas flacas de 15-20 palabras); escena cumbre aún más envolvente ({climax_min}-{climax_max} palabras).",
             "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada o mirada perdida de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo con fidelidad en las escenas finales/giro, diferenciando entre hechos oficiales y teorías populares. PROHIBIDO suavizar o inventar emociones falsas (jamás digas 'sonriente' si la foto o testimonio real muestra shock, desorientación o miedo).",
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",
