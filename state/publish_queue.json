@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-23T01:23:01Z",
+  "updated_at": "2026-12-23T03:22:16Z",
   "items": [
-    {
-      "id": "50653206934:stories",
-      "run_id": "50653206934",
-      "title": "El fraude OVNI que engañó al mundo con maquetas",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-23T03:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-20T17:14:15Z"
-    },
     {
       "id": "50653206934:posts",
       "run_id": "50653206934",
@@ -226,6 +215,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-22T22:27:42Z"
+    },
+    {
+      "id": "50653206934:stories",
+      "run_id": "50653206934",
+      "title": "El fraude OVNI que engañó al mundo con maquetas",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-23T03:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-20T17:14:15Z",
+      "executed_at": "2026-12-23T03:22:16Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4058207436217699247; story_facebook: OK: Facebook Story OK (post_id=1535659298451136); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7722334040251582485)"
     },
     {
       "id": "50653206934:video",
