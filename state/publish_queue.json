@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-23T03:22:16Z",
+  "updated_at": "2026-12-23T15:35:39Z",
   "items": [
     {
       "id": "50653206934:posts",
@@ -215,6 +215,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-22T22:27:42Z"
+    },
+    {
+      "id": "51363210200:video",
+      "run_id": "51363210200",
+      "title": "La joya maldita de 45 quilates que arruina a cada propietario",
+      "video_format": "micro",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-29T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-23T15:35:39Z"
+    },
+    {
+      "id": "51363210200:stories",
+      "run_id": "51363210200",
+      "title": "La joya maldita de 45 quilates que arruina a cada propietario",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-29T03:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-23T15:35:39Z"
+    },
+    {
+      "id": "51363210200:posts",
+      "run_id": "51363210200",
+      "title": "La joya maldita de 45 quilates que arruina a cada propietario",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-29T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-23T15:35:39Z"
     },
     {
       "id": "50653206934:stories",
