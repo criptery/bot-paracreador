@@ -403,8 +403,8 @@ def classify_editorial_plan(
             + f"ARQUETIPOS PERMITIDOS:\n{opts_desc}\n\n"
             "GUÍA DE ARQUETIPOS (CADA UNO TIENE SU PROPIA ESTRUCTURA DE GUION):\n"
             "- 'mito' (codice_vivo): mitología, dioses, héroes sagrados o leyendas folclóricas puras.\n"
-            "- 'retrato' (retrato_icono): apariciones/iconos religiosos o culturales (ej. Virgen de Guadalupe), reliquias famosas o personajes históricos.\n"
-            "- 'cronica' (cronica_forense): episodios históricos reales sorprendentes reconstruidos minuto a minuto.\n"
+            "- 'retrato' (retrato_icono): apariciones/iconos religiosos o culturales (ej. Virgen de Guadalupe), reliquias famosas o perfiles biográficos/culturales de personajes históricos.\n"
+            "- 'cronica' (cronica_forense): episodios históricos reales sorprendentes reconstruidos minuto a minuto (incluye episodios de acción/supervivencia vividos por figuras famosas, ej. el accidente aéreo de Clint Eastwood en 1951).\n"
             "- 'ciencia' (ensayo_paradoja): fenómenos naturales, astronómicos, físicos o paradojas científicas.\n"
             "- 'civilizacion' (efecto_domino): ciudades perdidas, hallazgos arqueológicos o caída de civilizaciones.\n"
             "- 'expediente' (in_media_res): misterios modernos abiertos, incidentes aéreos/navales o archivos desclasificados.\n\n"
@@ -890,6 +890,7 @@ def create_script_v2(
             "CAPTIONS SIN APERTURAS FLOJAS: en TODOS los campos de 'plataformas.*.descripcion', PROHIBIDO empezar con 'Investigamos…', 'Analizamos…', 'Exploramos…', 'Descubre…', 'Te contamos…' o 'En document_ai…'. Abre directo con el gancho o pregunta más rara del caso.",
             "En 'ubicacion_mapa': pon un lugar SOLO en la primera escena donde se ubica la historia (y en otra únicamente si viaja a OTRA ciudad/país distinto).",
             "BIBLIA VISUAL Y CONTINUIDAD DE PROTAGONISTA: marca 'mismo_protagonista': true ÚNICAMENTE en las escenas donde el protagonista central humano/entidad aparece visiblemente en cámara (para mantener su mismo rostro y ropa por referencia visual), y false en paisajes, mapas o documentos.",
+            "FIGURAS PÚBLICAS Y CELEBRIDADES REALES (CERO BLOQUEOS EN VERTEX/VEO): si la historia trata sobre una personalidad famosa real (ej. Clint Eastwood, Hedy Lamarr, Harrison Ford), pon su nombre real exacto en 'sujeto_visual_principal' y en 'search_query' de la escena que lo presenta para usar su foto real libre de Wikipedia/Wikimedia; pero en 'prompt_imagen', 'prompt_imagen_b' y 'prompt_veo' JAMÁS escribas el nombre propio de una celebridad viva (Vertex/Veo bloquean rostros de famosos). Describe en su lugar la acción histórica de época por silueta, espalda, vehículo o rasgos acordes a su edad en ese año (ej. 'a rugged 21-year-old 1951 US Army recruit swimming through dark cold Pacific waves toward the California coast, 35mm documentary cinematography').",
         ]
         if is_mistico:
             focus_tail = (

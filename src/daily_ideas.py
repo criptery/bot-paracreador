@@ -16,7 +16,7 @@ from .config import Config, load_config
 from .publish_queue import DEFAULT_TZ_OFFSET_H, WEEKLY_FORMAT_WEEKDAYS, _parse_iso, load_queue
 from .script_gen import call_llm_json
 from .telegram_client import send_message
-from .vertex_ai import is_vertex_active
+from .vertex_ai import is_vertex_active, vertex_generate_text
 
 WEEKDAY_NAMES_ES: tuple[str, ...] = (
     "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo",
@@ -93,6 +93,7 @@ SUB_NICHE_POOL: tuple[str, ...] = (
     "Mitología épica icónica con trasfondo cultural profundo: grandes mitos universales (estilo Popol Vuh / Xibalbá, Ragnarok / Jörmungandr, Osiris y el Pesaje del Corazón, Quetzalcóatl, Mitología Japonesa)",
     "Iconos culturales, arte y tesoros con historia real: obras famosas, reliquias sagradas o robos legendarios con alto interés en búsquedas",
     "Misterios modernos virales y expedientes oficiales: casos reales contemporáneos con gran impacto en prensa y redes sociales",
+    "Acontecimiento real impresionante de una personalidad icónica: episodio poco conocido y verificable de supervivencia, valentía, espionaje o ingenio vivido por una figura mundialmente famosa (estilo Clint Eastwood sobreviviendo a un accidente aéreo en 1951, Hedy Lamarr inventando la tecnología base del Wi-Fi, Christopher Lee comando en la Segunda Guerra Mundial, Roald Dahl piloto y espía, Harrison Ford rescatando excursionistas en helicóptero)",
 )
 
 STOPWORDS_KEY = {
@@ -102,15 +103,43 @@ STOPWORDS_KEY = {
 }
 
 
+def _extract_tokens(text: str, extra_stop: set[str] | None = None) -> list[str]:
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    ascii_low = "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
+    banned = STOPWORDS_KEY | (extra_stop or set())
+    return [t for t in re.findall(r"[a-z0-9]+", ascii_low) if len(t) >= 3 and t not in banned]
+
+
 def _norm_key(text: str) -> str:
     core = (text or "").split("(")[0].strip()
+    tokens = _extract_tokens(core)
+    if tokens:
+        return " ".join(tokens[:5])
     decomposed = unicodedata.normalize("NFKD", core)
     ascii_low = "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
-    tokens = [t for t in re.findall(r"[a-z0-9]+", ascii_low) if len(t) >= 3 and t not in STOPWORDS_KEY]
-    return " ".join(tokens[:5]) or re.sub(r"[^a-z0-9]+", "", ascii_low)[:32]
+    return re.sub(r"[^a-z0-9]+", "", ascii_low)[:32]
 
 
-def _is_topic_seen(candidate: str, history: list[str]) -> bool:
+def _is_topic_seen(candidate: str, history: list[str], ignore_focus: str = "") -> bool:
+    focus_tokens = set(_extract_tokens(ignore_focus)) if (ignore_focus or "").strip() else set()
+    if focus_tokens:
+        c_tokens = _extract_tokens(candidate, extra_stop=focus_tokens)
+        c_set = set(c_tokens)
+        if not c_set:
+            return False
+        c_key = " ".join(c_tokens[:6])
+        for prev in history:
+            p_tokens = _extract_tokens(prev, extra_stop=focus_tokens)
+            p_set = set(p_tokens)
+            if not p_set:
+                continue
+            p_key = " ".join(p_tokens[:6])
+            if c_key == p_key or (min(len(c_key), len(p_key)) >= 10 and (c_key in p_key or p_key in c_key)):
+                return True
+            if len(c_set) >= 2 and len(c_set & p_set) >= max(2, min(len(c_set), len(p_set))):
+                return True
+        return False
+
     cand_key = _norm_key(candidate)
     if not cand_key:
         return False
@@ -146,14 +175,19 @@ def load_ideas_history(state_dir: Path) -> list[str]:
     return []
 
 
-def record_topics_in_history(state_dir: Path, topics: list[str], max_items: int = 120) -> Path:
+def record_topics_in_history(
+    state_dir: Path,
+    topics: list[str],
+    max_items: int = 120,
+    ignore_focus: str = "",
+) -> Path:
     """Persist suggested, generated, or discarded topics so /ideas never repeats them."""
     path = history_file_path(state_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     existing = load_ideas_history(state_dir)
     for topic in topics:
         clean = str(topic or "").strip()
-        if clean and not _is_topic_seen(clean, existing):
+        if clean and not _is_topic_seen(clean, existing, ignore_focus=ignore_focus):
             existing.append(clean)
     trimmed = existing[-max_items:]
     payload = {
@@ -179,17 +213,64 @@ def build_topic_step1_keyboard(target_format: str = "short") -> dict[str, Any]:
     }
 
 
+def _research_focus_facts(focus: str, config: Config) -> str:
+    """Lightweight live Google Search grounding for /ideas <focus> so all proposed events are real and verified."""
+    clean_focus = (focus or "").strip()
+    if not clean_focus or not is_vertex_active(config):
+        return ""
+    prompt = (
+        f'Investiga en fuentes confiables 5 a 6 acontecimientos, episodios, anécdotas históricas o ángulos REALES, '
+        f'sorprendentes y verificables sobre: "{clean_focus}".\n'
+        "Para cada uno incluye: año exacto, lugar y hecho verificable en 1-2 líneas. "
+        "Nada de chismes de farándula ni rumores sin fuente. Máximo 350 palabras en español."
+    )
+    try:
+        brief, _sources, _model = vertex_generate_text(
+            prompt, config, temperature=0.2, json_mode=False, use_google_search=True
+        )
+        return (brief or "").strip()[:2200]
+    except Exception:
+        return ""
+
+
 def _build_ideas_prompt(
     count: int,
     focus: str = "",
     avoid_topics: list[str] | None = None,
     chosen_subniches: list[str] | None = None,
     target_format: str = "short",
+    focus_facts: str = "",
 ) -> str:
     today = datetime.date.today().isoformat()
-    focus_line = f"Enfoque adicional pedido hoy: {focus}.\n" if focus else ""
-    subniches = chosen_subniches or random.sample(list(SUB_NICHE_POOL), k=min(count, len(SUB_NICHE_POOL)))
-    subniche_lines = "\n".join(f"  {i + 1}. {sn}" for i, sn in enumerate(subniches))
+    clean_focus = (focus or "").strip()
+    if clean_focus:
+        facts_block = (
+            f"\nHECHOS REALES VERIFICADOS EN GOOGLE SEARCH SOBRE ESTE ENFOQUE "
+            f"(básate en estos hechos reales y no inventes):\n{focus_facts.strip()}\n"
+            if (focus_facts or "").strip()
+            else ""
+        )
+        scope_block = (
+            f'ENFOQUE EXCLUSIVO PEDIDO POR EL USUARIO: "{clean_focus}".\n'
+            f'REGLA OBLIGATORIA DE ENFOQUE: TODAS LAS {count} PROPUESTAS DEBEN TRATAR DIRECTAMENTE SOBRE "{clean_focus}", '
+            "pero CADA UNA debe cubrir un ACONTECIMIENTO, EPISODIO, ANÉCDOTA HISTÓRICA O ÁNGULO COMPLETAMENTE DISTINTO Y VERIFICABLE "
+            "(prohibido repetir el mismo suceso con distinto título).\n"
+            f"{facts_block}"
+        )
+        variety_rule = (
+            f"2. Asegura variedad de ángulos/épocas dentro de \"{clean_focus}\" (ej. supervivencia, carrera temprana, hechos poco conocidos, impacto histórico) y respeta estrictamente la lista negra.\n"
+        )
+    else:
+        subniches = chosen_subniches or random.sample(list(SUB_NICHE_POOL), k=min(count, len(SUB_NICHE_POOL)))
+        subniche_lines = "\n".join(f"  {i + 1}. {sn}" for i, sn in enumerate(subniches))
+        scope_block = (
+            f"Genera exactamente {count} propuestas TOTALMENTE FRESCAS, DIFERENTES ENTRE SÍ Y VERIFICABLES, "
+            "asignando UNA propuesta a cada uno de estos sub-nichos rotativos de hoy:\n"
+            f"{subniche_lines}\n"
+        )
+        variety_rule = (
+            "2. Varía los nichos en cada entrega (NO metas 3 casos OVNI seguidos; mezcla misterio clásico, historia épica, supervivencia, arqueología, ciencia y mitología) y respeta estrictamente la lista negra.\n"
+        )
 
     blacklist_block = ""
     if avoid_topics:
@@ -207,7 +288,8 @@ def _build_ideas_prompt(
             "FORMATO OBJETIVO OBLIGATORIO DE HOY: 'micro' (35–45 segundos 9:16 para máxima retención en TikTok/Reels).\n"
             "- Selecciona EXACTAMENTE 3 casos ideales para MICRO: UNA anomalía científica, paradoja real, objeto imposible, "
             "fenómeno natural extremo o misterio puntual ultra-viral que se entienda y golpee en 40 segundos "
-            "(estilo Lago Nyos, Señal Wow!, Sonido Bloop, Mecanismo de Anticitera, Piedras Navegantes).\n"
+            "(estilo Lago Nyos, Señal Wow!, Sonido Bloop, Mecanismo de Anticitera, Piedras Navegantes), "
+            "o un episodio real asombroso y poco conocido vivido por una personalidad famosa (estilo Clint Eastwood accidente aéreo 1951, Hedy Lamarr Wi-Fi).\n"
             "- EVITA sagas históricas largas con 15 personajes que no quepan en 40 segundos.\n"
             "- Pon 'formato_sugerido': 'micro' en TODAS las propuestas."
         )
@@ -224,28 +306,27 @@ def _build_ideas_prompt(
     else:
         fmt_directive = (
             "FORMATO OBJETIVO OBLIGATORIO DE HOY: 'short' (60–90 segundos 9:16 con giro fuerte).\n"
-            "- Selecciona casos reales con un GIRO narrativo potente, testimonio oficial desconcertante o leyenda icónica "
+            "- Selecciona casos reales con un GIRO narrativo potente, testimonio oficial desconcertante, leyenda icónica "
+            "o un acontecimiento extraordinario real vivido por una figura célebre (supervivencia, espionaje, rescate o invento) "
             "que brille en 1m 30s sin quedar apretada ni con relleno (estilo Pascagoula, Ryker Webb, Plaga del Baile, Guerra del Emú).\n"
             "- Pon 'formato_sugerido': 'short' en TODAS las propuestas."
         )
 
     return (
         f"Eres el director editorial del canal '@document_ai7' (hoy es {today}, semilla creativa #{random.randint(1000, 9999)}).\n"
-        f"{focus_line}"
         f"{fmt_directive}\n\n"
-        f"Genera exactamente {count} propuestas TOTALMENTE FRESCAS, DIFERENTES ENTRE SÍ Y VERIFICABLES, "
-        "asignando UNA propuesta a cada uno de estos sub-nichos rotativos de hoy:\n"
-        f"{subniche_lines}\n"
+        f"{scope_block}"
         f"{blacklist_block}\n"
         "REGLAS ESTRICTAS ANTI-ALUCINACIÓN Y CALIDAD V2:\n"
         "1. PRIORIZA TEMAS ICÓNICOS Y RECONOCIBLES que la audiencia YA busca en YouTube/TikTok; evita temas hiper-locales que nadie buscaría.\n"
-        "2. Varía los nichos en cada entrega (NO metas 3 casos OVNI seguidos; mezcla misterio clásico, historia épica, supervivencia, arqueología, ciencia y mitología) y respeta estrictamente la lista negra.\n"
+        f"{variety_rule}"
         "3. CADA tema DEBE tener una imagen o protagonista visual icónico para la portada y los primeros 3 segundos.\n"
         "4. PROHIBIDO inventar nombres de personas o usar solo el nombre de una persona sin contexto.\n"
         "5. Formato OBLIGATORIO del campo 'tema':\n"
         "   'Nombre del Caso Icónico (Lugar exacto, época/año — Hecho o enigma central en máximo 12 palabras)'\n"
         "6. Evita violencia gráfica o suicidios.\n"
-        "7. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16'.\n\n"
+        "7. Nada de chismes de farándula ni romances; si el tema involucra a una celebridad, DEBE ser un acontecimiento histórico, de supervivencia, ciencia o valentía real y verificable con fecha y lugar concretos (jamás solo el nombre de la persona).\n"
+        "8. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16'.\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
@@ -273,23 +354,31 @@ def generate_daily_ideas(
     collected: list[dict[str, str]] = []
     seen_now: list[str] = list(history)
 
+    clean_focus = (focus or "").strip()
+    focus_facts = _research_focus_facts(clean_focus, config) if clean_focus else ""
+
     for attempt in range(2):
         needed = count - len(collected)
         if needed <= 0:
             break
-        subniches = random.sample(list(SUB_NICHE_POOL), k=min(max(needed, 3), len(SUB_NICHE_POOL)))
+        subniches = (
+            []
+            if clean_focus
+            else random.sample(list(SUB_NICHE_POOL), k=min(max(needed, 3), len(SUB_NICHE_POOL)))
+        )
         prompt = _build_ideas_prompt(
             count=max(needed, count),
-            focus=focus,
+            focus=clean_focus,
             avoid_topics=seen_now,
             chosen_subniches=subniches,
             target_format=target_format,
+            focus_facts=focus_facts,
         )
         data = call_llm_json(
             prompt,
             config,
             prefer_gemini=bool(config.gemini_api_key or is_vertex_active(config)),
-            temperature=0.92 if attempt == 0 else 1.0,
+            temperature=0.65 if clean_focus else (0.92 if attempt == 0 else 1.0),
         )
         raw_ideas = data.get("ideas")
         if not isinstance(raw_ideas, list) or not raw_ideas:
@@ -301,7 +390,7 @@ def generate_daily_ideas(
             if not isinstance(item, dict):
                 continue
             tema = str(item.get("tema", "")).strip()
-            if not tema or _is_topic_seen(tema, seen_now):
+            if not tema or _is_topic_seen(tema, seen_now, ignore_focus=clean_focus):
                 continue
             estilo = str(item.get("estilo_sugerido", "cinematic")).strip().lower()
             if estilo not in VALID_STYLES:
@@ -342,11 +431,17 @@ def format_idea_card(idx: int, idea: dict[str, str]) -> str:
 
 def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[dict[str, str]]:
     """Generate fresh non-repeating ideas matched to the next free weekly calendar slot and send to Telegram."""
+    clean_focus = (focus or "").strip()
     gap = _resolve_next_gap_target(config.state_dir)
     target_fmt = str(gap["target_format"])
-    ideas = generate_daily_ideas(config, count=count, focus=focus, target_format=target_fmt)
-    record_topics_in_history(config.state_dir, [i["tema"] for i in ideas])
+    ideas = generate_daily_ideas(config, count=count, focus=clean_focus, target_format=target_fmt)
+    record_topics_in_history(
+        config.state_dir,
+        [i["tema"] for i in ideas],
+        ignore_focus=clean_focus,
+    )
 
+    focus_header = f"🎯 <b>Enfoque pedido:</b> {html.escape(clean_focus)}\n" if clean_focus else ""
     if gap["today_covered"]:
         slot_line = (
             f"✅ <b>Hoy ({gap['today_label']})</b> ya tiene video en <code>/cola</code>.\n"
@@ -360,6 +455,7 @@ def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[di
 
     send_message(
         f"🗞️ <b>Ideas diarias V2 — {len(ideas)} casos nuevos sin repetir</b>\n"
+        f"{focus_header}"
         f"{slot_line}\n"
         "Toca el botón con ⭐ para crear directo en <b>Todo Auto</b> (1 video/día):",
         config,

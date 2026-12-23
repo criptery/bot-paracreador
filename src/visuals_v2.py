@@ -132,6 +132,12 @@ WIKI_BAD_FILE_TOKENS = {
     "smiling", "celebrity", "singer", "politician", "closeup",
 }
 
+# Tokens that are allowed ONLY when searching Wikipedia/Wikimedia for an explicit public-figure primary subject
+WIKI_PERSON_ALLOWED_TOKENS = {
+    "portrait", "headshot", "actor", "actress", "celebrity", "singer",
+    "politician", "award", "festival", "premiere", "smiling", "closeup",
+}
+
 WIKI_BANNED_ARTICLE_DESCRIPTIONS = (
     "actor", "actress", "singer", "musician", "politician", "film", "movie",
     "television", "tv series", "episode", "novel", "album", "football", "soccer",
@@ -1205,12 +1211,21 @@ def _fetch_biome_locked_stock(
     return None, ""
 
 
-def _is_valid_wiki_file_title(title: str, forbidden: set[str]) -> bool:
+def _is_valid_wiki_file_title(
+    title: str,
+    forbidden: set[str],
+    allow_person_photos: bool = False,
+) -> bool:
     low = title.lower()
     if not any(low.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp")):
         return False
     tokens = set(re.findall(r"[a-z]+", _norm_ascii(title)))
-    if tokens & (WIKI_BAD_FILE_TOKENS | forbidden):
+    bad_tokens = (
+        (WIKI_BAD_FILE_TOKENS - WIKI_PERSON_ALLOWED_TOKENS)
+        if allow_person_photos
+        else WIKI_BAD_FILE_TOKENS
+    )
+    if tokens & (bad_tokens | forbidden):
         return False
     return True
 
@@ -1244,7 +1259,9 @@ def _validate_and_download_wiki_imageinfo(
     eff_forbidden = set() if relax_biome_for_primary else forbidden
     for page in pages.values():
         title = str(page.get("title", ""))
-        if not _is_valid_wiki_file_title(title, eff_forbidden):
+        if not _is_valid_wiki_file_title(
+            title, eff_forbidden, allow_person_photos=relax_biome_for_primary
+        ):
             continue
         info = (page.get("imageinfo") or [{}])[0]
         mime = str(info.get("mime", ""))
@@ -1299,16 +1316,30 @@ def _validate_and_download_wiki_imageinfo(
     return None, ""
 
 
-def _is_relevant_wiki_article(page: dict, query: str, topic: str) -> bool:
+def _is_relevant_wiki_article(
+    page: dict,
+    query: str,
+    topic: str,
+    is_primary_subject: bool = False,
+) -> bool:
     """Reject irrelevant Wikipedia articles (actors, movies, MI6 London, UTC time zones, etc.)."""
     title_norm = _norm_ascii(str(page.get("title") or ""))
     desc_norm = _norm_ascii(str(page.get("description") or ""))
     topic_norm = _norm_ascii(topic)
 
+    title_tokens = set(re.findall(r"[a-z]{4,}", title_norm))
+    topic_tokens = set(re.findall(r"[a-z]{4,}", topic_norm))
+    title_explicitly_in_topic = bool(
+        is_primary_subject
+        and title_tokens
+        and len(title_tokens & topic_tokens) >= min(2, len(title_tokens))
+    )
+
     # Reject actors/films/TV/MI6/time zones unless explicitly requested by the topic itself
-    for banned in WIKI_BANNED_ARTICLE_DESCRIPTIONS:
-        if banned in desc_norm and banned not in topic_norm:
-            return False
+    if not title_explicitly_in_topic:
+        for banned in WIKI_BANNED_ARTICLE_DESCRIPTIONS:
+            if banned in desc_norm and banned not in topic_norm:
+                return False
 
     q_tokens = [
         t for t in re.findall(r"[a-z]{4,}", _norm_ascii(query))
@@ -1379,17 +1410,17 @@ def _fetch_wikipedia_real_photo(
                 pages = resp.json().get("query", {}).get("pages", {})
                 file_titles: list[str] = []
                 for p in sorted(pages.values(), key=lambda x: int(x.get("index", 99))):
-                    if not _is_relevant_wiki_article(p, q, topic):
+                    if not _is_relevant_wiki_article(p, q, topic, is_primary_subject=is_primary_subject):
                         continue
                     art_kws = q_kws | {t for t in re.findall(r"[a-z]{4,}", _norm_ascii(str(p.get("title") or "")))}
                     pimg = str(p.get("pageimage") or "").strip()
                     if pimg:
                         ft = pimg if ":" in pimg else f"{file_prefix}{pimg}"
-                        if _is_valid_wiki_file_title(ft, eff_forbidden) and ft not in file_titles:
+                        if _is_valid_wiki_file_title(ft, eff_forbidden, allow_person_photos=is_primary_subject) and ft not in file_titles:
                             file_titles.append(ft)
                     for im in p.get("images") or []:
                         ft = str(im.get("title") or "").strip()
-                        if not ft or not _is_valid_wiki_file_title(ft, eff_forbidden) or ft in file_titles:
+                        if not ft or not _is_valid_wiki_file_title(ft, eff_forbidden, allow_person_photos=is_primary_subject) or ft in file_titles:
                             continue
                         # Context gate on secondary article images: filename MUST share a keyword with the entity/article!
                         ft_tokens = set(re.findall(r"[a-z]{4,}", _norm_ascii(ft)))
