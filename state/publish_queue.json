@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-23T15:35:39Z",
+  "updated_at": "2026-12-23T16:30:05Z",
   "items": [
     {
       "id": "50653206934:posts",
@@ -249,6 +249,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-23T15:35:39Z"
+    },
+    {
+      "id": "51370759509:video",
+      "run_id": "51370759509",
+      "title": "Sola en el hielo: La supervivencia extrema de Ada Blackjack",
+      "video_format": "micro",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2027-01-01T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-23T16:30:05Z"
+    },
+    {
+      "id": "51370759509:stories",
+      "run_id": "51370759509",
+      "title": "Sola en el hielo: La supervivencia extrema de Ada Blackjack",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2027-01-01T03:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-23T16:30:05Z"
+    },
+    {
+      "id": "51370759509:posts",
+      "run_id": "51370759509",
+      "title": "Sola en el hielo: La supervivencia extrema de Ada Blackjack",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2027-01-01T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-23T16:30:05Z"
     },
     {
       "id": "50653206934:stories",
