@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-23T19:41:09+00:00",
+  "updated_at": "2026-12-23T20:23:29+00:00",
   "total": 87,
   "videos": [
     {
@@ -1755,11 +1755,19 @@
       "created_at": "2026-12-20T21:15:32+00:00",
       "expires_at": "2027-03-20T21:15:32+00:00",
       "published": {
-        "youtube": "",
-        "facebook": "",
-        "tiktok": ""
+        "youtube": "https://www.youtube.com/watch?v=jP7ZvjfD_jY (miniatura aplicada)",
+        "facebook": "https://www.facebook.com/1515624008300372/videos/1926406985018181",
+        "tiktok": "",
+        "instagram": "https://www.instagram.com/reel/DhTeZ_1h1KY/",
+        "post_instagram": "",
+        "post_facebook": "",
+        "post_tiktok": "",
+        "story_instagram": "",
+        "story_facebook": "",
+        "story_tiktok": ""
       },
-      "status": "pending"
+      "status": "partial",
+      "last_published_at": "2026-12-23T20:23:29+00:00"
     },
     {
       "run_id": "50743171112",
