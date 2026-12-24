@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-24T00:01:27+00:00",
-  "total": 88,
+  "updated_at": "2026-12-24T00:08:49+00:00",
+  "total": 89,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1895,6 +1895,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-24T00:01:27+00:00",
       "expires_at": "2027-03-24T00:01:27+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "51469556172",
+      "titulo": "El día que Clint Eastwood sobrevivió al mar helado",
+      "topic": "El Accidente Aéreo en el Pacífico (Point Reyes, California, 1951 — Clint Eastwood sobrevive al hundimiento de un bombardero militar)",
+      "video_format": "micro",
+      "visual_style": "atlas",
+      "narrative_tone": "mistico",
+      "archetype_label": "🖼️ Retrato Íntimo · Icono Cultural",
+      "duration_seconds": 36.33,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-24T00:08:49+00:00",
+      "expires_at": "2027-03-24T00:08:49+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
