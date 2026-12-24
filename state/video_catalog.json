@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-23T21:09:11+00:00",
-  "total": 87,
+  "updated_at": "2026-12-24T00:01:27+00:00",
+  "total": 88,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1876,6 +1876,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-23T19:41:09+00:00",
       "expires_at": "2027-03-23T19:41:09+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "51467991498",
+      "titulo": "El día que Clint Eastwood sobrevivió al mar y a los tiburones",
+      "topic": "El Accidente Aéreo en el Pacífico (Point Reyes, California, 1951 — Clint Eastwood sobrevive al hundimiento de un bombardero militar)",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 83.26,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-24T00:01:27+00:00",
+      "expires_at": "2027-03-24T00:01:27+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
