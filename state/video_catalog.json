@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-24T01:17:25+00:00",
-  "total": 89,
+  "updated_at": "2026-12-24T16:21:19+00:00",
+  "total": 90,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1928,6 +1928,25 @@
       },
       "status": "published",
       "last_published_at": "2026-12-24T01:17:25+00:00"
+    },
+    {
+      "run_id": "51621514048",
+      "titulo": "72 Días en los Andes: La Verdadera Historia del Vuelo 571",
+      "topic": "La Tragedia y Supervivencia del Vuelo de la Fuerza Aérea Uruguaya 571 (Cordillera de los Andes, Chile/Argentina, 1972 — Jugadores de rugby r",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 208.92,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-24T16:21:19+00:00",
+      "expires_at": "2027-03-24T16:21:19+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
