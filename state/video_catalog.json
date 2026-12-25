@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-25T01:22:17+00:00",
-  "total": 90,
+  "updated_at": "2026-12-25T01:33:28+00:00",
+  "total": 91,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1949,6 +1949,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-24T16:21:19+00:00",
       "expires_at": "2027-03-24T16:21:19+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "51702123939",
+      "titulo": "La Gran Nevada de Navidad en Texas (2004)",
+      "topic": "La Gran Nevada de Navidad en Texas (Costa del Golfo de Texas y Luisiana, 2004 — Tormenta de nieve histórica en Nochebuena)",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 31.51,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-25T01:33:28+00:00",
+      "expires_at": "2027-03-25T01:33:28+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
