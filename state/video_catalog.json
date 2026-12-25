@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-25T18:21:17+00:00",
-  "total": 91,
+  "updated_at": "2026-12-25T22:38:32+00:00",
+  "total": 92,
   "videos": [
     {
       "run_id": "47180613081",
@@ -1982,6 +1982,25 @@
       },
       "status": "published",
       "last_published_at": "2026-12-25T03:13:44+00:00"
+    },
+    {
+      "run_id": "51856759927",
+      "titulo": "Las Luces de Phoenix y la confesión del gobernador",
+      "topic": "Las Luces de Phoenix y la confesión posterior del gobernador Fife Symington (Arizona, Estados Unidos, 13 de marzo de 1997 — miles de testigo",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 245.8,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-25T22:38:32+00:00",
+      "expires_at": "2027-03-25T22:38:32+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
