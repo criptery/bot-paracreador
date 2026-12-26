@@ -854,26 +854,46 @@ async def synthesize_all_scenes_consistent(
                     groups.pop()
 
             try:
-                take_results: list[tuple[float, list[WordTiming]]] = []
-                for g_idx, (g_texts, g_paths) in enumerate(groups):
+                total_g = len(groups)
+
+                def _run_tts_group(args: tuple[int, list[str], list[Path]]) -> tuple[int, list[tuple[float, list[WordTiming]]]]:
+                    g_idx, g_texts, g_paths = args
                     if len(g_texts) == 1:
-                        take_results.append(
+                        return g_idx, [
                             _synthesize_gemini_tts(
-                                g_texts[0], g_paths[0], config, block_idx=g_idx, total_blocks=len(groups)
+                                g_texts[0], g_paths[0], config, block_idx=g_idx, total_blocks=total_g
                             )
-                        )
-                    else:
-                        take_results.extend(
-                            _synthesize_gemini_single_take_group(
-                                g_texts, g_paths, config, block_idx=g_idx, total_blocks=len(groups)
-                            )
-                        )
-                    if pace_sec > 0 and g_idx + 1 < len(groups):
-                        await asyncio.sleep(pace_sec)
-                print(
-                    f"🎙️ Narración limpia en {len(groups)} bloque(s) de ~30s completada "
-                    "(sin ruido acumulado y volumen normalizado)."
-                )
+                        ]
+                    return g_idx, _synthesize_gemini_single_take_group(
+                        g_texts, g_paths, config, block_idx=g_idx, total_blocks=total_g
+                    )
+
+                take_results: list[tuple[float, list[WordTiming]]] = []
+                if use_vertex and total_g >= 2:
+                    from concurrent.futures import ThreadPoolExecutor
+
+                    ordered: dict[int, list[tuple[float, list[WordTiming]]]] = {}
+                    with ThreadPoolExecutor(max_workers=min(3, total_g)) as pool:
+                        futs = [pool.submit(_run_tts_group, (gi, gt, gp)) for gi, (gt, gp) in enumerate(groups)]
+                        for fut in futs:
+                            gi, res_list = fut.result()
+                            ordered[gi] = res_list
+                    for gi in range(total_g):
+                        take_results.extend(ordered[gi])
+                    print(
+                        f"⚡ Narración paralela en Vertex AI ({total_g} bloques simultáneos) completada "
+                        "(sin ruido acumulado y volumen normalizado)."
+                    )
+                else:
+                    for g_idx, (g_texts, g_paths) in enumerate(groups):
+                        _, res_list = _run_tts_group((g_idx, g_texts, g_paths))
+                        take_results.extend(res_list)
+                        if pace_sec > 0 and g_idx + 1 < total_g:
+                            await asyncio.sleep(pace_sec)
+                    print(
+                        f"🎙️ Narración limpia en {total_g} bloque(s) de ~30s completada "
+                        "(sin ruido acumulado y volumen normalizado)."
+                    )
                 return take_results, "gemini", label
             except Exception as exc:
                 err_low = str(exc).lower()

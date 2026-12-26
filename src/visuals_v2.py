@@ -8,6 +8,7 @@ import io
 import math
 import random
 import re
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -255,9 +256,33 @@ class VisualRunState:
     estimated_google_usd: float = 0.0
     google_models_cache: dict[str, list[str]] | None = None
     reference_image_bytes: bytes | None = None
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def record(self, label: str) -> None:
-        self.source_counts[label] = self.source_counts.get(label, 0) + 1
+        with self.lock:
+            self.source_counts[label] = self.source_counts.get(label, 0) + 1
+
+    def reserve_google_budget(self, est_cost: float, max_usd: float, provider_key: str) -> bool:
+        """Atomically check budget cap for concurrent workers."""
+        with self.lock:
+            if provider_key in self.disabled_providers:
+                return False
+            if self.estimated_google_usd + est_cost > max_usd + 1e-6:
+                self.disabled_providers.add(provider_key)
+                return False
+            return True
+
+    def add_google_usage(self, *, image_call: bool = False, veo_clip: bool = False, usd: float = 0.0) -> None:
+        with self.lock:
+            if image_call:
+                self.google_image_calls += 1
+            if veo_clip:
+                self.veo_api_clips += 1
+            self.estimated_google_usd += usd
+
+    def append_image(self, img_path: Path) -> None:
+        with self.lock:
+            self.successful_images.append(img_path)
 
 
 def sanitize_prompt(prompt_en: str) -> str:
@@ -603,12 +628,11 @@ def _fetch_gemini_image(
     aspect = "16:9" if config.is_long else "9:16"
     if use_vertex:
         est_cost = 0.040
-        if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
+        if not state.reserve_google_budget(est_cost, config.google_api_max_usd_per_video, "google_image"):
             print(
                 f"   💰 Tope por video alcanzado (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f}); "
                 "usando respaldo gratuito."
             )
-            state.disabled_providers.add("google_image")
             return None, ""
         raw_bytes, vtx_label = vertex_generate_image(
             full_prompt, aspect, config, reference_image_bytes=reference_image_bytes
@@ -616,8 +640,7 @@ def _fetch_gemini_image(
         if raw_bytes:
             img = Image.open(io.BytesIO(raw_bytes))
             img.load()
-            state.google_image_calls += 1
-            state.estimated_google_usd += est_cost
+            state.add_google_usage(image_call=True, usd=est_cost)
             return img, vtx_label
         return None, ""
 
@@ -932,12 +955,15 @@ def _fetch_veo_api_clip(
 
     dur_sec = config.veo_api_duration_sec if config.veo_api_duration_sec in {4, 5, 6, 8} else 4
     est_cost = round(0.10 * dur_sec, 3)
-    if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
-        print(
-            f"   💰 Video API omitido por tope de costo (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f})."
-        )
-        state.disabled_providers.add("google_veo")
-        return None, ""
+    with state.lock:
+        if state.veo_api_clips >= config.veo_api_max_clips or "google_veo" in state.disabled_providers:
+            return None, ""
+        if state.estimated_google_usd + est_cost > config.google_api_max_usd_per_video + 1e-6:
+            print(
+                f"   💰 Video API omitido por tope de costo (${state.estimated_google_usd:.2f}/${config.google_api_max_usd_per_video:.2f})."
+            )
+            state.disabled_providers.add("google_veo")
+            return None, ""
 
     aspect = "16:9" if config.is_long else "9:16"
     biome_neg = str(BIOME_CONFIGS.get(biome, {}).get("ai_negative", ""))
@@ -966,12 +992,12 @@ def _fetch_veo_api_clip(
             if vid_bytes and len(vid_bytes) >= 16_000:
                 out_mp4.parent.mkdir(parents=True, exist_ok=True)
                 out_mp4.write_bytes(vid_bytes)
-                state.veo_api_clips += 1
-                state.estimated_google_usd += est_cost
+                state.add_google_usage(veo_clip=True, usd=est_cost)
                 return out_mp4, vtx_lbl
         except Exception as exc:
             print(f"   ℹ️ Vertex Veo no disponible ({exc}); usando imagen IA/respaldo.")
-            state.disabled_providers.add("google_veo")
+            with state.lock:
+                state.disabled_providers.add("google_veo")
         return None, ""
 
     if config.veo_api_model and config.veo_api_model.lower() != "auto":
@@ -1949,11 +1975,12 @@ def resolve_scene_visuals(
                 reference_image_bytes=state.reference_image_bytes if use_ref else None,
             )
             if nb_img is not None:
-                if state.reference_image_bytes is None and (scene_idx == 0 or bool(scene.get("mismo_protagonista"))):
-                    state.reference_image_bytes = _encode_reference_jpeg(nb_img)
-                    print(f"   📖 Biblia Visual: ancla de referencia capturada (Escena {scene_num:02d})")
+                with state.lock:
+                    if state.reference_image_bytes is None and (scene_idx == 0 or bool(scene.get("mismo_protagonista"))):
+                        state.reference_image_bytes = _encode_reference_jpeg(nb_img)
+                        print(f"   📖 Biblia Visual: ancla de referencia capturada (Escena {scene_num:02d})")
                 apply_visual_style(nb_img, config).save(out_path, quality=95)
-                state.successful_images.append(out_path)
+                state.append_image(out_path)
                 state.record(nb_label)
                 print(f"   🍌 Escena {scene_num:02d} ({biome}): visual vía {nb_label}")
                 return _maybe_attach_secondary_long_shot(

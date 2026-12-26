@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace as dc_replace
 import json
 import shutil
@@ -14,11 +15,12 @@ from typing import Any
 from .atlas_gfx import (
     _norm_ascii,
     build_atlas_map_background,
-    build_location_context_map,
+    build_country_context_map,
     compose_atlas_comparison_card,
     compose_atlas_scene_frame,
     detect_scene_location_for_map,
 )
+from .schemas import validate_script_data
 from .branding import (
     generate_cover_flash_clip,
     generate_feed_post_card,
@@ -202,15 +204,26 @@ async def run_build(
     script_data["voice_profile_label"] = actual_voice_label
     print(f"✅ Voz bloqueada para todo el video: {actual_voice_label} ({actual_tts_provider})")
 
-    for idx, scene in enumerate(scenes):
-        print(f"\n🎬 Escena {idx + 1}/{total_scenes}...")
-        audio_path = audio_paths[idx]
-        clip_path = temp_dir / f"scene_{idx:02d}.mkv"
+    # Pre-plan contextual country-border maps deterministically (preserves spacing before parallel visual resolution)
+    planned_maps: dict[int, tuple[str, str]] = {}
+    if work_cfg.visual_style != "atlas":
+        max_ctx_maps = 3 if work_cfg.is_long else 2
+        for idx, scene in enumerate(scenes):
+            scene_num = int(scene.get("index", idx + 1))
+            has_local_asset = bool(find_local_scene_media(media_dir, scene_num))
+            if not has_local_asset and idx > 0 and (idx - last_map_scene_idx) >= 2:
+                loc_hit = detect_scene_location_for_map(
+                    scene, idx, script_data, used_map_locations, max_maps=max_ctx_maps
+                )
+                if loc_hit is not None:
+                    place_q, place_lbl = loc_hit
+                    planned_maps[idx] = (place_q, place_lbl)
+                    used_map_locations.add(_norm_ascii(place_q))
+                    last_map_scene_idx = idx
 
-        audio_dur, timings = audio_results[idx]
+    def _prepare_scene_visual(idx: int) -> dict[str, Any]:
+        scene = scenes[idx]
         scene_num = int(scene.get("index", idx + 1))
-        has_local_asset = bool(find_local_scene_media(media_dir, scene_num))
-
         is_atlas_summary = (
             work_cfg.visual_style == "atlas"
             and (atlas_map_bg is not None or use_remotion)
@@ -231,6 +244,8 @@ async def run_build(
 
         raw_media_first: Path | None = None
         visuals: list[Path] = []
+        country_map_meta: dict[str, Any] | None = None
+
         if is_atlas_summary:
             state.record("Atlas Comparativa")
             if not use_remotion and atlas_map_bg is not None:
@@ -242,71 +257,93 @@ async def run_build(
                     work_cfg,
                 )
                 visuals = [comp_frame]
+        elif idx in planned_maps:
+            place_q, place_lbl = planned_maps[idx]
+            print(f"   🗺️ Escena {idx + 1:02d}: mapa animado de país para {place_q}")
+            ctx_map_path, country_map_meta = build_country_context_map(
+                place_q,
+                place_lbl,
+                temp_dir / f"map_ctx_{idx:02d}.jpg",
+                work_cfg,
+                epoca_o_dato=str(script_data.get("epoca_o_dato") or ""),
+                draw_static_overlays=not use_remotion,
+            )
+            state.record("Mapa País Atlas")
+            visuals = [ctx_map_path]
+            raw_media_first = ctx_map_path
         else:
-            ctx_map_path: Path | None = None
+            raw_visuals = resolve_scene_visuals(
+                scene,
+                idx,
+                temp_dir,
+                work_cfg,
+                state,
+                media_dir=media_dir,
+                topic=topic,
+                explicit_biome=active_biome,
+                archive_entities=list(script_data.get("entidades_archivo") or []),
+                visual_bible=str(script_data.get("biblia_visual") or ""),
+                protagonist_visual=str(script_data.get("protagonista_visual") or ""),
+                primary_subject=str(script_data.get("sujeto_visual_principal") or ""),
+                cover_prompt=str(script_data.get("prompt_portada") or ""),
+                prefer_ai_hook=(str(script_data.get("narrative_archetype") or "") != "retrato"),
+            )
+            raw_media_first = raw_visuals[0] if raw_visuals else None
             if (
-                work_cfg.visual_style != "atlas"
-                and not has_local_asset
-                and idx > 0
-                and (idx - last_map_scene_idx) >= 2
+                work_cfg.visual_style == "atlas"
+                and not use_remotion
+                and atlas_map_bg is not None
+                and raw_visuals
+                and raw_visuals[0].suffix.lower() not in {".mp4", ".mov", ".webm"}
             ):
-                loc_hit = detect_scene_location_for_map(
-                    scene, idx, script_data, used_map_locations, max_maps=3 if work_cfg.is_long else 2
-                )
-                if loc_hit is not None:
-                    place_q, place_lbl = loc_hit
-                    print(f"   🗺️ Insertando mapa contextual Atlas para: {place_q}")
-                    ctx_map_path = build_location_context_map(
-                        place_q,
-                        place_lbl,
-                        temp_dir / f"map_ctx_{idx:02d}.jpg",
+                visuals = [
+                    compose_atlas_scene_frame(
+                        atlas_map_bg,
+                        raw_visuals[0],
+                        headline,
+                        subtitle,
+                        "",
+                        temp_dir / f"atlas_{idx:02d}.jpg",
                         work_cfg,
-                        epoca_o_dato=str(script_data.get("epoca_o_dato") or ""),
                     )
-                    used_map_locations.add(_norm_ascii(place_q))
-                    last_map_scene_idx = idx
-                    state.record("Mapa Atlas")
-
-            if ctx_map_path is not None:
-                visuals = [ctx_map_path]
-                raw_media_first = ctx_map_path
+                ]
             else:
-                raw_visuals = resolve_scene_visuals(
-                    scene,
-                    idx,
-                    temp_dir,
-                    work_cfg,
-                    state,
-                    media_dir=media_dir,
-                    topic=topic,
-                    explicit_biome=active_biome,
-                    archive_entities=list(script_data.get("entidades_archivo") or []),
-                    visual_bible=str(script_data.get("biblia_visual") or ""),
-                    protagonist_visual=str(script_data.get("protagonista_visual") or ""),
-                    primary_subject=str(script_data.get("sujeto_visual_principal") or ""),
-                    cover_prompt=str(script_data.get("prompt_portada") or ""),
-                    prefer_ai_hook=(str(script_data.get("narrative_archetype") or "") != "retrato"),
-                )
-                raw_media_first = raw_visuals[0] if raw_visuals else None
-                if (
-                    work_cfg.visual_style == "atlas"
-                    and not use_remotion
-                    and atlas_map_bg is not None
-                    and raw_visuals[0].suffix.lower() not in {".mp4", ".mov", ".webm"}
-                ):
-                    visuals = [
-                        compose_atlas_scene_frame(
-                            atlas_map_bg,
-                            raw_visuals[0],
-                            headline,
-                            subtitle,
-                            "",
-                            temp_dir / f"atlas_{idx:02d}.jpg",
-                            work_cfg,
-                        )
-                    ]
-                else:
-                    visuals = raw_visuals
+                visuals = raw_visuals
+
+        return {
+            "idx": idx,
+            "headline": headline,
+            "subtitle": subtitle,
+            "is_atlas_summary": is_atlas_summary,
+            "raw_media_first": raw_media_first,
+            "visuals": visuals,
+            "country_map_meta": country_map_meta,
+        }
+
+    # Resolve Scene 0 FIRST so Visual Bible reference frame & thumbnail anchor are locked before parallel workers!
+    visual_results: dict[int, dict[str, Any]] = {}
+    if total_scenes > 0:
+        print(f"\n🎬 Escena 1/{total_scenes} (ancla visual y portada)...")
+        visual_results[0] = _prepare_scene_visual(0)
+
+    if total_scenes > 1:
+        print(f"\n⚡ Generando escenas 2–{total_scenes} en paralelo (3 hilos seguros)...")
+        with ThreadPoolExecutor(max_workers=min(3, total_scenes - 1)) as pool:
+            futs = [pool.submit(_prepare_scene_visual, i) for i in range(1, total_scenes)]
+            for fut in futs:
+                res = fut.result()
+                visual_results[int(res["idx"])] = res
+
+    first_raw_media: Path | None = None
+    for idx in range(total_scenes):
+        vr = visual_results[idx]
+        audio_path = audio_paths[idx]
+        clip_path = temp_dir / f"scene_{idx:02d}.mkv"
+        audio_dur, timings = audio_results[idx]
+        raw_media_first = vr["raw_media_first"]
+        visuals = vr["visuals"]
+        if idx == 0:
+            first_raw_media = raw_media_first
 
         if thumb_source is None and raw_media_first is not None:
             thumb_source = (
@@ -319,8 +356,8 @@ async def run_build(
             remotion_scene_assets.append(
                 {
                     "index": idx + 1,
-                    "headline": headline,
-                    "subtitle": subtitle,
+                    "headline": vr["headline"],
+                    "subtitle": vr["subtitle"],
                     "audio_path": audio_path,
                     "duration": audio_dur,
                     "timings": timings,
@@ -328,7 +365,8 @@ async def run_build(
                     "secondary_media_path": visuals[1] if len(visuals) > 1 else None,
                     "raw_visuals": visuals,
                     "is_full_bleed_hook": idx == 0,
-                    "is_comparison": is_atlas_summary,
+                    "is_comparison": vr["is_atlas_summary"],
+                    "country_map": vr["country_map_meta"],
                 }
             )
         else:
@@ -337,6 +375,8 @@ async def run_build(
                 all_words.append(WordTiming(wt.text, wt.start + offset, wt.end + offset))
             offset += clip_dur
             scene_clips.append(clip_path)
+
+    raw_media_first = first_raw_media
 
     thumb_path = out_dir / "thumbnail.jpg"
     post_card_path = out_dir / "post_card.jpg"
@@ -475,6 +515,7 @@ async def run_build(
     script_data["estimated_google_usd"] = round(state.estimated_google_usd, 3)
     if state.attributions:
         script_data["attributions"] = state.attributions
+    script_data = validate_script_data(script_data)
     meta_path = out_dir / "metadata.json"
     meta_path.write_text(json.dumps(script_data, ensure_ascii=False, indent=2), encoding="utf-8")
 

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import io
+import json
 import math
 import re
 import textwrap
 import unicodedata
 from pathlib import Path
+from typing import Any
 
 import requests
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
@@ -39,8 +41,8 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFo
     return ImageFont.load_default()
 
 
-def geocode_location_details(place_query: str) -> tuple[float, float, float, str] | None:
-    """Resolve a place name into (lat, lon, bbox_span_deg, place_type) via OpenStreetMap Nominatim."""
+def geocode_location_full(place_query: str) -> dict[str, Any] | None:
+    """Resolve a place name into coordinates, span, type, ISO country code, and country name via Nominatim."""
     query = (place_query or "").strip()
     if not query:
         return None
@@ -48,7 +50,7 @@ def geocode_location_details(place_query: str) -> tuple[float, float, float, str
         resp = requests.get(
             "https://nominatim.openstreetmap.org/search",
             headers={"User-Agent": USER_AGENT},
-            params={"q": query, "format": "json", "limit": 1},
+            params={"q": query, "format": "json", "limit": 1, "addressdetails": 1},
             timeout=10,
         )
         if not resp.ok:
@@ -69,10 +71,28 @@ def geocode_location_details(place_query: str) -> tuple[float, float, float, str
                 except Exception:
                     span = 0.5
             ptype = str(h0.get("addresstype") or h0.get("type") or "").lower()
-            return lat, lon, span, ptype
+            addr = h0.get("address") or {}
+            cc = str(addr.get("country_code") or "").strip().upper()
+            cname = str(addr.get("country") or "").strip()
+            return {
+                "lat": lat,
+                "lon": lon,
+                "span": span,
+                "ptype": ptype,
+                "country_code": cc,
+                "country_name": cname,
+            }
     except Exception:
         pass
     return None
+
+
+def geocode_location_details(place_query: str) -> tuple[float, float, float, str] | None:
+    """Resolve a place name into (lat, lon, bbox_span_deg, place_type) via OpenStreetMap Nominatim."""
+    info = geocode_location_full(place_query)
+    if info is None:
+        return None
+    return float(info["lat"]), float(info["lon"]), float(info["span"]), str(info["ptype"])
 
 
 def geocode_location(place_query: str) -> tuple[float, float] | None:
@@ -727,6 +747,348 @@ def detect_scene_location_for_map(
     return None
 
 
+_GEOJSON_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def _load_country_geojson(base_dir: Path) -> dict[str, Any]:
+    """Load and cache compact Natural Earth 110m country borders GeoJSON."""
+    path = base_dir / "assets" / "geo" / "countries_110m.geojson"
+    key = str(path.resolve())
+    if key in _GEOJSON_CACHE:
+        return _GEOJSON_CACHE[key]
+    if not path.exists():
+        return {"type": "FeatureCollection", "features": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            _GEOJSON_CACHE[key] = data
+            return data
+    except Exception:
+        pass
+    return {"type": "FeatureCollection", "features": []}
+
+
+def _point_in_ring(lon: float, lat: float, ring: list[tuple[float, float]]) -> bool:
+    """Ray-casting point-in-polygon check."""
+    inside = False
+    n = len(ring)
+    if n < 3:
+        return False
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i]
+        xj, yj = ring[j]
+        if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _ring_bbox(ring: list[tuple[float, float]]) -> tuple[float, float, float, float]:
+    lons = [p[0] for p in ring]
+    lats = [p[1] for p in ring]
+    return min(lons), min(lats), max(lons), max(lats)
+
+
+def _ring_centroid(ring: list[tuple[float, float]]) -> tuple[float, float]:
+    if not ring:
+        return 0.0, 0.0
+    return sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+
+
+def _select_country_rings(
+    country_code: str,
+    lat: float,
+    lon: float,
+    base_dir: Path,
+) -> tuple[str, list[list[tuple[float, float]]]]:
+    """Return (country_display_name, contiguous_outer_rings) for the country matching ISO code or pin location."""
+    cc = (country_code or "").strip().upper()
+    fc = _load_country_geojson(base_dir)
+    features = fc.get("features") or []
+
+    matched_feat: dict[str, Any] | None = None
+    if cc:
+        for feat in features:
+            props = feat.get("properties") or {}
+            iso2 = str(props.get("ISO_A2") or "").strip().upper()
+            iso2_eh = str(props.get("ISO_A2_EH") or "").strip().upper()
+            if cc in {iso2, iso2_eh} and cc != "-99":
+                matched_feat = feat
+                break
+
+    def _extract_outer_rings(feat: dict[str, Any]) -> list[list[tuple[float, float]]]:
+        geom = feat.get("geometry") or {}
+        gtype = str(geom.get("type") or "")
+        coords = geom.get("coordinates") or []
+        raw_rings: list[list[tuple[float, float]]] = []
+        if gtype == "Polygon" and coords:
+            raw_rings.append([(float(p[0]), float(p[1])) for p in coords[0] if len(p) >= 2])
+        elif gtype == "MultiPolygon":
+            for poly in coords:
+                if poly and poly[0]:
+                    raw_rings.append([(float(p[0]), float(p[1])) for p in poly[0] if len(p) >= 2])
+        return [r for r in raw_rings if len(r) >= 3]
+
+    # Spatial fallback if Nominatim didn't return country_code
+    if matched_feat is None:
+        for feat in features:
+            for ring in _extract_outer_rings(feat):
+                min_x, min_y, max_x, max_y = _ring_bbox(ring)
+                if min_x <= lon <= max_x and min_y <= lat <= max_y and _point_in_ring(lon, lat, ring):
+                    matched_feat = feat
+                    break
+            if matched_feat is not None:
+                break
+
+    if matched_feat is None:
+        return "", []
+
+    props = matched_feat.get("properties") or {}
+    c_name = str(props.get("NAME_ES") or props.get("NAME") or props.get("ADMIN") or "").strip()
+    all_rings = _extract_outer_rings(matched_feat)
+    if not all_rings:
+        return c_name, []
+
+    # Find anchor ring containing the pin (or closest ring by centroid distance)
+    anchor = None
+    for ring in all_rings:
+        min_x, min_y, max_x, max_y = _ring_bbox(ring)
+        if min_x <= lon <= max_x and min_y <= lat <= max_y and _point_in_ring(lon, lat, ring):
+            anchor = ring
+            break
+    if anchor is None:
+        anchor = min(
+            all_rings,
+            key=lambda r: ((_ring_centroid(r)[0] - lon) ** 2 + (_ring_centroid(r)[1] - lat) ** 2),
+        )
+
+    a_min_x, a_min_y, a_max_x, a_max_y = _ring_bbox(anchor)
+    selected: list[list[tuple[float, float]]] = []
+    for ring in all_rings:
+        if ring is anchor:
+            selected.append(ring)
+            continue
+        cx, cy = _ring_centroid(ring)
+        # Keep only mainland/nearby islands so overseas territories (Alaska/Hawaii/French Guiana) don't shrink the country!
+        if abs(cx - max(a_min_x, min(a_max_x, cx))) <= 22.0 and abs(cy - max(a_min_y, min(a_max_y, cy))) <= 14.0:
+            # Drop tiny antimeridian wrap fragments for Russia unless anchor itself spans near ±180°
+            if abs(a_max_x - a_min_x) < 160.0 and (cx > 170.0 or cx < -170.0) and abs(cx - _ring_centroid(anchor)[0]) > 40.0:
+                continue
+            selected.append(ring)
+
+    return c_name, selected
+
+
+def _mercator_to_lat(fy: float, zoom: int) -> float:
+    n = 2.0 ** zoom
+    return math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * fy / n))))
+
+
+def _choose_country_zoom_and_center(
+    rings: list[list[tuple[float, float]]],
+    pin_lat: float,
+    pin_lon: float,
+    w: int,
+    h: int,
+    target_center_x: int,
+    target_center_y: int,
+    is_long: bool,
+) -> tuple[int, float, float]:
+    """Pick the highest integer zoom where the selected country rings fit comfortably in the safe viewport."""
+    all_pts = [pt for ring in rings for pt in ring] + [(pin_lon, pin_lat)]
+    min_lon = min(p[0] for p in all_pts)
+    max_lon = max(p[0] for p in all_pts)
+    min_lat = max(-80.0, min(p[1] for p in all_pts))
+    max_lat = min(82.0, max(p[1] for p in all_pts))
+
+    safe_w = w * (0.72 if is_long else 0.80)
+    safe_h = h * (0.64 if is_long else 0.42)
+    render_tile = 512.0
+
+    best_z = 2
+    for z in range(7, 1, -1):
+        fx1, fy1 = _latlon_to_tile_xy(max_lat, min_lon, z)
+        fx2, fy2 = _latlon_to_tile_xy(min_lat, max_lon, z)
+        px_w = abs(fx2 - fx1) * render_tile
+        px_h = abs(fy2 - fy1) * render_tile
+        if px_w <= safe_w and px_h <= safe_h:
+            best_z = z
+            break
+
+    fx1, fy1 = _latlon_to_tile_xy(max_lat, min_lon, best_z)
+    fx2, fy2 = _latlon_to_tile_xy(min_lat, max_lon, best_z)
+    mid_fx = (fx1 + fx2) * 0.5
+    mid_fy = (fy1 + fy2) * 0.5
+    n = 2.0 ** best_z
+    center_lon = mid_fx / n * 360.0 - 180.0
+    center_lat = _mercator_to_lat(mid_fy, best_z)
+    return best_z, center_lat, center_lon
+
+
+def _rings_to_svg_paths(
+    rings: list[list[tuple[float, float]]],
+    center_lat: float,
+    center_lon: float,
+    zoom: int,
+    target_cx: int,
+    target_cy: int,
+) -> list[str]:
+    """Project (lon, lat) country rings into canvas pixel SVG path strings, dropping sub-2px segments."""
+    render_tile = 512.0
+    cfx, cfy = _latlon_to_tile_xy(center_lat, center_lon, zoom)
+    origin_x = cfx * render_tile - target_cx
+    origin_y = cfy * render_tile - target_cy
+
+    svg_paths: list[str] = []
+    for ring in rings:
+        pts: list[tuple[float, float]] = []
+        for r_lon, r_lat in ring:
+            fx, fy = _latlon_to_tile_xy(r_lat, r_lon, zoom)
+            px = round(fx * render_tile - origin_x, 1)
+            py = round(fy * render_tile - origin_y, 1)
+            if not pts or abs(px - pts[-1][0]) >= 2.0 or abs(py - pts[-1][1]) >= 2.0:
+                pts.append((px, py))
+        if len(pts) >= 3:
+            segs = [f"M{pts[0][0]},{pts[0][1]}"] + [f"L{p[0]},{p[1]}" for p in pts[1:]] + ["Z"]
+            svg_paths.append("".join(segs))
+    return svg_paths
+
+
+def build_country_context_map(
+    place_query: str,
+    location_label: str,
+    out_path: Path,
+    config: Config,
+    epoca_o_dato: str = "",
+    allow_network: bool = True,
+    draw_static_overlays: bool = False,
+) -> tuple[Path, dict[str, Any]]:
+    """Build a full-country dark satellite plate + animated SVG border/arrow metadata for Remotion."""
+    w, h = config.width, config.height
+    geo = geocode_location_full(place_query) if allow_network else None
+    lat = float(geo["lat"]) if geo else 23.6
+    lon = float(geo["lon"]) if geo else -102.5
+    cc = str(geo["country_code"]) if geo else ""
+    cname_fallback = str(geo["country_name"]) if geo else ""
+
+    target_cx = w // 2
+    target_cy = int(h * (0.48 if config.is_long else 0.42))
+
+    c_name, rings = _select_country_rings(cc, lat, lon, config.base_dir)
+    country_display = (c_name or cname_fallback or "").strip()
+
+    has_country_poly = bool(rings)
+    if has_country_poly:
+        zoom, center_lat, center_lon = _choose_country_zoom_and_center(
+            rings, lat, lon, w, h, target_cx, target_cy, config.is_long
+        )
+    else:
+        span = float(geo["span"]) if geo else 1.0
+        ptype = str(geo["ptype"]) if geo else ""
+        _, detail_z = _select_atlas_zooms(span, ptype, config.is_long)
+        zoom, center_lat, center_lon = detail_z, lat, lon
+
+    map_img: Image.Image | None = None
+    if geo is not None and allow_network:
+        map_img = _fetch_viewport_map(
+            center_lat,
+            center_lon,
+            w,
+            h,
+            target_cx,
+            target_cy,
+            zoom=zoom,
+            with_borders=not has_country_poly,
+        )
+    if map_img is None:
+        map_img = _render_vector_fallback_map(w, h)
+
+    map_img = _apply_vignette(map_img)
+
+    # Project SVG country borders & exact pin position
+    border_svg_paths = (
+        _rings_to_svg_paths(rings, center_lat, center_lon, zoom, target_cx, target_cy)
+        if has_country_poly
+        else []
+    )
+    render_tile = 512.0
+    cfx, cfy = _latlon_to_tile_xy(center_lat, center_lon, zoom)
+    origin_x = cfx * render_tile - target_cx
+    origin_y = cfy * render_tile - target_cy
+    pfx, pfy = _latlon_to_tile_xy(lat, lon, zoom)
+    pin_x = max(80.0, min(float(w - 80), pfx * render_tile - origin_x))
+    pin_y = max(140.0 if not config.is_long else 90.0, min(float(h - (540 if not config.is_long else 160)), pfy * render_tile - origin_y))
+
+    # Choose curved arrow origin on the less-crowded side pointing cleanly at (pin_x, pin_y)
+    dx_sign = -1.0 if pin_x >= w * 0.5 else 1.0
+    dy_sign = -1.0 if pin_y >= h * 0.40 else 1.0
+    arrow_len_x = 220.0 if config.is_long else 190.0
+    arrow_len_y = 140.0 if config.is_long else 165.0
+    arrow_start_x = round(max(70.0, min(float(w - 70), pin_x + dx_sign * arrow_len_x)), 1)
+    arrow_start_y = round(max(190.0 if not config.is_long else 110.0, min(float(h - (560 if not config.is_long else 200)), pin_y + dy_sign * arrow_len_y)), 1)
+    arrow_ctrl_x = round((arrow_start_x + pin_x) * 0.5 + dx_sign * 34.0, 1)
+    arrow_ctrl_y = round(min(arrow_start_y, pin_y) - 52.0, 1)
+
+    coord_txt = (
+        f"{abs(lat):.1f}°{'N' if lat >= 0 else 'S'} · {abs(lon):.1f}°{'E' if lon >= 0 else 'W'}"
+        if geo is not None
+        else "UBICACIÓN DEL CASO"
+    )
+    clean_label = (location_label or place_query).upper()[:32]
+    clean_epoca = (epoca_o_dato or "").strip().upper()[:32]
+
+    country_map_meta: dict[str, Any] = {
+        "countryName": country_display.upper()[:30],
+        "locationLabel": clean_label,
+        "coordText": coord_txt,
+        "epocaText": clean_epoca,
+        "pinX": round(pin_x, 1),
+        "pinY": round(pin_y, 1),
+        "borderSvgPaths": border_svg_paths,
+        "arrowStartX": arrow_start_x,
+        "arrowStartY": arrow_start_y,
+        "arrowCtrlX": arrow_ctrl_x,
+        "arrowCtrlY": arrow_ctrl_y,
+    }
+
+    if draw_static_overlays:
+        rgba = map_img.convert("RGBA")
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        od = ImageDraw.Draw(overlay)
+        # Draw simple golden border outline for FFmpeg fallback
+        for ring in rings:
+            pts = []
+            for r_lon, r_lat in ring:
+                fx, fy = _latlon_to_tile_xy(r_lat, r_lon, zoom)
+                pts.append((fx * render_tile - origin_x, fy * render_tile - origin_y))
+            if len(pts) >= 3:
+                od.line(pts + [pts[0]], fill=(255, 212, 71, 220), width=4)
+        px_i, py_i = int(round(pin_x)), int(round(pin_y))
+        for radius, alpha in ((84, 30), (54, 56), (30, 100)):
+            od.ellipse([px_i - radius, py_i - radius, px_i + radius, py_i + radius], fill=(255, 196, 54, alpha))
+        od.ellipse([px_i - 10, py_i - 10, px_i + 10, py_i + 10], fill=(255, 226, 108, 255), outline=(255, 255, 255, 255), width=3)
+        od.line([(int(arrow_start_x), int(arrow_start_y)), (px_i, py_i)], fill=(255, 212, 71, 235), width=5)
+
+        sub_txt = f"{coord_txt}  •  {clean_epoca}" if clean_epoca else coord_txt
+        t_font = _load_font(38 if config.is_long else 40, bold=True)
+        s_font = _load_font(24 if config.is_long else 25, bold=False)
+        tb = od.textbbox((0, 0), clean_label, font=t_font)
+        sb = od.textbbox((0, 0), sub_txt, font=s_font)
+        card_w = max(tb[2] - tb[0], sb[2] - sb[0]) + 64
+        card_h = (tb[3] - tb[1]) + (sb[3] - sb[1]) + 46
+        cx = (w - card_w) // 2
+        cy = min(h - card_h - (160 if config.is_long else 560), max(int(h * 0.56), py_i + 62))
+        od.rounded_rectangle([cx, cy, cx + card_w, cy + card_h], radius=16, fill=(8, 18, 32, 230), outline=(255, 212, 71, 230), width=3)
+        od.text((cx + (card_w - (tb[2] - tb[0])) // 2, cy + 14 - tb[1]), clean_label, font=t_font, fill=(255, 220, 88, 255))
+        od.text((cx + (card_w - (sb[2] - sb[0])) // 2, cy + 26 + (tb[3] - tb[1]) - sb[1]), sub_txt, font=s_font, fill=(216, 234, 248, 245))
+        map_img = Image.alpha_composite(rgba, overlay).convert("RGB")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    map_img.save(out_path, quality=95)
+    return out_path, country_map_meta
+
+
 def build_location_context_map(
     place_query: str,
     location_label: str,
@@ -735,83 +1097,14 @@ def build_location_context_map(
     epoca_o_dato: str = "",
     allow_network: bool = True,
 ) -> Path:
-    """Render a full-frame centered 3D relief context map safe for upper-third subtitles."""
-    w, h = config.width, config.height
-    geo = geocode_location_details(place_query) if allow_network else None
-    coords = (geo[0], geo[1]) if geo is not None else None
-    pin_x = w // 2
-    pin_y = int(h * (0.48 if config.is_long else 0.52))
-
-    map_img: Image.Image | None = None
-    if geo is not None and allow_network:
-        lat, lon, span, ptype = geo
-        _, detail_z = _select_atlas_zooms(span, ptype, config.is_long)
-        map_img = _fetch_viewport_map(lat, lon, w, h, pin_x, pin_y, zoom=detail_z, with_borders=True)
-    if map_img is None:
-        map_img = _render_vector_fallback_map(w, h)
-
-    map_img = _apply_vignette(map_img)
-    rgba = map_img.convert("RGBA")
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-
-    # Radar rings + golden locator beacon centered safely between upper subtitles & bottom UI
-    for radius, alpha in ((110, 26), (72, 48), (42, 90), (22, 155)):
-        od.ellipse(
-            [pin_x - radius, pin_y - radius, pin_x + radius, pin_y + radius],
-            fill=(255, 196, 54, alpha),
-        )
-    od.ellipse(
-        [pin_x - 12, pin_y - 12, pin_x + 12, pin_y + 12],
-        fill=(255, 226, 108, 255),
-        outline=(255, 255, 255, 255),
-        width=3,
+    """Backward-compatible wrapper returning a static country-border map image path (FFmpeg fallback)."""
+    img_path, _ = build_country_context_map(
+        place_query,
+        location_label,
+        out_path,
+        config,
+        epoca_o_dato=epoca_o_dato,
+        allow_network=allow_network,
+        draw_static_overlays=True,
     )
-    for dx1, dy1, dx2, dy2 in (
-        (-54, 0, -18, 0), (18, 0, 54, 0), (0, -54, 0, -18), (0, 18, 0, 54)
-    ):
-        od.line([(pin_x + dx1, pin_y + dy1), (pin_x + dx2, pin_y + dy2)], fill=(255, 212, 71, 190), width=2)
-
-    # Floating location card cleanly below the center beacon
-    title_txt = (location_label or place_query).upper()[:28]
-    coord_txt = (
-        f"{abs(coords[0]):.1f}°{'N' if coords[0] >= 0 else 'S'} · "
-        f"{abs(coords[1]):.1f}°{'E' if coords[1] >= 0 else 'W'}"
-        if coords is not None
-        else "UBICACIÓN DEL CASO"
-    )
-    sub_txt = f"{coord_txt}  •  {epoca_o_dato.upper()}" if epoca_o_dato else coord_txt
-
-    t_font = _load_font(38 if config.is_long else 42, bold=True)
-    s_font = _load_font(24 if config.is_long else 26, bold=False)
-    tb = od.textbbox((0, 0), title_txt, font=t_font)
-    sb = od.textbbox((0, 0), sub_txt, font=s_font)
-    card_w = max(tb[2] - tb[0], sb[2] - sb[0]) + 64
-    card_h = (tb[3] - tb[1]) + (sb[3] - sb[1]) + 46
-    cx = (w - card_w) // 2
-    cy = min(h - card_h - (160 if config.is_long else 440), pin_y + 62)
-
-    od.rounded_rectangle(
-        [cx, cy, cx + card_w, cy + card_h],
-        radius=16,
-        fill=(8, 18, 32, 228),
-        outline=(255, 212, 71, 230),
-        width=3,
-    )
-    od.text(
-        (cx + (card_w - (tb[2] - tb[0])) // 2, cy + 14 - tb[1]),
-        title_txt,
-        font=t_font,
-        fill=(255, 220, 88, 255),
-    )
-    od.text(
-        (cx + (card_w - (sb[2] - sb[0])) // 2, cy + 26 + (tb[3] - tb[1]) - sb[1]),
-        sub_txt,
-        font=s_font,
-        fill=(216, 234, 248, 245),
-    )
-
-    final = Image.alpha_composite(rgba, overlay).convert("RGB")
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    final.save(out_path, quality=95)
-    return out_path
+    return img_path

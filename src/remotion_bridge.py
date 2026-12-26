@@ -224,8 +224,7 @@ def prepare_remotion_bundle(
             shutil.copy2(sec_path, dst_sec)
             secondary_rel = f"run/{dst_sec.name}"
 
-        remotion_scenes.append(
-            {
+        scene_payload: dict[str, Any] = {
                 "index": idx,
                 "startFrame": cursor_frame,
                 "durationInFrames": dur_frames,
@@ -241,8 +240,10 @@ def prepare_remotion_bundle(
                 "isLandscapePhoto": is_landscape_photo,
                 "isContextMap": is_context_map,
                 "captions": _build_remotion_caption_chunks(item.get("timings") or [], config.is_long),
-            }
-        )
+        }
+        if isinstance(item.get("country_map"), dict) and item["country_map"].get("borderSvgPaths"):
+            scene_payload["countryMap"] = item["country_map"]
+        remotion_scenes.append(scene_payload)
         cursor_frame += dur_frames
 
     outro_sec = 5.0 if config.is_long else 2.0
