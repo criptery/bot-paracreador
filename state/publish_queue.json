@@ -1,18 +1,6 @@
 {
-  "updated_at": "2026-12-26T18:21:23Z",
+  "updated_at": "2026-12-26T20:23:09Z",
   "items": [
-    {
-      "id": "50655445959:video",
-      "run_id": "50655445959",
-      "title": "La Colonia Fantasma de Roanoke: Cien Personas Desvanecidas",
-      "video_format": "long",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2026-12-26T20:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-21T06:19:10Z"
-    },
     {
       "id": "50655445959:stories",
       "run_id": "50655445959",
@@ -238,6 +226,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-26T14:55:59Z"
+    },
+    {
+      "id": "50655445959:video",
+      "run_id": "50655445959",
+      "title": "La Colonia Fantasma de Roanoke: Cien Personas Desvanecidas",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-26T20:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-21T06:19:10Z",
+      "executed_at": "2026-12-26T20:23:09Z",
+      "summary": "youtube: OK: https://www.youtube.com/watch?v=1nAztunuEIg (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1713793063546128; tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7723710131171493940); instagram: OK: https://www.instagram.com/reel/Dh"
     },
     {
       "id": "50318285683:posts",
