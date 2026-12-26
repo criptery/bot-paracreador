@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-26T20:23:09Z",
+  "updated_at": "2026-12-26T22:57:50Z",
   "items": [
     {
       "id": "50655445959:stories",
@@ -226,6 +226,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-26T14:55:59Z"
+    },
+    {
+      "id": "52018424843:video",
+      "run_id": "52018424843",
+      "title": "El salto al vacío de D.B. Cooper",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2027-01-02T20:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-26T22:57:50Z"
+    },
+    {
+      "id": "52018424843:stories",
+      "run_id": "52018424843",
+      "title": "El salto al vacío de D.B. Cooper",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2027-01-03T00:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-26T22:57:50Z"
+    },
+    {
+      "id": "52018424843:posts",
+      "run_id": "52018424843",
+      "title": "El salto al vacío de D.B. Cooper",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2027-01-03T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2026-12-26T22:57:50Z"
     },
     {
       "id": "50655445959:video",
