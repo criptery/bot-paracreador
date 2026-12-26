@@ -16,6 +16,7 @@ import type {
   AtlasDocumentaryProps,
   CaptionChunkProp,
   ComparativaProp,
+  CountryMapProp,
   VisualStyleProp,
   WordTimingProp,
 } from "../types";
@@ -732,6 +733,309 @@ const ArchivalMediaCard: React.FC<{
   );
 };
 
+const AnimatedCountryMapStage: React.FC<{
+  readonly mediaSrc: string;
+  readonly countryMap: CountryMapProp;
+  readonly isFirstScene: boolean;
+  readonly isLastScene: boolean;
+  readonly visualStyle: VisualStyleProp;
+  readonly narrativeTone: "tecnico" | "mistico";
+  readonly isLong: boolean;
+  readonly sceneDurationFrames: number;
+}> = ({
+  mediaSrc,
+  countryMap,
+  isFirstScene,
+  isLastScene,
+  visualStyle,
+  narrativeTone,
+  isLong,
+  sceneDurationFrames,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const safeDuration = Math.max(2, sceneDurationFrames);
+  const seam = computeSceneSeam(frame, safeDuration, fps, isFirstScene, isLastScene, visualStyle, narrativeTone);
+
+  const isMistico = narrativeTone === "mistico";
+  const accentHex = isMistico ? "#FDE047" : "#FFD447";
+  const innerTint = isMistico ? "rgba(253, 224, 71, 0.12)" : "rgba(56, 189, 248, 0.13)";
+  const glowColor = isMistico ? "rgba(253, 224, 71, 0.45)" : "rgba(103, 232, 249, 0.42)";
+
+  const borderProg = interpolate(frame, [Math.round(0.06 * fps), Math.round(0.88 * fps)], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
+  });
+  const maskOpacity = interpolate(frame, [0, Math.round(0.45 * fps)], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const arrowProg = interpolate(frame, [Math.round(0.40 * fps), Math.round(1.05 * fps)], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.16, 1, 0.3, 1),
+  });
+  const headPop = spring({
+    fps,
+    frame: Math.max(0, frame - Math.round(0.82 * fps)),
+    config: { damping: 12, stiffness: 180, mass: 0.7 },
+  });
+  const pinStart = Math.round(0.72 * fps);
+  const pinActive = frame >= pinStart;
+  const pulseLocal = Math.max(0, frame - pinStart);
+  const pulsePeriod = Math.max(2, Math.round(1.8 * fps));
+  const p1 = (pulseLocal % pulsePeriod) / pulsePeriod;
+  const p2 = ((pulseLocal + Math.floor(pulsePeriod / 2)) % pulsePeriod) / pulsePeriod;
+
+  const camScale = interpolate(frame, [0, safeDuration], [1.0, 1.06], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const originX = (countryMap.pinX / Math.max(1, width)) * 100;
+  const originY = (countryMap.pinY / Math.max(1, height)) * 100;
+
+  const joinedBorders = (countryMap.borderSvgPaths || []).join(" ");
+  const hasBorders = joinedBorders.length > 0;
+  const arrowPathD = `M ${countryMap.arrowStartX},${countryMap.arrowStartY} Q ${countryMap.arrowCtrlX},${countryMap.arrowCtrlY} ${countryMap.pinX},${countryMap.pinY}`;
+  const tanX = countryMap.pinX - countryMap.arrowCtrlX;
+  const tanY = countryMap.pinY - countryMap.arrowCtrlY;
+  const tanRad = Math.atan2(tanY, tanX);
+  const tanDeg = (tanRad * 180) / Math.PI;
+  const headTipX = countryMap.pinX - Math.cos(tanRad) * 14;
+  const headTipY = countryMap.pinY - Math.sin(tanRad) * 14;
+
+  const cardEnter = spring({
+    fps,
+    frame: Math.max(0, frame - Math.round(0.28 * fps)),
+    config: { damping: 16, stiffness: 130, mass: 0.85 },
+  });
+  const cardSlideY = interpolate(cardEnter, [0, 1], [28, 0]);
+  const cardOpacity = interpolate(frame, [Math.round(0.20 * fps), Math.round(0.55 * fps)], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  const countrySlideX = interpolate(cardEnter, [0, 1], [-24, 0]);
+  const subLine = countryMap.epocaText ? `${countryMap.coordText}  •  ${countryMap.epocaText}` : countryMap.coordText;
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: "#040A12", overflow: "hidden" }}>
+      <AbsoluteFill
+        style={{
+          opacity: seam.opacity,
+          scale: `${seam.scale}`,
+          translate: `${seam.tx}px 0px`,
+        }}
+      >
+        <AbsoluteFill
+          style={{
+            transformOrigin: `${originX}% ${originY}%`,
+            scale: `${camScale}`,
+          }}
+        >
+          {mediaSrc ? (
+            <Img
+              src={staticFile(mediaSrc)}
+              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            />
+          ) : null}
+
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+          >
+            {hasBorders ? (
+              <>
+                {/* Dim outside the country so the highlighted nation stands out cleanly */}
+                <path
+                  d={`M0,0 H${width} V${height} H0 Z ${joinedBorders}`}
+                  fill={`rgba(4, 10, 20, ${(0.50 * maskOpacity).toFixed(3)})`}
+                  fillRule="evenodd"
+                />
+                {/* Subtle interior tint */}
+                <path
+                  d={joinedBorders}
+                  fill={innerTint}
+                  opacity={maskOpacity}
+                />
+                {/* Soft outer border glow */}
+                {(countryMap.borderSvgPaths || []).map((pd, bi) => (
+                  <path
+                    key={`glow-${bi}`}
+                    d={pd}
+                    fill="none"
+                    stroke={glowColor}
+                    strokeWidth={isLong ? 10 : 12}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    pathLength={1000}
+                    strokeDasharray={1000}
+                    strokeDashoffset={interpolate(borderProg, [0, 1], [1000, 0])}
+                  />
+                ))}
+                {/* Crisp animated country border line */}
+                {(countryMap.borderSvgPaths || []).map((pd, bi) => (
+                  <path
+                    key={`line-${bi}`}
+                    d={pd}
+                    fill="none"
+                    stroke={accentHex}
+                    strokeWidth={isLong ? 3.8 : 4.4}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    pathLength={1000}
+                    strokeDasharray={1000}
+                    strokeDashoffset={interpolate(borderProg, [0, 1], [1000, 0])}
+                  />
+                ))}
+              </>
+            ) : null}
+
+            {/* Animated curved arrow pointing to the exact event location */}
+            <path
+              d={arrowPathD}
+              fill="none"
+              stroke="rgba(0, 0, 0, 0.55)"
+              strokeWidth={isLong ? 10 : 11}
+              strokeLinecap="round"
+              pathLength={1000}
+              strokeDasharray={1000}
+              strokeDashoffset={interpolate(arrowProg, [0, 1], [1000, 0])}
+            />
+            <path
+              d={arrowPathD}
+              fill="none"
+              stroke={accentHex}
+              strokeWidth={isLong ? 5.5 : 6.2}
+              strokeLinecap="round"
+              pathLength={1000}
+              strokeDasharray={1000}
+              strokeDashoffset={interpolate(arrowProg, [0, 1], [1000, 0])}
+            />
+            <g transform={`translate(${headTipX}, ${headTipY}) rotate(${tanDeg}) scale(${headPop})`}>
+              <polygon
+                points="6,0 -20,-12 -14,0 -20,12"
+                fill={accentHex}
+                stroke="#040A12"
+                strokeWidth={2}
+              />
+            </g>
+
+            {/* Expanding radar pulses triggered right when arrow arrives */}
+            {pinActive ? (
+              <>
+                <circle
+                  cx={countryMap.pinX}
+                  cy={countryMap.pinY}
+                  r={14 + p1 * 56}
+                  fill="none"
+                  stroke={accentHex}
+                  strokeWidth={3}
+                  opacity={1 - p1}
+                />
+                <circle
+                  cx={countryMap.pinX}
+                  cy={countryMap.pinY}
+                  r={14 + p2 * 56}
+                  fill="none"
+                  stroke={accentHex}
+                  strokeWidth={2.5}
+                  opacity={(1 - p2) * 0.8}
+                />
+              </>
+            ) : null}
+            <circle
+              cx={countryMap.pinX}
+              cy={countryMap.pinY}
+              r={pinActive ? 11 : 8}
+              fill={accentHex}
+              stroke="#FFFFFF"
+              strokeWidth={3}
+            />
+          </svg>
+        </AbsoluteFill>
+
+        {/* Top-left country badge */}
+        {countryMap.countryName ? (
+          <div
+            style={{
+              position: "absolute",
+              top: isLong ? 38 : 176,
+              left: isLong ? 48 : 56,
+              padding: "8px 18px",
+              borderRadius: 10,
+              backgroundColor: "rgba(6, 16, 28, 0.86)",
+              border: `2px solid ${accentHex}`,
+              color: accentHex,
+              fontFamily: FONT_STACK,
+              fontWeight: 900,
+              fontSize: isLong ? 22 : 24,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              opacity: cardOpacity,
+              translate: `${countrySlideX}px 0px`,
+            }}
+          >
+            {countryMap.countryName}
+          </div>
+        ) : null}
+
+        {/* Floating location + coordinates card safely above captions */}
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: isLong ? 168 : 590,
+            display: "flex",
+            justifyContent: "center",
+            pointerEvents: "none",
+            opacity: cardOpacity,
+            translate: `0px ${cardSlideY}px`,
+          }}
+        >
+          <div
+            style={{
+              padding: isLong ? "14px 30px" : "14px 28px",
+              borderRadius: 14,
+              backgroundColor: "rgba(6, 16, 28, 0.90)",
+              border: `2.5px solid ${accentHex}`,
+              boxShadow: "0 16px 40px rgba(0, 0, 0, 0.65)",
+              textAlign: "center",
+              fontFamily: FONT_STACK,
+            }}
+          >
+            <div
+              style={{
+                color: accentHex,
+                fontSize: isLong ? 30 : 32,
+                fontWeight: 900,
+                letterSpacing: "0.05em",
+                textTransform: "uppercase",
+              }}
+            >
+              {countryMap.locationLabel}
+            </div>
+            <div
+              style={{
+                marginTop: 4,
+                color: "#DCEAF8",
+                fontSize: isLong ? 20 : 21,
+                fontFamily: MONO_STACK,
+                fontWeight: 600,
+                letterSpacing: "0.04em",
+              }}
+            >
+              {subLine}
+            </div>
+          </div>
+        </div>
+      </AbsoluteFill>
+    </AbsoluteFill>
+  );
+};
+
 const FullFrameDocumentaryStage: React.FC<{
   readonly mediaSrc: string;
   readonly secondaryMediaSrc?: string;
@@ -1382,6 +1686,17 @@ export const AtlasDocumentary: React.FC<AtlasDocumentaryProps> = (props) => {
                   ) : null}
                 </>
               )
+            ) : scene.countryMap ? (
+              <AnimatedCountryMapStage
+                mediaSrc={scene.mediaSrc || ""}
+                countryMap={scene.countryMap}
+                isFirstScene={arrIdx === 0}
+                isLastScene={arrIdx === scenes.length - 1}
+                visualStyle={activeStyle}
+                narrativeTone={activeTone}
+                isLong={isLong}
+                sceneDurationFrames={sceneDur}
+              />
             ) : (
               <FullFrameDocumentaryStage
                 mediaSrc={scene.mediaSrc || ""}
