@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-25T23:12:33Z",
+  "updated_at": "2026-12-26T01:23:34Z",
   "items": [
     {
       "id": "50655445959:video",
@@ -34,18 +34,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-21T06:19:10Z"
-    },
-    {
-      "id": "50318285683:video",
-      "run_id": "50318285683",
-      "title": "La casa real que inspiró El Conjuro: diez años de terror",
-      "video_format": "short",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2026-12-26T01:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-21T06:21:51Z"
     },
     {
       "id": "50318285683:stories",
@@ -238,6 +226,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-25T23:12:33Z"
+    },
+    {
+      "id": "50318285683:video",
+      "run_id": "50318285683",
+      "title": "La casa real que inspiró El Conjuro: diez años de terror",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-26T01:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-21T06:21:51Z",
+      "executed_at": "2026-12-26T01:23:34Z",
+      "summary": "youtube: OK: https://youtube.com/shorts/zeSy_sCBq6c (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1358621806389676; tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7723416323503065108); instagram: OK: https://www.instagram.com/reel/DhZKaZ1"
     },
     {
       "id": "50743171112:posts",
