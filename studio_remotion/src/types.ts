@@ -20,6 +20,20 @@ export type ComparativaProp = {
 
 export type VisualStyleProp = "atlas" | "cinematic" | "real" | "retro16" | "pokemon";
 
+export type CountryMapProp = {
+  readonly countryName: string;
+  readonly locationLabel: string;
+  readonly coordText: string;
+  readonly epocaText: string;
+  readonly pinX: number;
+  readonly pinY: number;
+  readonly borderSvgPaths: readonly string[];
+  readonly arrowStartX: number;
+  readonly arrowStartY: number;
+  readonly arrowCtrlX: number;
+  readonly arrowCtrlY: number;
+};
+
 export type AtlasSceneProp = {
   readonly index: number;
   readonly startFrame: number;
@@ -35,6 +49,7 @@ export type AtlasSceneProp = {
   readonly isComparisonCard: boolean;
   readonly isLandscapePhoto?: boolean;
   readonly isContextMap?: boolean;
+  readonly countryMap?: CountryMapProp;
   readonly captions: readonly CaptionChunkProp[];
 };
 
