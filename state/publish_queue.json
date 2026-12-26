@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-26T01:23:34Z",
+  "updated_at": "2026-12-26T03:21:10Z",
   "items": [
     {
       "id": "50655445959:video",
@@ -34,17 +34,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-21T06:19:10Z"
-    },
-    {
-      "id": "50318285683:stories",
-      "run_id": "50318285683",
-      "title": "La casa real que inspiró El Conjuro: diez años de terror",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-26T03:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-21T06:21:51Z"
     },
     {
       "id": "50318285683:posts",
@@ -226,6 +215,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-25T23:12:33Z"
+    },
+    {
+      "id": "50318285683:stories",
+      "run_id": "50318285683",
+      "title": "La casa real que inspiró El Conjuro: diez años de terror",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-26T03:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-21T06:21:51Z",
+      "executed_at": "2026-12-26T03:21:10Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4060381712541966385; story_facebook: OK: Facebook Story OK (post_id=1960994145084933); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7723447167578523655)"
     },
     {
       "id": "50318285683:video",
