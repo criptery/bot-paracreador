@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-26T14:49:03+00:00",
-  "total": 93,
+  "updated_at": "2026-12-26T16:25:12+00:00",
+  "total": 94,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2022,6 +2022,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-26T14:49:03+00:00",
       "expires_at": "2027-03-26T14:49:03+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "51974186254",
+      "titulo": "El encuentro de Cussac: El expediente OVNI de 1967",
+      "topic": "El encuentro de Cussac investigado por la agencia espacial francesa GEPAN (Cantal, Francia, 29 de agosto de 1967 — dos niños reportaron una ",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 118.72,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-26T16:25:12+00:00",
+      "expires_at": "2027-03-26T16:25:12+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
