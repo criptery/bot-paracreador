@@ -683,7 +683,7 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             self.assertEqual([i["estilo_sugerido"] for i in ideas], ["retro16", "cinematic", "cinematic"])
             self.assertFalse(any("Coyame" in i["tema"] for i in ideas))
             card = format_idea_card(1, ideas[1])
-            self.assertIn("cinematic (IA + fotos reales)", card)
+            self.assertIn("Auto-Director", card)
             self.assertIn("Tema:", card)
 
     def test_publishers_helpers(self) -> None:
@@ -1111,7 +1111,7 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
         self.assertAlmostEqual(llm_calls[0][0], 0.1, places=2)
         script_prompt = llm_calls[1][1]
         self.assertIn("BITÁCORA MINUTO A MINUTO", script_prompt)
-        self.assertIn("REGLA DE LOS PRIMEROS 3 SEGUNDOS", script_prompt)
+        self.assertIn("REGLA DE LOS PRIMEROS 3–5 SEGUNDOS", script_prompt)
         self.assertIn("RITMO VARIABLE DE ESCENAS", script_prompt)
         self.assertIn("biblia_visual", script_prompt)
 
@@ -1263,14 +1263,14 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
                                 "name": "video-bundle-999",
                                 "expired": False,
                                 "created_at": "2026-12-09T10:00:00Z",
-                                "expires_at": "2026-12-16T10:00:00Z",
+                                "expires_at": "2099-12-16T10:00:00Z",
                                 "archive_download_url": "https://api.github.com/download/999",
                             },
                             {
                                 "name": "video-bundle-123456789",
                                 "expired": False,
                                 "created_at": "2026-12-08T10:00:00Z",
-                                "expires_at": "2026-12-15T10:00:00Z",
+                                "expires_at": "2099-12-15T10:00:00Z",
                                 "archive_download_url": "https://api.github.com/download/123",
                             },
                             {
@@ -1427,6 +1427,61 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
             cap_full = get_social_post_caption(meta_social, mode="completo", platform="facebook")
             self.assertIn("fibras de maguey", cap_ext)
             self.assertIn("Historia completa detallada", cap_full)
+
+    def test_vertex_full_auto_create_script_through_call_llm_json(self) -> None:
+        import json as _json
+
+        cfg_vtx = Config(
+            google_ai_backend="vertex",
+            gcp_sa_json='{"type":"service_account","project_id":"demo","client_email":"a@b.c","private_key":"k"}',
+            narrative_tone="auto",
+            visual_style="auto",
+            video_format="short",
+            num_scenes=4,
+        )
+        vertex_replies = [
+            (
+                "Ryker Webb desapareció el 3 de junio de 2022 en Bull Lake, Montana, y fue hallado con vida dos días después.\n"
+                "SUJETO_VISUAL_PRINCIPAL: Bull Lake (Montana)\n"
+                "ENTIDADES_ARCHIVO: Ryker Webb | Lincoln County Sheriff's Office | Bull Lake (Montana)",
+                ["Lincoln County Sheriff", "AP News"],
+                "gemini-3.5-flash-lite@global",
+            ),
+            (
+                _json.dumps({"arquetipo": "expediente", "estilo_visual": "atlas", "razon": "Búsqueda geográfica en bosque de Montana"}),
+                [],
+                "gemini-2.5-flash@us-central1",
+            ),
+            (
+                _json.dumps({
+                    "titulo": "48 Horas en el Bosque de Montana",
+                    "sujeto_visual_principal": "Bull Lake (Montana)",
+                    "tipo_bioma": "forest",
+                    "entorno_visual": "dense rainy Montana pine forest",
+                    "ubicacion_lugar": "Bull Lake, Montana",
+                    "ubicacion_etiqueta": "BULL LAKE, MONTANA",
+                    "escenas": [
+                        {"narracion": f"Escena real verificada {i} sobre la búsqueda en Bull Lake.", "prompt_imagen": "dense pine forest"}
+                        for i in range(1, 5)
+                    ],
+                }),
+                [],
+                "gemini-2.5-flash@us-central1",
+            ),
+        ]
+        with (
+            mock.patch("src.script_gen.is_vertex_active", return_value=True),
+            mock.patch("src.script_gen.vertex_generate_text", side_effect=vertex_replies) as vtx_mock,
+        ):
+            script = create_script_v2(
+                "El caso de Ryker Webb, un niño de 3 años que desapareció el 3 de junio de 2022 en la zona de Bull Lake, Montana",
+                cfg_vtx,
+            )
+        self.assertEqual(vtx_mock.call_count, 3)
+        self.assertEqual(script["narrative_archetype"], "expediente")
+        self.assertEqual(script["script_style"], "in_media_res")
+        self.assertEqual(script["visual_style"], "atlas")
+        self.assertEqual(len(script["escenas"]), 4)
 
 
 if __name__ == "__main__":

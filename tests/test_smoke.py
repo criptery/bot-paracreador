@@ -1,0 +1,153 @@
+"""Automated smoke & invariant tests for bot-paranormalV2 ('best of Rust in Python')."""
+
+from __future__ import annotations
+
+import datetime
+import importlib
+import py_compile
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from src import atlas_gfx, daily_ideas, publish_queue, schemas, script_gen, visuals_v2
+from src.config import Config
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
+
+class SmokeTests(unittest.TestCase):
+    def test_all_src_modules_compile_and_import(self) -> None:
+        src_dir = ROOT_DIR / "src"
+        py_files = sorted(p for p in src_dir.rglob("*.py") if "__pycache__" not in p.parts)
+        self.assertGreaterEqual(len(py_files), 15)
+        for py_file in py_files:
+            py_compile.compile(str(py_file), doraise=True)
+            rel = py_file.relative_to(ROOT_DIR).with_suffix("")
+            mod_name = ".".join(rel.parts)
+            if mod_name.endswith(".__init__"):
+                mod_name = mod_name[: -len(".__init__")]
+            importlib.import_module(mod_name)
+
+    def test_pydantic_schemas_validation(self) -> None:
+        if not schemas.PYDANTIC_AVAILABLE:
+            self.skipTest("pydantic no instalado en este entorno")
+
+        valid_script = {
+            "topic": "Paso Dyatlov (1959)",
+            "titulo": "El misterio del Paso Dyatlov",
+            "video_format": "long",
+            "visual_style": "cinematic",
+            "narrative_tone": "tecnico",
+            "escenas": [{"index": 1, "narracion": "Febrero de 1959 en los Urales."}],
+        }
+        out = schemas.validate_script_data(valid_script)
+        self.assertEqual(out["video_format"], "long")
+
+        with self.assertRaises(Exception):
+            schemas.validate_script_data({**valid_script, "video_format": "invalid_fmt"})
+
+        valid_q = {
+            "id": "123:video",
+            "run_id": "123",
+            "title": "Test",
+            "step": "video",
+            "platforms": "all",
+            "due_at": "2026-12-26T19:30:00Z",
+            "status": "pending",
+            "attempts": 0,
+        }
+        self.assertEqual(schemas.validate_queue_item(valid_q)["step"], "video")
+        with self.assertRaises(Exception):
+            schemas.validate_queue_item({**valid_q, "step": "bad_step"})
+
+    def test_country_border_map_projection_offline(self) -> None:
+        geojson_path = ROOT_DIR / "assets" / "geo" / "countries_110m.geojson"
+        self.assertTrue(geojson_path.exists(), "Falta assets/geo/countries_110m.geojson")
+
+        cases = [
+            ("MX", "Coyame, Chihuahua", 29.46, -105.09, "short"),
+            ("US", "Pascagoula, Mississippi", 30.36, -88.55, "short"),
+            ("CM", "Lago Nyos, Camerún", 6.44, 10.30, "short"),
+            ("RU", "Paso Dyatlov, Rusia", 61.75, 59.46, "long"),
+            ("FR", "Estrasburgo, Francia", 48.57, 7.75, "short"),
+        ]
+        with tempfile.TemporaryDirectory(prefix="v2_map_test_") as td:
+            for cc, place, lat, lon, vfmt in cases:
+                cfg = Config(video_format=vfmt, visual_style="cinematic")
+                fake_geo = {
+                    "lat": lat,
+                    "lon": lon,
+                    "span": 0.5,
+                    "ptype": "town",
+                    "country_code": cc,
+                    "country_name": cc,
+                }
+                out_img = Path(td) / f"map_{cc}.jpg"
+                with patch.object(atlas_gfx, "geocode_location_full", return_value=fake_geo), patch.object(
+                    atlas_gfx, "_fetch_viewport_map", return_value=None
+                ):
+                    path, meta = atlas_gfx.build_country_context_map(
+                        place, place, out_img, cfg, epoca_o_dato="1959", allow_network=True, draw_static_overlays=False
+                    )
+                self.assertTrue(path.exists())
+                self.assertTrue(meta["borderSvgPaths"], f"Sin fronteras SVG para {cc}")
+                self.assertGreaterEqual(meta["pinX"], 0)
+                self.assertLessEqual(meta["pinX"], cfg.width)
+                self.assertGreaterEqual(meta["pinY"], 0)
+                self.assertLessEqual(meta["pinY"], cfg.height)
+                self.assertGreaterEqual(meta["arrowStartX"], 0)
+                self.assertLessEqual(meta["arrowStartX"], cfg.width)
+                self.assertGreaterEqual(meta["arrowStartY"], 0)
+                self.assertLessEqual(meta["arrowStartY"], cfg.height)
+                if schemas.PYDANTIC_AVAILABLE:
+                    schemas.validate_country_map_meta(meta)
+
+    def test_visual_run_state_thread_safety(self) -> None:
+        state = visuals_v2.VisualRunState()
+
+        def worker(i: int) -> None:
+            for _ in range(50):
+                state.record("Vertex Gemini Image")
+                state.add_google_usage(image_call=True, usd=0.01)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(worker, range(8)))
+
+        self.assertEqual(state.source_counts.get("Vertex Gemini Image"), 400)
+        self.assertEqual(state.google_image_calls, 400)
+        self.assertAlmostEqual(state.estimated_google_usd, 4.0, places=4)
+
+    def test_existing_editorial_and_queue_invariants(self) -> None:
+        # Public-figure Wikipedia gating
+        self.assertTrue(
+            visuals_v2._is_relevant_wiki_article(
+                {"title": "Clint Eastwood", "description": "American actor and film director"},
+                "Clint Eastwood",
+                "El accidente aéreo de Clint Eastwood (California, 1951)",
+                is_primary_subject=True,
+            )
+        )
+        self.assertFalse(
+            visuals_v2._is_relevant_wiki_article(
+                {"title": "Clint Eastwood", "description": "American actor and film director"},
+                "Eastwood",
+                "El misterio del Paso Dyatlov (1959)",
+                is_primary_subject=False,
+            )
+        )
+        # Hook formulas & trending focus
+        self.assertGreaterEqual(len(script_gen.FOCUS_HOOK_FORMULAS), 6)
+        self.assertTrue(daily_ideas._is_trending_focus("hoy"))
+        self.assertFalse(daily_ideas._is_trending_focus("Clint Eastwood"))
+        # Weekly calendar slots
+        self.assertEqual(publish_queue.WEEKLY_FORMAT_WEEKDAYS["long"], (2, 5))
+        self.assertEqual(publish_queue.WEEKLY_FORMAT_WEEKDAYS["micro"], (0, 3))
+        self.assertEqual(publish_queue.WEEKLY_FORMAT_WEEKDAYS["short"], (1, 4, 6))
+        p_tr = daily_ideas._build_ideas_prompt(3, focus="tendencias", target_format="short")
+        self.assertIn(datetime.date.today().isoformat(), p_tr)
+
+
+if __name__ == "__main__":
+    unittest.main()
