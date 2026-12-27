@@ -41,49 +41,148 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFo
     return ImageFont.load_default()
 
 
-def geocode_location_full(place_query: str) -> dict[str, Any] | None:
-    """Resolve a place name into coordinates, span, type, ISO country code, and country name via Nominatim."""
-    query = (place_query or "").strip()
-    if not query:
+_COUNTRY_ALIASES_ISO: dict[str, str] = {
+    "reino unido": "GB", "inglaterra": "GB", "escocia": "GB", "gales": "GB",
+    "uk": "GB", "united kingdom": "GB", "great britain": "GB", "cumbria": "GB",
+    "estados unidos": "US", "ee uu": "US", "eeuu": "US", "usa": "US", "united states": "US",
+    "mexico": "MX", "rusia": "RU", "francia": "FR", "espana": "ES", "alemania": "DE",
+    "italia": "IT", "japon": "JP", "brasil": "BR", "argentina": "AR", "peru": "PE",
+    "colombia": "CO", "chile": "CL", "camerun": "CM", "egipto": "EG", "grecia": "GR",
+    "china": "CN", "india": "IN", "australia": "AU", "canada": "CA", "irlanda": "IE",
+    "suiza": "CH", "noruega": "NO", "suecia": "SE", "islandia": "IS", "turquia": "TR",
+    "polonia": "PL", "ucrania": "UA", "bolivia": "BO", "guatemala": "GT", "cuba": "CU",
+    "puerto rico": "PR", "venezuela": "VE", "ecuador": "EC", "uruguay": "UY",
+    "paraguay": "PY", "portugal": "PT", "paises bajos": "NL", "holanda": "NL",
+    "belgica": "BE", "austria": "AT", "rumania": "RO", "sudafrica": "ZA",
+    "marruecos": "MA", "nueva zelanda": "NZ", "corea del sur": "KR", "corea del norte": "KP",
+}
+
+
+def _lookup_country_iso_from_text(text: str, base_dir: Path) -> str:
+    """Resolve an ISO-2 country code offline from Spanish/English country or region text."""
+    norm = re.sub(r"[^a-z0-9]+", " ", _norm_ascii(text or "")).strip()
+    if not norm:
+        return ""
+    for name in sorted(_COUNTRY_ALIASES_ISO, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(name)}\b", norm):
+            return _COUNTRY_ALIASES_ISO[name]
+
+    fc = _load_country_geojson(base_dir)
+    for feat in fc.get("features") or []:
+        props = feat.get("properties") or {}
+        iso = str(props.get("ISO_A2_EH") or props.get("ISO_A2") or "").strip().upper()
+        if not iso or iso == "-99":
+            continue
+        for key in ("NAME_ES", "NAME", "ADMIN"):
+            val = re.sub(r"[^a-z0-9]+", " ", _norm_ascii(str(props.get(key) or ""))).strip()
+            if len(val) >= 4 and re.search(rf"\b{re.escape(val)}\b", norm):
+                return iso
+    return ""
+
+
+def _geocode_photon(query: str) -> dict[str, Any] | None:
+    """Backup free geocoder (Komoot Photon) used when Nominatim misses or rate-limits shared CI IPs."""
+    q = (query or "").strip()
+    if not q:
         return None
     try:
         resp = requests.get(
-            "https://nominatim.openstreetmap.org/search",
+            "https://photon.komoot.io/api",
             headers={"User-Agent": USER_AGENT},
+            params={"q": q, "limit": 1},
+            timeout=8,
+        )
+        if not resp.ok:
+            return None
+        feats = resp.json().get("features") or []
+        if not feats:
+            return None
+        f0 = feats[0]
+        coords = (f0.get("geometry") or {}).get("coordinates") or []
+        if len(coords) < 2:
+            return None
+        lon, lat = float(coords[0]), float(coords[1])
+        props = f0.get("properties") or {}
+        ext = props.get("extent") or []
+        span = 0.5
+        if len(ext) == 4:
+            try:
+                span = max(abs(float(ext[2]) - float(ext[0])), abs(float(ext[3]) - float(ext[1])))
+            except Exception:
+                span = 0.5
+        return {
+            "lat": lat,
+            "lon": lon,
+            "span": span,
+            "ptype": str(props.get("osm_value") or props.get("type") or "").lower(),
+            "country_code": str(props.get("countrycode") or "").strip().upper(),
+            "country_name": str(props.get("country") or "").strip(),
+        }
+    except Exception:
+        return None
+
+
+def _geocode_nominatim(query: str) -> dict[str, Any] | None:
+    try:
+        resp = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            headers={"User-Agent": USER_AGENT, "Accept-Language": "en,es"},
             params={"q": query, "format": "json", "limit": 1, "addressdetails": 1},
             timeout=10,
         )
         if not resp.ok:
             return None
         hits = resp.json()
-        if hits:
-            h0 = hits[0]
-            lat = float(h0["lat"])
-            lon = float(h0["lon"])
-            bbox = h0.get("boundingbox") or []
-            span = 0.5
-            if len(bbox) == 4:
-                try:
-                    span = max(
-                        abs(float(bbox[1]) - float(bbox[0])),
-                        abs(float(bbox[3]) - float(bbox[2])),
-                    )
-                except Exception:
-                    span = 0.5
-            ptype = str(h0.get("addresstype") or h0.get("type") or "").lower()
-            addr = h0.get("address") or {}
-            cc = str(addr.get("country_code") or "").strip().upper()
-            cname = str(addr.get("country") or "").strip()
-            return {
-                "lat": lat,
-                "lon": lon,
-                "span": span,
-                "ptype": ptype,
-                "country_code": cc,
-                "country_name": cname,
-            }
+        if not hits:
+            return None
+        h0 = hits[0]
+        lat = float(h0["lat"])
+        lon = float(h0["lon"])
+        bbox = h0.get("boundingbox") or []
+        span = 0.5
+        if len(bbox) == 4:
+            try:
+                span = max(
+                    abs(float(bbox[1]) - float(bbox[0])),
+                    abs(float(bbox[3]) - float(bbox[2])),
+                )
+            except Exception:
+                span = 0.5
+        ptype = str(h0.get("addresstype") or h0.get("type") or "").lower()
+        addr = h0.get("address") or {}
+        return {
+            "lat": lat,
+            "lon": lon,
+            "span": span,
+            "ptype": ptype,
+            "country_code": str(addr.get("country_code") or "").strip().upper(),
+            "country_name": str(addr.get("country") or "").strip(),
+        }
     except Exception:
-        pass
+        return None
+
+
+def geocode_location_full(place_query: str) -> dict[str, Any] | None:
+    """Resolve a place name via progressive Nominatim + Photon cascade."""
+    query = (place_query or "").strip()
+    if not query:
+        return None
+    parts = [p.strip() for p in query.split(",") if p.strip()]
+    candidates: list[str] = [query]
+    if len(parts) >= 2:
+        tail = ", ".join(parts[1:])
+        if tail not in candidates:
+            candidates.append(tail)
+    if len(parts) >= 3 and parts[-1] not in candidates:
+        candidates.append(parts[-1])
+
+    for cand in candidates:
+        hit = _geocode_nominatim(cand)
+        if hit is not None:
+            return hit
+        hit = _geocode_photon(cand)
+        if hit is not None:
+            return hit
     return None
 
 
@@ -801,6 +900,7 @@ def _select_country_rings(
     lat: float,
     lon: float,
     base_dir: Path,
+    prefer_largest_when_no_pin: bool = False,
 ) -> tuple[str, list[list[tuple[float, float]]]]:
     """Return (country_display_name, contiguous_outer_rings) for the country matching ISO code or pin location."""
     cc = (country_code or "").strip().upper()
@@ -850,18 +950,21 @@ def _select_country_rings(
     if not all_rings:
         return c_name, []
 
-    # Find anchor ring containing the pin (or closest ring by centroid distance)
+    # Find anchor ring containing the pin (or largest ring when no pin, else closest ring by centroid distance)
     anchor = None
-    for ring in all_rings:
-        min_x, min_y, max_x, max_y = _ring_bbox(ring)
-        if min_x <= lon <= max_x and min_y <= lat <= max_y and _point_in_ring(lon, lat, ring):
-            anchor = ring
-            break
-    if anchor is None:
-        anchor = min(
-            all_rings,
-            key=lambda r: ((_ring_centroid(r)[0] - lon) ** 2 + (_ring_centroid(r)[1] - lat) ** 2),
-        )
+    if prefer_largest_when_no_pin:
+        anchor = max(all_rings, key=len)
+    else:
+        for ring in all_rings:
+            min_x, min_y, max_x, max_y = _ring_bbox(ring)
+            if min_x <= lon <= max_x and min_y <= lat <= max_y and _point_in_ring(lon, lat, ring):
+                anchor = ring
+                break
+        if anchor is None:
+            anchor = min(
+                all_rings,
+                key=lambda r: ((_ring_centroid(r)[0] - lon) ** 2 + (_ring_centroid(r)[1] - lat) ** 2),
+            )
 
     a_min_x, a_min_y, a_max_x, a_max_y = _ring_bbox(anchor)
     selected: list[list[tuple[float, float]]] = []
@@ -963,19 +1066,33 @@ def build_country_context_map(
     epoca_o_dato: str = "",
     allow_network: bool = True,
     draw_static_overlays: bool = False,
-) -> tuple[Path, dict[str, Any]]:
-    """Build a full-country dark satellite plate + animated SVG border/arrow metadata for Remotion."""
+) -> tuple[Path | None, dict[str, Any]]:
+    """Build a full-country dark satellite plate + animated SVG border/arrow metadata for Remotion.
+
+    Returns (None, {}) if neither geocoding nor offline country-name matching can identify the country
+    (NEVER defaults blindly to Mexico).
+    """
     w, h = config.width, config.height
     geo = geocode_location_full(place_query) if allow_network else None
-    lat = float(geo["lat"]) if geo else 23.6
-    lon = float(geo["lon"]) if geo else -102.5
-    cc = str(geo["country_code"]) if geo else ""
-    cname_fallback = str(geo["country_name"]) if geo else ""
-
     target_cx = w // 2
     target_cy = int(h * (0.48 if config.is_long else 0.42))
 
-    c_name, rings = _select_country_rings(cc, lat, lon, config.base_dir)
+    if geo is not None:
+        lat = float(geo["lat"])
+        lon = float(geo["lon"])
+        cc = str(geo["country_code"])
+        cname_fallback = str(geo["country_name"])
+        c_name, rings = _select_country_rings(cc, lat, lon, config.base_dir, prefer_largest_when_no_pin=False)
+    else:
+        cc = _lookup_country_iso_from_text(f"{place_query} {location_label}", config.base_dir)
+        if not cc:
+            return None, {}
+        cname_fallback = ""
+        c_name, rings = _select_country_rings(cc, 0.0, 0.0, config.base_dir, prefer_largest_when_no_pin=True)
+        if not rings:
+            return None, {}
+        lon, lat = _ring_centroid(max(rings, key=len))
+
     country_display = (c_name or cname_fallback or "").strip()
 
     has_country_poly = bool(rings)
@@ -1107,4 +1224,8 @@ def build_location_context_map(
         allow_network=allow_network,
         draw_static_overlays=True,
     )
-    return img_path
+    if img_path is not None:
+        return img_path
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    _apply_vignette(_render_vector_fallback_map(config.width, config.height)).save(out_path, quality=95)
+    return out_path

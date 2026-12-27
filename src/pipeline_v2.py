@@ -268,9 +268,34 @@ async def run_build(
                 epoca_o_dato=str(script_data.get("epoca_o_dato") or ""),
                 draw_static_overlays=not use_remotion,
             )
-            state.record("Mapa País Atlas")
-            visuals = [ctx_map_path]
-            raw_media_first = ctx_map_path
+            if ctx_map_path is not None:
+                state.record("Mapa País Atlas")
+                visuals = [ctx_map_path]
+                raw_media_first = ctx_map_path
+            else:
+                print(
+                    f"   ℹ️ Escena {idx + 1:02d}: no se pudo geolocalizar '{place_q}'; "
+                    "usando visual cinematográfico."
+                )
+                country_map_meta = None
+                raw_visuals = resolve_scene_visuals(
+                    scene,
+                    idx,
+                    temp_dir,
+                    work_cfg,
+                    state,
+                    media_dir=media_dir,
+                    topic=topic,
+                    explicit_biome=active_biome,
+                    archive_entities=list(script_data.get("entidades_archivo") or []),
+                    visual_bible=str(script_data.get("biblia_visual") or ""),
+                    protagonist_visual=str(script_data.get("protagonista_visual") or ""),
+                    primary_subject=str(script_data.get("sujeto_visual_principal") or ""),
+                    cover_prompt=str(script_data.get("prompt_portada") or ""),
+                    prefer_ai_hook=(str(script_data.get("narrative_archetype") or "") != "retrato"),
+                )
+                raw_media_first = raw_visuals[0] if raw_visuals else None
+                visuals = raw_visuals
         else:
             raw_visuals = resolve_scene_visuals(
                 scene,
