@@ -148,6 +148,39 @@ class SmokeTests(unittest.TestCase):
         p_tr = daily_ideas._build_ideas_prompt(3, focus="tendencias", target_format="short")
         self.assertIn(datetime.date.today().isoformat(), p_tr)
 
+    def test_country_map_never_defaults_to_mexico_for_uk(self) -> None:
+        cfg = Config(video_format="short", visual_style="cinematic")
+        with tempfile.TemporaryDirectory(prefix="v2_map_uk_") as td:
+            out_img = Path(td) / "map_uk.jpg"
+            with patch.object(atlas_gfx, "geocode_location_full", return_value=None), patch.object(
+                atlas_gfx, "_fetch_viewport_map", return_value=None
+            ):
+                path, meta = atlas_gfx.build_country_context_map(
+                    "Burgh Marsh, Cumbria, Reino Unido",
+                    "CUMBRIA, REINO UNIDO",
+                    out_img,
+                    cfg,
+                    epoca_o_dato="23 DE MAYO DE 1964",
+                    allow_network=True,
+                )
+            self.assertIsNotNone(path)
+            self.assertTrue(meta["borderSvgPaths"])
+            cname = str(meta["countryName"]).upper()
+            self.assertIn(cname, {"REINO UNIDO", "UNITED KINGDOM"})
+            self.assertNotIn("MEX", cname)
+
+            out_unknown = Path(td) / "map_unknown.jpg"
+            with patch.object(atlas_gfx, "geocode_location_full", return_value=None):
+                path2, meta2 = atlas_gfx.build_country_context_map(
+                    "Lugar Ficticio Inexistente XYZ",
+                    "XYZ",
+                    out_unknown,
+                    cfg,
+                    allow_network=True,
+                )
+            self.assertIsNone(path2)
+            self.assertEqual(meta2, {})
+
 
 if __name__ == "__main__":
     unittest.main()
