@@ -181,6 +181,24 @@ class SmokeTests(unittest.TestCase):
             self.assertIsNone(path2)
             self.assertEqual(meta2, {})
 
+    def test_wikipedia_rejects_kodak_black_homonym(self) -> None:
+        self.assertFalse(
+            visuals_v2._is_relevant_wiki_article(
+                {"title": "Kodak Black", "description": "American rapper"},
+                "Kodak",
+                "La fotografía del astronauta de Solway (Cumbria, 1964)",
+                is_primary_subject=False,
+            )
+        )
+        self.assertTrue(
+            visuals_v2._is_relevant_wiki_article(
+                {"title": "Eastman Kodak", "description": "American photography company"},
+                "Kodak",
+                "La fotografía del astronauta de Solway (Cumbria, 1964)",
+                is_primary_subject=False,
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
