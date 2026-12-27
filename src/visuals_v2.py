@@ -131,6 +131,7 @@ WIKI_BAD_FILE_TOKENS = {
     "beach", "swimsuit", "bikini", "jaws", "amity", "mi6", "sis", "thames",
     "london", "actor", "actress", "premiere", "festival", "award", "carpet",
     "smiling", "celebrity", "singer", "politician", "closeup",
+    "rapper", "rapero", "podcast", "headphones", "concert",
 }
 
 # Tokens that are allowed ONLY when searching Wikipedia/Wikimedia for an explicit public-figure primary subject
@@ -147,6 +148,10 @@ WIKI_BANNED_ARTICLE_DESCRIPTIONS = (
     "cantante", "pelicula", "serie de television", "huso horario", "novela",
     "cabinet of the united states", "executive branch", "president of the united states",
     "white house", "oval office", "senate", "congress", "parliament", "government ministry",
+    "rapper", "rapero", "hip hop", "hip-hop", "songwriter", "cantautor", "record producer",
+    "disc jockey", "musical group", "banda de", "youtuber", "influencer", "streamer",
+    "podcaster", "comedian", "comediante", "wrestler", "boxer", "fashion model",
+    "reality television", "discography", "single by", "song by", "cancion de", "album de",
 )
 
 SHOT_VARIETY_CUES: tuple[str, ...] = (
@@ -1903,23 +1908,39 @@ def resolve_scene_visuals(
                 wiki_queries, biome, topic, state, is_primary_subject=is_prim_lookup
             )
             if wm_img is not None:
-                state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
-                if is_prim_lookup:
-                    state.primary_subject_shown = True
-                apply_visual_style(wm_img, config).save(out_path, quality=95)
-                if wm_img.width > wm_img.height * 1.12 and config.visual_style in {"atlas", "cinematic"}:
-                    orig_rgb = wm_img.convert("RGB")
-                    if orig_rgb.width > 1440:
-                        nh = max(1, int(round(orig_rgb.height * (1440.0 / orig_rgb.width))))
-                        orig_rgb = orig_rgb.resize((1440, nh), Image.Resampling.LANCZOS)
-                    orig_rgb = ImageEnhance.Contrast(orig_rgb).enhance(1.06)
-                    orig_rgb.save(out_path.with_suffix(".orig.jpg"), quality=94)
-                state.successful_images.append(out_path)
-                state.record(wm_label)
-                print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")
-                return _maybe_attach_secondary_long_shot(
-                    [out_path], scene, scene_idx, scene_num, temp_dir, config, state, biome, topic, vb_clean
-                )
+                qa_ok, qa_reason = True, ""
+                if getattr(config, "enable_vision_qa", True):
+                    qa_ok, qa_reason = _inspect_visual_with_vision(
+                        wm_img,
+                        str(scene.get("narracion") or ""),
+                        f"Archival photo for '{wiki_queries[0]}' in documentary about '{topic}'",
+                        config,
+                    )
+                with state.lock:
+                    state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
+                if not qa_ok:
+                    print(
+                        f"   🔍 Inspector Visual rechazó foto Wikipedia de Escena {scene_num:02d} "
+                        f"({qa_reason or 'fuera de contexto'}) — usando IA de época..."
+                    )
+                    wm_img = None
+                else:
+                    if is_prim_lookup:
+                        state.primary_subject_shown = True
+                    apply_visual_style(wm_img, config).save(out_path, quality=95)
+                    if wm_img.width > wm_img.height * 1.12 and config.visual_style in {"atlas", "cinematic"}:
+                        orig_rgb = wm_img.convert("RGB")
+                        if orig_rgb.width > 1440:
+                            nh = max(1, int(round(orig_rgb.height * (1440.0 / orig_rgb.width))))
+                            orig_rgb = orig_rgb.resize((1440, nh), Image.Resampling.LANCZOS)
+                        orig_rgb = ImageEnhance.Contrast(orig_rgb).enhance(1.06)
+                        orig_rgb.save(out_path.with_suffix(".orig.jpg"), quality=94)
+                    state.append_image(out_path)
+                    state.record(wm_label)
+                    print(f"   🏛️ Escena {scene_num:02d} ({biome}): foto real verificada vía {wm_label}")
+                    return _maybe_attach_secondary_long_shot(
+                        [out_path], scene, scene_idx, scene_num, temp_dir, config, state, biome, topic, vb_clean
+                    )
             state.used_archive_entities.add(_norm_ascii(wiki_queries[0]))
             if state.last_copyright_reference:
                 print(
