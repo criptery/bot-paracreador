@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-28T18:22:10+00:00",
-  "total": 98,
+  "updated_at": "2026-12-28T21:18:53+00:00",
+  "total": 99,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2133,6 +2133,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-27T04:05:39+00:00",
       "expires_at": "2027-03-27T04:05:39+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "52386982491",
+      "titulo": "El Árbol Cósmico de Yggdrasil y los Nueve Mundos",
+      "topic": "El Mito del Árbol de Yggdrasil y los Nueve Mundos (Mitología Nórdica, Escandinavia, Época Vikinga — El fresno cósmico que sostiene el univer",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 40.6,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-28T21:18:53+00:00",
+      "expires_at": "2027-03-28T21:18:53+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
