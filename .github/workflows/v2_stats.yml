@@ -1,0 +1,72 @@
+name: V2 Weekly Analytics Report (/stats)
+
+on:
+  schedule:
+    # 02:00 UTC Monday = Domingo 20:00 Ciudad de México (UTC-6)
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        description: "Telegram Chat ID destino (opcional)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v2-state-writer
+  cancel-in-progress: false
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUNBUFFERED: "1"
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ inputs.chat_id != '' && inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run cross-platform stats report
+        run: python -m src.analytics_report
+
+      - name: Persist analytics snapshot
+        if: always()
+        run: |
+          if [ -f state/analytics_snapshot.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            for attempt in 1 2 3; do
+              git add -f state/analytics_snapshot.json
+              git diff --staged --quiet && break
+              git commit -m "chore: update V2 analytics snapshot [skip ci]"
+              if git pull --rebase origin main && git push origin HEAD:main; then
+                break
+              fi
+              git reset --soft HEAD~1
+              sleep 3
+            done
+          fi
