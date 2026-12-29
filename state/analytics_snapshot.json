@@ -1,0 +1,173 @@
+{
+  "updated_at": "2026-12-29T02:24:45Z",
+  "youtube": {
+    "ok": false,
+    "subscribers": 0,
+    "channel_views": 0,
+    "top": [],
+    "note": "OAuth de YouTube solo tiene permiso de subida (agrega scope youtube.readonly o YOUTUBE_API_KEY)."
+  },
+  "instagram": {
+    "ok": true,
+    "followers": 24,
+    "media_count": 57,
+    "top": [
+      {
+        "id": "18493266289117037",
+        "title": "El enigma del Popol Vuh y Xibalbá",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-28T01:23:09+0000",
+        "reach": 0,
+        "likes": 6,
+        "comments": 0,
+        "saved": 0,
+        "shares": 0
+      },
+      {
+        "id": "18110120174373266",
+        "title": "El enigma de los cien colonos desaparecidos en Roanoke",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-26T20:22:58+0000",
+        "reach": 0,
+        "likes": 6,
+        "comments": 0,
+        "saved": 0,
+        "shares": 0
+      },
+      {
+        "id": "17971296027227980",
+        "title": "Sombras y silencio en la prisión de Filadelfia",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-19T20:24:19+0000",
+        "reach": 0,
+        "likes": 5,
+        "comments": 0,
+        "saved": 0,
+        "shares": 0
+      },
+      {
+        "id": "18412887235204943",
+        "title": "La verdadera granja de El Conjuro en Rhode Island",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-26T01:23:24+0000",
+        "reach": 0,
+        "likes": 3,
+        "comments": 0,
+        "saved": 0,
+        "shares": 0
+      },
+      {
+        "id": "18406116316201228",
+        "title": "El día que Clint Eastwood sobrevivió al mar",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-24T01:13:08+0000",
+        "reach": 0,
+        "likes": 3,
+        "comments": 0,
+        "saved": 0,
+        "shares": 0
+      }
+    ],
+    "note": ""
+  },
+  "facebook": {
+    "ok": true,
+    "followers": 10,
+    "top": [
+      {
+        "id": "1714193160104862",
+        "title": "Cuando la Navidad detuvo la guerra por unas horas",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-18T01:21:31+0000",
+        "views": 4,
+        "likes": 0,
+        "comments": 0
+      },
+      {
+        "id": "1873822696974906",
+        "title": "La historia secreta detrás del enigma de Cicada 3301",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-17T20:21:03+0000",
+        "views": 4,
+        "likes": 0,
+        "comments": 0
+      },
+      {
+        "id": "2467738687090589",
+        "title": "El secreto mejor guardado de los talleres de Milán",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-17T14:20:58+0000",
+        "views": 2,
+        "likes": 0,
+        "comments": 0
+      },
+      {
+        "id": "1177850694615248",
+        "title": "El caso de Latoya Ammons: cuando el expediente oficial desafía la lógica",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-18T20:20:48+0000",
+        "views": 1,
+        "likes": 0,
+        "comments": 0
+      },
+      {
+        "id": "1230702196577916",
+        "title": "El misterio del robo de la Mona Lisa en París",
+        "media_type": "VIDEO",
+        "published_at": "2026-12-18T14:21:44+0000",
+        "views": 1,
+        "likes": 0,
+        "comments": 0
+      }
+    ],
+    "note": ""
+  },
+  "top_titles": [
+    "El enigma del Popol Vuh y Xibalbá",
+    "El enigma de los cien colonos desaparecidos en Roanoke",
+    "Sombras y silencio en la prisión de Filadelfia",
+    "La verdadera granja de El Conjuro en Rhode Island",
+    "El día que Clint Eastwood sobrevivió al mar",
+    "El misterio de las fotos de Billy Meier"
+  ],
+  "winning_formats": [
+    {
+      "format": "long",
+      "avg_score": 17.6,
+      "count": 8
+    },
+    {
+      "format": "short",
+      "avg_score": 6.9,
+      "count": 10
+    },
+    {
+      "format": "micro",
+      "avg_score": 4.0,
+      "count": 8
+    }
+  ],
+  "winning_archetypes": [
+    {
+      "archetype": "pokemon",
+      "avg_score": 24.0,
+      "count": 2
+    },
+    {
+      "archetype": "cinematic",
+      "avg_score": 8.6,
+      "count": 22
+    },
+    {
+      "archetype": "atlas",
+      "avg_score": 4.0,
+      "count": 1
+    },
+    {
+      "archetype": "retro16",
+      "avg_score": 0.0,
+      "count": 1
+    }
+  ],
+  "editorial_hint": "Enfoques con mejor respuesta reciente: pokemon, cinematic. Formato líder en engagement: long. Temas ganadores recientes: El enigma del Popol Vuh y Xibalbá | El enigma de los cien colonos desaparecidos en Roanoke | Sombras y silencio en la prisión de Filadelfia"
+}
