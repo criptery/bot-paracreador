@@ -1111,7 +1111,7 @@ class LocalMediaAtlasAndFFmpegV2Tests(unittest.TestCase):
         self.assertAlmostEqual(llm_calls[0][0], 0.1, places=2)
         script_prompt = llm_calls[1][1]
         self.assertIn("BITÁCORA MINUTO A MINUTO", script_prompt)
-        self.assertIn("REGLA DE LOS PRIMEROS 3–5 SEGUNDOS", script_prompt)
+        self.assertIn("REGLA DE LOS PRIMEROS 2 SEGUNDOS", script_prompt)
         self.assertIn("RITMO VARIABLE DE ESCENAS", script_prompt)
         self.assertIn("biblia_visual", script_prompt)
 

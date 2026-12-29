@@ -199,6 +199,94 @@ class SmokeTests(unittest.TestCase):
             )
         )
 
+    def test_analytics_report_cross_reference_and_snapshot(self) -> None:
+        from src import analytics_report
+
+        catalog = [
+            {
+                "run_id": "101",
+                "titulo": "El caso de Billy Meier",
+                "topic": "Billy Meier fraude OVNI maquetas",
+                "video_format": "short",
+                "narrative_archetype": "expediente",
+                "published": {"youtube": "https://youtube.com/shorts/abc12345678"},
+            }
+        ]
+        yt = {
+            "ok": True,
+            "subscribers": 16,
+            "channel_views": 4056,
+            "items": [{"id": "abc12345678", "title": "El caso de Billy Meier", "views": 108, "likes": 12, "comments": 2}],
+            "note": "",
+        }
+        ig = {
+            "ok": True,
+            "followers": 25,
+            "media_count": 10,
+            "items": [{"id": "ig1", "title": "El caso de Billy Meier", "reach": 200, "likes": 18, "saved": 5, "shares": 3}],
+            "note": "",
+        }
+        fb = {"ok": False, "followers": 0, "items": [], "note": "Sin datos"}
+
+        snapshot, report_html = analytics_report.build_analytics_summary(yt, ig, fb, catalog)
+        self.assertTrue(snapshot["youtube"]["ok"])
+        self.assertEqual(snapshot["winning_formats"][0]["format"], "short")
+        self.assertEqual(snapshot["winning_archetypes"][0]["archetype"], "expediente")
+        self.assertIn("YouTube", report_html)
+        self.assertIn("Instagram", report_html)
+
+        with tempfile.TemporaryDirectory(prefix="v2_stats_test_") as td:
+            sd = Path(td)
+            analytics_report.save_analytics_snapshot(sd, snapshot)
+            hint = daily_ideas._load_analytics_hint(sd)
+            self.assertIn("expediente", hint)
+            prompt = daily_ideas._build_ideas_prompt(3, focus="", target_format="short", analytics_hint=hint)
+            self.assertIn("SEÑALES DE AUDIENCIA REAL", prompt)
+
+    def test_post_jan2_caption_cta_and_weekday_focus(self) -> None:
+        from src import publishers
+
+        meta_with_debate = {
+            "titulo": "El caso de Billy Meier",
+            "pregunta_debate": "¿Fraude o contacto real?",
+            "social_posts": {"extracto": "Un agricultor suizo mostró fotos imposibles."},
+            "plataformas": {"tiktok": {"hashtags": ["#document_ai", "#ovnis"]}},
+        }
+        cap_tt = publishers.get_social_post_caption(meta_with_debate, mode="extracto", platform="tiktok")
+        self.assertIn("¿Fraude o contacto real?", cap_tt)
+        self.assertIn("Te leo en comentarios", cap_tt)
+        self.assertIn(publishers.FOLLOW_CTA_BY_PLATFORM["tiktok"], cap_tt)
+
+        meta_no_debate = {
+            "titulo": "El mecanismo de Anticitera",
+            "social_posts": {"extracto": "Engranajes griegos de hace dos mil años."},
+            "plataformas": {"tiktok": {"hashtags": ["#document_ai"]}},
+        }
+        cap_fb = publishers.get_social_post_caption(meta_no_debate, mode="extracto", platform="tiktok")
+        self.assertTrue(any(f in cap_fb for f in publishers.DEBATE_FALLBACKS))
+
+        meta_long = {
+            "titulo": "Caso muy extenso",
+            "pregunta_debate": "¿Qué opinas de este expediente?",
+            "social_posts": {"historia_completa": "A" * 3000},
+            "plataformas": {"tiktok": {"hashtags": ["#document_ai", "#misterio"]}},
+        }
+        cap_long = publishers.get_social_post_caption(meta_long, mode="completo", platform="tiktok")
+        self.assertLessEqual(len(cap_long), 2150)
+        self.assertIn(publishers.FOLLOW_CTA_BY_PLATFORM["tiktok"], cap_long)
+        self.assertIn("#document_ai", cap_long)
+
+        self.assertEqual(len(daily_ideas.WEEKDAY_EDITORIAL_FOCUS), 7)
+        p_friday = daily_ideas._build_ideas_prompt(
+            3, focus="", target_format="short", weekday_focus=daily_ideas.WEEKDAY_EDITORIAL_FOCUS[4]
+        )
+        self.assertIn("PRIORIDAD DEL DÍA", p_friday)
+        self.assertIn("Billy Meier", p_friday)
+        p_focus = daily_ideas._build_ideas_prompt(
+            3, focus="Clint Eastwood", target_format="short", weekday_focus=daily_ideas.WEEKDAY_EDITORIAL_FOCUS[4]
+        )
+        self.assertNotIn("PRIORIDAD DEL DÍA", p_focus)
+
 
 if __name__ == "__main__":
     unittest.main()
