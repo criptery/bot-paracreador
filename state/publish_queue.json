@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-29T01:22:42Z",
+  "updated_at": "2026-12-29T03:21:15Z",
   "items": [
     {
       "id": "51142906140:video",
@@ -34,17 +34,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-22T22:27:42Z"
-    },
-    {
-      "id": "51363210200:stories",
-      "run_id": "51363210200",
-      "title": "La joya maldita de 45 quilates que arruina a cada propietario",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-29T03:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-23T15:35:39Z"
     },
     {
       "id": "51363210200:posts",
@@ -226,6 +215,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-27T05:47:48Z"
+    },
+    {
+      "id": "51363210200:stories",
+      "run_id": "51363210200",
+      "title": "La joya maldita de 45 quilates que arruina a cada propietario",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-29T03:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-23T15:35:39Z",
+      "executed_at": "2026-12-29T03:21:15Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4062556113253843564; story_facebook: OK: Facebook Story OK (post_id=1116117194785239); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7724560500495599668)"
     },
     {
       "id": "51363210200:video",
