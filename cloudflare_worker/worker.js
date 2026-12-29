@@ -376,8 +376,21 @@ async function handleMessage(env, message) {
         "<code>/pendientes</code> — Ver videos pendientes por subir\n" +
         "<code>/social</code> — Ver episodios pendientes de Post o Historia 24h (para publicar en otro horario)\n" +
         "<code>/cola</code> — Ver publicaciones programadas automáticamente\n" +
-        "<code>/cancelar_cola RUN_ID</code> — Cancelar un video de la cola automática\n\n" +
+        "<code>/cancelar_cola RUN_ID</code> — Cancelar un video de la cola automática\n" +
+        "<code>/stats</code> — Reporte de estadísticas (YouTube, Instagram y Facebook)\n\n" +
         "El bot crea el guion, la voz única, los visuales bloqueados por bioma, mapas 3D Atlas, subtítulos y portada automáticamente, y te envía la vista previa para aprobar y publicar.",
+    });
+    return;
+  }
+
+  if (text.startsWith("/stats")) {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      parse_mode: "HTML",
+      text: "📊 Consultando estadísticas en YouTube, Instagram y Facebook...",
+    });
+    await dispatchWorkflow(env, "v2_stats.yml", {
+      chat_id: chatId,
     });
     return;
   }
