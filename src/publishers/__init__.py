@@ -20,6 +20,19 @@ def get_platform_meta(metadata: dict[str, Any], platform: str) -> tuple[str, str
     return title, desc, clean_tags
 
 
+FOLLOW_CTA_BY_PLATFORM: dict[str, str] = {
+    "tiktok": "➕ Síguenos: cada día abrimos un expediente real nuevo.",
+    "instagram": "➕ Guarda este post y síguenos: cada día abrimos un expediente real nuevo.",
+    "facebook": "➕ Síguenos: cada día abrimos un expediente real nuevo.",
+}
+
+DEBATE_FALLBACKS: tuple[str, ...] = (
+    "¿Montaje, error humano o algo que aún no se explica? Responde 1, 2 o 3 👇",
+    "¿Tú qué crees que pasó realmente? Te leo en comentarios 👇",
+    "¿Evidencia real o la historia creció con los años? Te leo abajo 👇",
+)
+
+
 def get_social_post_caption(metadata: dict[str, Any], mode: str = "extracto", platform: str = "instagram") -> str:
     """Build an engaging written Feed Post caption ('extracto' 70% cliffhanger or 'completo' full story)."""
     title, desc, clean_tags = get_platform_meta(metadata, platform)
@@ -40,10 +53,40 @@ def get_social_post_caption(metadata: dict[str, Any], mode: str = "extracto", pl
         body = f"{joined}\n\n🎬 Mira el desenlace completo en nuestro último video." if joined else desc
 
     debate = str(metadata.get("pregunta_debate") or "").strip()
-    tags_str = " ".join(clean_tags[:8])
-    blocks = [f"📌 {title}", body]
     if debate and debate.lower() not in body.lower():
-        blocks.append(f"💬 {debate}")
-    if tags_str:
-        blocks.append(tags_str)
-    return "\n\n".join(b for b in blocks if b).strip()[:2150]
+        if "coment" in debate.lower() or "👇" in debate:
+            debate_line = f"💬 {debate}"
+        else:
+            debate_line = f"💬 {debate} Te leo en comentarios 👇"
+    elif debate:
+        debate_line = "💬 Te leo en comentarios 👇"
+    else:
+        fallback = DEBATE_FALLBACKS[sum(ord(c) for c in title) % len(DEBATE_FALLBACKS)]
+        debate_line = f"💬 {fallback}"
+
+    cta_line = FOLLOW_CTA_BY_PLATFORM.get(platform.strip().lower(), FOLLOW_CTA_BY_PLATFORM["tiktok"])
+    tags_str = " ".join(clean_tags[:8])
+
+    header = f"📌 {title}"
+    tail_blocks = [b for b in (debate_line, cta_line, tags_str) if b]
+
+    max_len = 2150
+    fixed_parts = [header, *tail_blocks]
+    if body:
+        # Reserve space for body's own "\n\n" separator so debate, CTA, and tags are never truncated
+        fixed_len = sum(len(p) for p in fixed_parts) + 2 * (len(fixed_parts))
+        budget = max_len - fixed_len
+        if budget <= 1:
+            body_final = ""
+        elif len(body) > budget:
+            body_final = body[: budget - 1].rstrip() + "…"
+        else:
+            body_final = body
+    else:
+        body_final = ""
+
+    blocks = [header]
+    if body_final:
+        blocks.append(body_final)
+    blocks.extend(tail_blocks)
+    return "\n\n".join(b for b in blocks if b).strip()
