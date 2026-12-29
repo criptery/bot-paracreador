@@ -50,7 +50,7 @@ FOCUS_HOOK_FORMULAS: tuple[str, ...] = (
     "Pregunta directa: '¿Sabías que [Nombre/Foco] ...?'",
     "Antes de la fama: 'Antes de ser famoso, [Nombre/Foco] casi ...'",
     "Acción directa al frente: '[Nombre/Foco] sobrevivió a / enfrentó / descubrió ...'",
-    "Fecha + nombre + detonante: 'En [Año], [Nombre/Foco] vivió algo que casi nadie conoce...'",
+    "Nombre + detonante + fecha: '[Nombre/Foco] vivió algo que casi nadie conoce en [Año]...'",
     "Verdad oculta: 'Casi nadie sabe que [Nombre/Foco] ...'",
     "Peligro límite: 'Un accidente / una noche estuvo a punto de borrar a [Nombre/Foco] de la historia...'",
     "Doble faceta / contraste: 'Mucho antes de [su faceta conocida], [Nombre/Foco] ...'",
@@ -827,7 +827,7 @@ def create_script_v2(
         if config.is_micro:
             arc_guide = (
                 "ESTRUCTURA RELÁMPAGO 'MICRO 35-45 SEGUNDOS' EN 4 ESCENAS (MÁXIMA RETENCIÓN PARA REELS / TIKTOK):\n"
-                "  • Escena 1 (0 a 3s — GANCHO BRUTAL, 10-15 palabras): caso concreto + el detalle más extraño o pregunta imposible. CERO intro de marca, CERO saludos.\n"
+                "  • Escena 1 (0 a 2s — GANCHO BRUTAL, 10-15 palabras): las primeras 5 palabras YA dicen el dato imposible o el conflicto; luego el caso concreto. CERO intro de marca, CERO saludos, CERO fecha o lugar al inicio.\n"
                 "  • Escena 2 (3 a 20s — EVIDENCIA O DATO DOCUMENTADO, 20-26 palabras): fecha, lugar y qué se afirma en los registros o reportes (usa 'se afirma', 'según testigos' o 'reportan' cuando no haya prueba concluyente).\n"
                 "  • Escena 3 (20 a 35s — EL GIRO O DETALLE INQUIETANTE, 20-26 palabras): revela el giro que sorprende o lo que nadie esperaba (PROHIBIDO repetir literalmente 'la contradicción real').\n"
                 "  • Escena 4 (35 a 45s — PREGUNTA DE ELECCIÓN REAL, 12-18 palabras): cierra con una pregunta de elección real coherente con lo que narraste (si la causa ya fue confirmada por la ciencia, NO preguntes si fue maldición vs ciencia; pregunta qué pasaría si ocurriera hoy o qué decisión tomarías). PROHIBIDO decir 'suscríbete' o 'déjanos tu opinión'."
@@ -835,7 +835,7 @@ def create_script_v2(
         elif archetype == "mito" and config.is_long:
             arc_guide = (
                 f"ESTRUCTURA ORGÁNICA DE GUION 'CÓDICE VIVO' EN 4 MOVIMIENTOS (MODO MÍSTICO LARGO — RELATO DEL MITO Y FUNCIÓN CULTURAL PROFUNDA):\n"
-                f"  • Escena 1 (APERTURA ÉPICA DE 3 SEGUNDOS): entra directo en medio de la acción o imagen más poderosa del mito. Cero saludos, cero escepticismo.\n"
+                f"  • Escena 1 (APERTURA ÉPICA DE 2 SEGUNDOS): entra directo en medio de la acción o imagen más poderosa del mito. Cero saludos, cero escepticismo.\n"
                 f"  • Escenas 2 a {mid_end} (ORIGEN Y VIAJE MÍTICO): teje de forma natural de dónde nace el relato (cultura, códice o tradición oral) y cuenta la historia con tensión viva — pruebas, símbolos y desenlace — sin usar palabras meta como 'clímax'.\n"
                 f"  • Escenas {turn_start} a {turn_end} (FUNCIONES POLÍTICAS, RELIGIOSAS Y SOCIALES): revela por qué este relato era vital para su pueblo — sus funciones RELIGIOSAS (rituales, cosmos), POLÍTICAS (legitimación de linajes o poder sagrado) y SOCIALES (cohesión e identidad).\n"
                 f"  • Escenas {turn_end + 1} a {total} (ECO VIVO Y CIERRE): conecta la herencia simbólica con el presente y cierra con una pregunta reflexiva corta (NUNCA preguntes si fue real o falso)."
@@ -844,7 +844,7 @@ def create_script_v2(
             relato_end = max(2, total - 2)
             arc_guide = (
                 f"ESTRUCTURA ORGÁNICA DE GUION 'CÓDICE VIVO' (MODO MÍSTICO CORTO — GANCHO, RELATO Y LEGADO):\n"
-                f"  • Escena 1 (APERTURA ÉPICA DE 3 SEGUNDOS): entra directo dentro del instante más magnético del mito o leyenda. PROHIBIDO saludar o cuestionar su veracidad.\n"
+                f"  • Escena 1 (APERTURA ÉPICA DE 2 SEGUNDOS): entra directo dentro del instante más magnético del mito o leyenda. PROHIBIDO saludar o cuestionar su veracidad.\n"
                 f"  • Escenas 2 a {relato_end} (EL RELATO VIVO): menciona en media frase su origen cultural y sumerge al espectador en la aventura completa con verbos de acción, diálogos indirectos o imágenes potentes — SIN decir frases de plantilla como 'llega el clímax' ni añadir análisis académicos.\n"
                 f"  • Escenas {relato_end + 1} a {total} (LEGADO Y CIERRE): muestra por qué ese símbolo sigue vivo hoy y cierra con una pregunta evocadora corta (NUNCA preguntes si fue real o falso)."
             )
@@ -859,7 +859,7 @@ def create_script_v2(
         elif archetype == "cronica":
             arc_guide = (
                 f"ESTRUCTURA ORGÁNICA DE GUION 'BITÁCORA MINUTO A MINUTO' (CRÓNICA HISTÓRICA INSÓLITA — PERSONALIDAD A+C):\n"
-                f"  • Escena 1 (FLASH TEMPORAL DE 3 SEGUNDOS): coloca fecha, lugar y el hecho real más insólito en presente histórico directo («Julio de 1518. Una mujer sale a la calle…»).\n"
+                f"  • Escena 1 (GOLPE DE 2 SEGUNDOS): abre con el hecho real más insólito en las primeras 5 palabras y SOLO DESPUÉS la fecha y el lugar («Una mujer bailó seis días sin parar. Estrasburgo, julio de 1518…»).\n"
                 f"  • Escenas 2 a {mid_end} (LA ESCALADA REAL): avanza día por día o semana por semana usando registros médicos, municipales o de prensa reales como motores de la trama.\n"
                 f"  • Escenas {turn_start} a {turn_end} (EL DETONANTE OCULTO — EL GIRO HISTÓRICO): revela la presión humana, social o política real que explica cómo pudo ocurrir algo tan extremo.\n"
                 f"  • Escenas {turn_end + 1} a {total} (ECO HUMANO): cierra mostrando qué cambió después de ese episodio y lanza una pregunta que invite a reflexionar."
@@ -867,7 +867,7 @@ def create_script_v2(
         elif archetype == "ciencia":
             arc_guide = (
                 f"ESTRUCTURA ORGÁNICA DE GUION 'ENSAYO DE PARADOJA' (CIENCIA ASOMBROSA — PERSONALIDAD A+C):\n"
-                f"  • Escena 1 (LA CONTRADICCIÓN): plantea en ≤12 palabras algo real que parece violar las reglas de la naturaleza.\n"
+                f"  • Escena 1 (LA CONTRADICCIÓN): plantea en ≤10 palabras (el golpe en las primeras 5) algo real que parece violar las reglas de la naturaleza.\n"
                 f"  • Escenas 2 a {mid_end} (LA PISTA FALSA): cuenta qué creyó la gente —e incluso los primeros científicos— al verlo por primera vez, encadenando preguntas.\n"
                 f"  • Escenas {turn_start} a {turn_end} (LA EXPLICACIÓN QUE SUPERA AL MITO): revela de forma visual y sencilla el fenómeno físico, químico o geológico real.\n"
                 f"  • Escenas {turn_end + 1} a {total} (PERSPECTIVA FINAL): deja al espectador con asombro genuino y una pregunta curiosa."
@@ -896,7 +896,8 @@ def create_script_v2(
         picked_hook = _pick_focus_hook_formula(topic)
         special_rules: list[str] = [
             "PROHIBIDO USAR MULETILLAS O FRASES DE PLANTILLA: jamás digas 'el clímax de la historia', 'llega el clímax', 'los expertos antropólogos sugieren', 'los expertos sugieren', 'los científicos sugieren', 'los especialistas sugieren', 'patologías no diagnosticadas', 'la situación dio un giro cuando', 'el giro ocurre cuando', 'en conclusión' ni 'acto tres'. Narra con español cotidiano y natural (di 'niño' en vez de 'infante', 'bosque' en vez de 'parajes', 'sospechas' en vez de 'suspicacia', 'trastornos sin diagnóstico' en vez de 'patologías no diagnosticadas').",
-            f"REGLA DE LOS PRIMEROS 3–5 SEGUNDOS (ESCENA 1 — NOMBRE DEL FOCO AL FRENTE): la PRIMERA oración de la Escena 1 DEBE tener máximo 12 palabras magnéticas y la Escena 1 completa debe ser eléctrica ({hook_words} palabras). Cuando el tema trate sobre una persona famosa, figura histórica, icono o noticia actual (ej. Clint Eastwood, Hedy Lamarr, Paso Dyatlov), el NOMBRE EXACTO del protagonista/foco DEBE aparecer dentro de las primeras 6 palabras de la Escena 1. Para variar los ganchos entre videos y NO repetir siempre '¿Sabías que...?', usa preferentemente esta estructura de apertura para este video: {picked_hook}.",
+            f"REGLA DE LOS PRIMEROS 2 SEGUNDOS (ESCENA 1 — GOLPE INMEDIATO Y NOMBRE DEL FOCO AL FRENTE): la audiencia decide en el segundo 2 si se va o se queda, así que las PRIMERAS 5–6 PALABRAS de la Escena 1 DEBEN contener ya el hecho imposible, conflicto o contradicción (ej. 'Nueve alpinistas huyeron descalzos a -25 °C', 'Un suizo engañó al mundo con tapas de basura'). PROHIBIDO abrir con fecha sola, lugar solo, contexto, 'En el año…', 'Esta es la historia de…', 'Imagina…' o 'Hace muchos años…' — fecha y lugar van DESPUÉS del golpe. La primera oración tiene máximo 10 palabras y la Escena 1 completa debe ser eléctrica ({hook_words} palabras). Cuando el tema trate sobre una persona famosa, figura histórica, icono o noticia actual (ej. Clint Eastwood, Hedy Lamarr, Paso Dyatlov), el NOMBRE EXACTO del protagonista/foco DEBE aparecer dentro de las primeras 6 palabras de la Escena 1. Para variar los ganchos entre videos y NO repetir siempre '¿Sabías que...?', usa preferentemente esta estructura de apertura para este video: {picked_hook}.",
+            "PRIMER FOTOGRAMA DE IMPACTO (ESCENA 1): 'prompt_imagen' y 'prompt_veo' de la Escena 1 DEBEN mostrar el momento más impactante del caso con el sujeto visible y acción desde el primer fotograma — PROHIBIDO paneos lentos de paisaje vacío, planos generales sin sujeto, fundidos a negro o tomas de establecimiento tranquilas.",
             f"PROFUNDIDAD Y RITMO VARIABLE DE ESCENAS (NO RECORTAR NI RESUMIR DE MÁS): Escena 1 directa y magnética ({hook_words} palabras); escenas 2 a {total - 1} ricas en detalle humano y datos concretos ({config.words_per_scene_min}-{config.words_per_scene_max} palabras CADA UNA — PROHIBIDO escribir escenas flacas de 15-20 palabras); escena cumbre aún más envolvente ({climax_min}-{climax_max} palabras).",
             "NO DEJES FUERA EL DETALLE VIRAL NI LAS TEORÍAS QUE HICIERON FAMOSO EL CASO: si el dossier menciona un detalle inquietante o viral (ej. la expresión perturbada o mirada perdida de un sobreviviente en una foto, un testimonio desconcertante o teorías que explotaron en redes/internet), DEBES narrarlo con fidelidad en las escenas finales/giro, diferenciando entre hechos oficiales y teorías populares. PROHIBIDO suavizar o inventar emociones falsas (jamás digas 'sonriente' si la foto o testimonio real muestra shock, desorientación o miedo).",
             "PROHIBIDO escribir etiquetas internas como 'ESCENA HÉROE:', 'Escena 1:' o saludos como 'Hoy en document_ai' dentro del campo 'narracion'.",

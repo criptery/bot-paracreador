@@ -30,6 +30,16 @@ FORMAT_LABELS_ES: dict[str, str] = {
     "long": "🎬 Largo 16:9 (4:30–5:30m)",
 }
 
+WEEKDAY_EDITORIAL_FOCUS: dict[int, str] = {
+    0: "Artefacto imposible, ciencia misteriosa o personalidad famosa que sobrevivió a algo extremo (estilo Mecanismo de Anticitera, Clint Eastwood 1951). PROHIBIDO clima, nevadas o trivia sin misterio",
+    1: "Folclore, leyenda o enigma de México y Latinoamérica (estilo Charro Negro, Nahual de Texcoco, OVNI en Córdoba)",
+    2: "Caso global icónico de misterio o expediente con documentación extensa (estilo Betty y Barney Hill, Paso Dyatlov, Colonia Roanoke)",
+    3: "Misterio histórico o suceso insólito famoso que se entienda en 40 segundos (estilo OVNI de la NASA en 1965, robo de la Mona Lisa en 1911)",
+    4: "¿Fraude o real? Expediente OVNI o paranormal polémico con evidencia discutida (estilo Billy Meier, Roswell, Latoya Ammons)",
+    5: "Historia, leyenda o icono religioso/cultural de México o Latinoamérica con documentación extensa (estilo Virgen de Guadalupe y la tilma, Caída de Tenochtitlan, Popol Vuh)",
+    6: "Desaparición real o caso humano inquietante (estilo Ryker Webb, Mujer de Isdal, granja Perron de El Conjuro)",
+}
+
 
 def _format_for_weekday(weekday: int) -> str:
     for fmt, days in WEEKLY_FORMAT_WEEKDAYS.items():
@@ -73,6 +83,7 @@ def _resolve_next_gap_target(
         "today_covered": today_covered,
         "target_format": target_fmt,
         "target_format_label": FORMAT_LABELS_ES.get(target_fmt, FORMAT_LABELS_ES["short"]),
+        "target_weekday": target_date.weekday(),
     }
 
 VALID_STYLES = {"atlas", "cinematic", "retro16"}
@@ -254,6 +265,25 @@ def _research_focus_facts(focus: str, config: Config) -> str:
         return ""
 
 
+def _load_analytics_hint(state_dir: Path) -> str:
+    """Read editorial feedback hint from state/analytics_snapshot.json (produced by /stats)."""
+    snap_path = state_dir / "analytics_snapshot.json"
+    if not snap_path.exists():
+        return ""
+    try:
+        raw = json.loads(snap_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            hint = str(raw.get("editorial_hint") or "").strip()
+            if hint:
+                return hint[:420]
+            top = raw.get("top_titles") or []
+            if isinstance(top, list) and top:
+                return "Temas ganadores recientes: " + " | ".join(str(x)[:60] for x in top[:3])
+    except Exception:
+        pass
+    return ""
+
+
 def _build_ideas_prompt(
     count: int,
     focus: str = "",
@@ -261,6 +291,8 @@ def _build_ideas_prompt(
     chosen_subniches: list[str] | None = None,
     target_format: str = "short",
     focus_facts: str = "",
+    analytics_hint: str = "",
+    weekday_focus: str = "",
 ) -> str:
     today = datetime.date.today().isoformat()
     clean_focus = (focus or "").strip()
@@ -300,10 +332,23 @@ def _build_ideas_prompt(
     else:
         subniches = chosen_subniches or random.sample(list(SUB_NICHE_POOL), k=min(count, len(SUB_NICHE_POOL)))
         subniche_lines = "\n".join(f"  {i + 1}. {sn}" for i, sn in enumerate(subniches))
+        hint_block = (
+            f"\nSEÑALES DE AUDIENCIA REAL (PRIORIZAR ENFOQUES GANADORES SIN PERDER VARIEDAD):\n{analytics_hint.strip()}\n"
+            if (analytics_hint or "").strip()
+            else ""
+        )
+        weekday_block = (
+            f"\n⭐ PRIORIDAD DEL DÍA (lo que mejor funciona con la audiencia este día): {weekday_focus.strip()}.\n"
+            "La propuesta #1 DEBE pertenecer a esta prioridad; las demás mantienen variedad con los sub-nichos listados.\n"
+            if (weekday_focus or "").strip()
+            else ""
+        )
         scope_block = (
             f"Genera exactamente {count} propuestas TOTALMENTE FRESCAS, DIFERENTES ENTRE SÍ Y VERIFICABLES, "
             "asignando UNA propuesta a cada uno de estos sub-nichos rotativos de hoy:\n"
             f"{subniche_lines}\n"
+            f"{weekday_block}"
+            f"{hint_block}"
         )
         variety_rule = (
             "2. Varía los nichos en cada entrega (NO metas 3 casos OVNI seguidos; mezcla misterio clásico, historia épica, supervivencia, arqueología, ciencia y mitología) y respeta estrictamente la lista negra.\n"
@@ -328,6 +373,7 @@ def _build_ideas_prompt(
             "(estilo Lago Nyos, Señal Wow!, Sonido Bloop, Mecanismo de Anticitera, Piedras Navegantes), "
             "o un episodio real asombroso y poco conocido vivido por una personalidad famosa (estilo Clint Eastwood accidente aéreo 1951, Hedy Lamarr Wi-Fi).\n"
             "- EVITA sagas históricas largas con 15 personajes que no quepan en 40 segundos.\n"
+            "- EVITA trivia climática o curiosidades sin misterio (ej. una nevada inusual): en TikTok no retienen.\n"
             "- Pon 'formato_sugerido': 'micro' en TODAS las propuestas."
         )
     elif tf == "long":
@@ -364,7 +410,7 @@ def _build_ideas_prompt(
         "6. Evita violencia gráfica o suicidios.\n"
         "7. Nada de chismes de farándula ni romances; si el tema involucra a una celebridad, DEBE ser un acontecimiento histórico, de supervivencia, ciencia o valentía real y verificable con fecha y lugar concretos (jamás solo el nombre de la persona).\n"
         "8. Elige el mejor 'estilo_sugerido' entre 'cinematic', 'atlas' o 'retro16'.\n"
-        "9. REGLA DE GANCHO (PRIMEROS 5 SEGUNDOS — NOMBRE DEL FOCO AL FRENTE Y SIN REPETIR): en temas de personalidades o actualidad, el campo 'gancho' DEBE mencionar el nombre exacto de la persona o foco dentro de las primeras 6 palabras. Además, las 3 ideas de esta entrega DEBEN usar 3 estructuras de apertura DISTINTAS (rotando entre '¿Sabías que [Nombre]...?', 'Antes de ser famoso, [Nombre]...', '[Nombre] sobrevivió a / logró...', 'Casi nadie sabe que [Nombre]...', 'En [Año], [Nombre]...', 'Un accidente/suceso estuvo a punto de cambiar a [Nombre]...'). PROHIBIDO empezar las 3 ideas con '¿Sabías que...?'.\n\n"
+        "9. REGLA DE GANCHO (PRIMEROS 5 SEGUNDOS — NOMBRE DEL FOCO AL FRENTE Y SIN REPETIR): en temas de personalidades o actualidad, el campo 'gancho' DEBE mencionar el nombre exacto de la persona o foco dentro de las primeras 6 palabras. Además, las 3 ideas de esta entrega DEBEN usar 3 estructuras de apertura DISTINTAS (rotando entre '¿Sabías que [Nombre]...?', 'Antes de ser famoso, [Nombre]...', '[Nombre] sobrevivió a / logró...', 'Casi nadie sabe que [Nombre]...', '[Nombre] en [Año]: ...', 'Un accidente/suceso estuvo a punto de cambiar a [Nombre]...'). PROHIBIDO empezar las 3 ideas con '¿Sabías que...?'.\n\n"
         "Devuelve ÚNICAMENTE JSON válido con esta estructura exacta:\n"
         "{\n"
         '  "ideas": [\n'
@@ -386,6 +432,7 @@ def generate_daily_ideas(
     focus: str = "",
     avoid_topics: list[str] | None = None,
     target_format: str = "short",
+    weekday_focus: str = "",
 ) -> list[dict[str, str]]:
     """Call Gemini/Groq at creative temperature to produce fresh, non-repeating verified proposals."""
     history = list(avoid_topics) if avoid_topics is not None else load_ideas_history(config.state_dir)
@@ -394,6 +441,7 @@ def generate_daily_ideas(
 
     clean_focus = (focus or "").strip()
     focus_facts = _research_focus_facts(clean_focus, config) if clean_focus else ""
+    analytics_hint = "" if clean_focus else _load_analytics_hint(config.state_dir)
 
     for attempt in range(2):
         needed = count - len(collected)
@@ -411,6 +459,8 @@ def generate_daily_ideas(
             chosen_subniches=subniches,
             target_format=target_format,
             focus_facts=focus_facts,
+            analytics_hint=analytics_hint,
+            weekday_focus="" if clean_focus else weekday_focus,
         )
         data = call_llm_json(
             prompt,
@@ -472,7 +522,14 @@ def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[di
     clean_focus = (focus or "").strip()
     gap = _resolve_next_gap_target(config.state_dir)
     target_fmt = str(gap["target_format"])
-    ideas = generate_daily_ideas(config, count=count, focus=clean_focus, target_format=target_fmt)
+    weekday_focus = "" if clean_focus else WEEKDAY_EDITORIAL_FOCUS.get(int(gap.get("target_weekday", -1)), "")
+    ideas = generate_daily_ideas(
+        config,
+        count=count,
+        focus=clean_focus,
+        target_format=target_fmt,
+        weekday_focus=weekday_focus,
+    )
     record_topics_in_history(
         config.state_dir,
         [i["tema"] for i in ideas],
@@ -491,10 +548,16 @@ def send_daily_ideas(config: Config, count: int = 3, focus: str = "") -> list[di
             f"<b>{gap['target_format_label']}</b>"
         )
 
+    priority_line = (
+        f"⭐ <b>Prioridad del día:</b> {html.escape(weekday_focus.split(' (')[0])}\n"
+        if weekday_focus
+        else ""
+    )
     send_message(
         f"🗞️ <b>Ideas diarias V2 — {len(ideas)} casos nuevos sin repetir</b>\n"
         f"{focus_header}"
         f"{slot_line}\n"
+        f"{priority_line}"
         "Toca el botón con ⭐ para crear directo en <b>Todo Auto</b> (1 video/día):",
         config,
     )
