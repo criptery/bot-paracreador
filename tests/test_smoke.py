@@ -287,6 +287,83 @@ class SmokeTests(unittest.TestCase):
         )
         self.assertNotIn("PRIORIDAD DEL DÍA", p_focus)
 
+    def test_map_country_guard_visual_bible_and_micro_outro(self) -> None:
+        from src import remotion_bridge
+
+        cfg_short = Config(video_format="short", visual_style="cinematic")
+        with tempfile.TemporaryDirectory(prefix="v2_map_guard_") as td:
+            td_p = Path(td)
+            bogus_mx = {
+                "lat": 27.5,
+                "lon": -110.0,
+                "span": 0.5,
+                "ptype": "administrative",
+                "country_code": "MX",
+                "country_name": "México",
+            }
+            with patch.object(atlas_gfx, "_geocode_nominatim", return_value=bogus_mx), patch.object(
+                atlas_gfx, "_geocode_photon", return_value=bogus_mx
+            ), patch.object(atlas_gfx, "_fetch_viewport_map", return_value=None):
+                path_ng, meta_ng = atlas_gfx.build_country_context_map(
+                    "Atlántico Norte, Nigeria",
+                    "ATLÁNTICO NORTE, NIGERIA",
+                    td_p / "map_ng.jpg",
+                    cfg_short,
+                    allow_network=True,
+                )
+            self.assertIsNotNone(path_ng)
+            self.assertEqual(meta_ng.get("countryName"), "NIGERIA")
+            self.assertNotIn("MÉXICO", str(meta_ng.get("countryName") or ""))
+
+            # Mythic / multi-country region (Scandinavia) must never map to Wisconsin / USA
+            path_sc, meta_sc = atlas_gfx.build_country_context_map(
+                "Escandinavia, época vikinga",
+                "ESCANDINAVIA, ÉPOCA VIKINGA",
+                td_p / "map_sc.jpg",
+                cfg_short,
+                allow_network=False,
+            )
+            self.assertIsNone(path_sc)
+            self.assertEqual(meta_sc, {})
+
+            # Clean word-boundary truncation (never cuts 'VIKINGA' -> 'VIKING')
+            trunc = atlas_gfx._smart_truncate("ESCANDINAVIA, ÉPOCA VIKINGA", 26)
+            self.assertLessEqual(len(trunc), 26)
+            self.assertFalse(trunc.endswith("VIKING"))
+
+            # Micro format sets outroDurationInFrames == 0 in Remotion props
+            from PIL import Image
+
+            cfg_micro = Config(video_format="micro", visual_style="cinematic")
+            fake_audio = td_p / "a1.mp3"
+            fake_audio.write_bytes(b"\x00" * 1024)
+            fake_img = td_p / "s1.jpg"
+            Image.new("RGB", (64, 64), (10, 20, 30)).save(fake_img)
+            with patch.object(remotion_bridge, "remotion_studio_dir", return_value=td_p / "studio"):
+                _props_p, props, _total_sec = remotion_bridge.prepare_remotion_bundle(
+                    script_data={"titulo": "Micro Test", "ubicacion_etiqueta": "TEST"},
+                    scene_assets=[
+                        {
+                            "index": 1,
+                            "duration": 5.0,
+                            "audio_path": fake_audio,
+                            "media_path": fake_img,
+                            "timings": [],
+                            "is_full_bleed_hook": True,
+                        }
+                    ],
+                    thumb_path=None,
+                    config=cfg_micro,
+                    allow_network=False,
+                )
+            self.assertEqual(props["outroDurationInFrames"], 0)
+
+        # Visual Bible human/body-part detector (hands, arms, couples)
+        self.assertTrue(
+            visuals_v2._prompt_mentions_human_or_body("Close-up of a survivor's hand gripping a yellow diver glove")
+        )
+        self.assertFalse(visuals_v2._prompt_mentions_human_or_body("Wide misty forest at dawn"))
+
 
 if __name__ == "__main__":
     unittest.main()
