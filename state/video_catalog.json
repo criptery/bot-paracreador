@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-30T03:22:12+00:00",
-  "total": 101,
+  "updated_at": "2026-12-30T04:13:53+00:00",
+  "total": 102,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2206,6 +2206,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-30T01:21:23+00:00",
       "expires_at": "2027-03-30T01:21:23+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "52676431581",
+      "titulo": "El tren fantasma que atrapó a Hasumi en la estación Kisaragi",
+      "topic": "La Estación Kisaragi y los mensajes de Hasumi en 2channel (Japón, enero de 2004 — Relato en vivo sobre un tren detenido en una estación inex",
+      "video_format": "short",
+      "visual_style": "retro16",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 115.35,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-30T04:13:53+00:00",
+      "expires_at": "2027-03-30T04:13:53+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
