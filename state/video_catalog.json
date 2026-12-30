@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-30T04:13:53+00:00",
-  "total": 102,
+  "updated_at": "2026-12-30T04:40:15+00:00",
+  "total": 103,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2225,6 +2225,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-30T04:13:53+00:00",
       "expires_at": "2027-03-30T04:13:53+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "52677713359",
+      "titulo": "La Maldición de Tutankamón: El Secreto del Valle",
+      "topic": "La Maldición de Tutankamón: Howard Carter y Lord Carnarvon (Valle de los Reyes, Egipto, 1922–2002 — Hallazgo de la tumba, fiebre periodístic",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "📜 Códice Vivo · Relato Mitológico",
+      "duration_seconds": 400.96,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-30T04:40:15+00:00",
+      "expires_at": "2027-03-30T04:40:15+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
