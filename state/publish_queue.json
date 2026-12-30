@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-30T01:39:17Z",
+  "updated_at": "2026-12-30T03:22:13Z",
   "items": [
-    {
-      "id": "51142906140:stories",
-      "run_id": "51142906140",
-      "title": "El maratón más caótico y absurdo de la historia olímpica",
-      "step": "stories",
-      "platforms": "stories",
-      "due_at": "2026-12-30T03:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-22T22:27:42Z"
-    },
     {
       "id": "51142906140:posts",
       "run_id": "51142906140",
@@ -226,6 +215,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-30T01:36:58Z"
+    },
+    {
+      "id": "51142906140:stories",
+      "run_id": "51142906140",
+      "title": "El maratón más caótico y absurdo de la historia olímpica",
+      "step": "stories",
+      "platforms": "stories",
+      "due_at": "2026-12-30T03:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-22T22:27:42Z",
+      "executed_at": "2026-12-30T03:22:13Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4063281365725944889; story_facebook: OK: Facebook Story OK (post_id=1852081076066163); story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7724931781387946005)"
     },
     {
       "id": "51142906140:video",
