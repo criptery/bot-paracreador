@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-29T18:21:54+00:00",
-  "total": 100,
+  "updated_at": "2026-12-30T01:21:23+00:00",
+  "total": 101,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2179,6 +2179,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2026-12-29T18:16:27+00:00",
       "expires_at": "2027-03-29T18:16:27+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "52653152244",
+      "titulo": "Sobrevivió 60 horas en el fondo del mar dentro de una burbuja",
+      "topic": "crear/ La Supervivencia de Harrison Okene (Atlántico Norte, Costa de Nigeria, 2013 — Cocinero sobrevive 60 horas en una burbuja de aire a 30",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 37.23,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-30T01:21:23+00:00",
+      "expires_at": "2027-03-30T01:21:23+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
