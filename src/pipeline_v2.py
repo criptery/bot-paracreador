@@ -498,10 +498,11 @@ async def run_build(
                 scene_clips.append(clip_path)
 
     if final_video is None or preview_video is None:
-        outro_target = 2.0 if not work_cfg.is_long else 5.0
-        outro_clip, outro_dur = generate_outro_clip(temp_dir / "outro.mkv", work_cfg, duration=outro_target)
-        scene_clips.append(outro_clip)
-        offset += outro_dur
+        outro_target = 5.0 if work_cfg.is_long else (0.0 if work_cfg.is_micro else 0.8)
+        if outro_target > 0:
+            outro_clip, outro_dur = generate_outro_clip(temp_dir / "outro.mkv", work_cfg, duration=outro_target)
+            scene_clips.append(outro_clip)
+            offset += outro_dur
 
         if not work_cfg.is_long and thumb_path.exists():
             cover_clip, cover_dur = generate_cover_flash_clip(

@@ -55,7 +55,66 @@ _COUNTRY_ALIASES_ISO: dict[str, str] = {
     "paraguay": "PY", "portugal": "PT", "paises bajos": "NL", "holanda": "NL",
     "belgica": "BE", "austria": "AT", "rumania": "RO", "sudafrica": "ZA",
     "marruecos": "MA", "nueva zelanda": "NZ", "corea del sur": "KR", "corea del norte": "KP",
+    "nigeria": "NG", "kenia": "KE", "kenya": "KE", "etiopia": "ET", "ghana": "GH",
+    "argelia": "DZ", "libia": "LY", "arabia saudita": "SA", "iran": "IR", "irak": "IQ",
+    "iraq": "IQ", "israel": "IL", "jordania": "JO", "siria": "SY", "filipinas": "PH",
+    "indonesia": "ID", "tailandia": "TH", "vietnam": "VN", "dinamarca": "DK",
+    "finlandia": "FI", "republica checa": "CZ", "hungria": "HU", "croacia": "HR",
+    "serbia": "RS", "bulgaria": "BG", "costa rica": "CR", "panama": "PA",
+    "honduras": "HN", "el salvador": "SV", "nicaragua": "NI", "republica dominicana": "DO",
+    "haiti": "HT", "jamaica": "JM",
 }
+
+_NON_COUNTRY_REGION_TERMS: tuple[str, ...] = (
+    "escandinavia", "scandinavia", "mesopotamia", "atlantida", "atlantis",
+    "olimpo", "olympus", "valhalla", "asgard", "midgard", "yggdrasil",
+    "xibalba", "inframundo", "el dorado", "hiperborea", "hyperborea",
+    "lemuria", "epoca vikinga", "mundo antiguo", "medio oriente",
+    "europa medieval", "europa del norte", "norte de europa",
+)
+
+
+def _clean_place_query_for_geocoding(raw: str) -> str:
+    """Strip historical era/time clauses (e.g. ', época vikinga', ', siglo XIII', ', 1951') from map queries."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    kept: list[str] = []
+    era_pat = re.compile(
+        r"^(epoca|era|siglo|ano|anos|a\.?\s*c\.?|d\.?\s*c\.?|antigua|antiguo|medieval|vikinga|vikingo|prehispanica|prehispanico|colonial|\d{3,4}(\s*[-–]\s*\d{2,4})?)\b"
+    )
+    for part in parts:
+        norm_p = _norm_ascii(part).strip()
+        if not norm_p:
+            continue
+        if era_pat.match(norm_p):
+            continue
+        kept.append(part)
+    cleaned = ", ".join(kept) if kept else text
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.-:;/")
+    return cleaned
+
+
+def _smart_truncate(text: str, max_chars: int = 32) -> str:
+    """Truncate text cleanly on a word boundary so words like 'VIKINGA' are never chopped mid-word."""
+    clean = re.sub(r"\s+", " ", (text or "").strip()).strip(" ,.-:;/")
+    if len(clean) <= max_chars:
+        return clean
+    cut = clean[:max_chars].rstrip()
+    if max_chars < len(clean) and clean[max_chars].isalnum() and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.strip(" ,.-:;/")
+
+
+def _is_non_country_region(text: str, base_dir: Path) -> bool:
+    """Return True for mythic or multi-country regions (e.g. Scandinavia, Asgard) with no single country border."""
+    if _lookup_country_iso_from_text(text, base_dir):
+        return False
+    norm = re.sub(r"[^a-z0-9]+", " ", _norm_ascii(text or "")).strip()
+    if not norm:
+        return False
+    return any(re.search(rf"\b{re.escape(term)}\b", norm) for term in _NON_COUNTRY_REGION_TERMS)
 
 
 def _lookup_country_iso_from_text(text: str, base_dir: Path) -> str:
@@ -122,12 +181,15 @@ def _geocode_photon(query: str) -> dict[str, Any] | None:
         return None
 
 
-def _geocode_nominatim(query: str) -> dict[str, Any] | None:
+def _geocode_nominatim(query: str, country_code: str = "") -> dict[str, Any] | None:
     try:
+        params: dict[str, Any] = {"q": query, "format": "json", "limit": 1, "addressdetails": 1}
+        if country_code:
+            params["countrycodes"] = country_code.strip().lower()
         resp = requests.get(
             "https://nominatim.openstreetmap.org/search",
             headers={"User-Agent": USER_AGENT, "Accept-Language": "en,es"},
-            params={"q": query, "format": "json", "limit": 1, "addressdetails": 1},
+            params=params,
             timeout=10,
         )
         if not resp.ok:
@@ -162,9 +224,9 @@ def _geocode_nominatim(query: str) -> dict[str, Any] | None:
         return None
 
 
-def geocode_location_full(place_query: str) -> dict[str, Any] | None:
-    """Resolve a place name via progressive Nominatim + Photon cascade."""
-    query = (place_query or "").strip()
+def geocode_location_full(place_query: str, expected_country_code: str = "") -> dict[str, Any] | None:
+    """Resolve a place name via progressive Nominatim + Photon cascade, enforcing expected country when known."""
+    query = _clean_place_query_for_geocoding(place_query)
     if not query:
         return None
     parts = [p.strip() for p in query.split(",") if p.strip()]
@@ -173,16 +235,21 @@ def geocode_location_full(place_query: str) -> dict[str, Any] | None:
         tail = ", ".join(parts[1:])
         if tail not in candidates:
             candidates.append(tail)
-    if len(parts) >= 3 and parts[-1] not in candidates:
-        candidates.append(parts[-1])
+        if parts[-1] not in candidates:
+            candidates.append(parts[-1])
 
+    exp_cc = (expected_country_code or "").strip().upper()
     for cand in candidates:
-        hit = _geocode_nominatim(cand)
+        hit = _geocode_nominatim(cand, country_code=exp_cc)
         if hit is not None:
-            return hit
+            hit_cc = str(hit.get("country_code") or "").strip().upper()
+            if not exp_cc or not hit_cc or hit_cc == exp_cc:
+                return hit
         hit = _geocode_photon(cand)
         if hit is not None:
-            return hit
+            hit_cc = str(hit.get("country_code") or "").strip().upper()
+            if not exp_cc or not hit_cc or hit_cc == exp_cc:
+                return hit
     return None
 
 
@@ -824,11 +891,14 @@ def detect_scene_location_for_map(
     # 1. Explicit per-scene location emitted by script_gen (skip if alias of already-mapped location!)
     explicit_loc = str(scene.get("ubicacion_mapa", "")).strip()
     if explicit_loc and not _place_overlaps_used(explicit_loc, used_locations):
-        return explicit_loc, explicit_loc.upper()[:26]
+        clean_exp = _clean_place_query_for_geocoding(explicit_loc).upper() or explicit_loc.upper()
+        return explicit_loc, _smart_truncate(clean_exp, 28)
 
     # 2. Match main case location tokens in scene narration (or fallback on Scene 2 / origin)
     main_place = str(script_data.get("ubicacion_lugar") or "").strip()
-    main_label = str(script_data.get("ubicacion_etiqueta") or main_place).strip().upper()[:26]
+    raw_main_lbl = str(script_data.get("ubicacion_etiqueta") or main_place).strip()
+    clean_main_lbl = _clean_place_query_for_geocoding(raw_main_lbl).upper() or raw_main_lbl.upper()
+    main_label = _smart_truncate(clean_main_lbl, 28)
     if not main_place or _place_overlaps_used(main_place, used_locations):
         return None
 
@@ -1073,7 +1143,25 @@ def build_country_context_map(
     (NEVER defaults blindly to Mexico).
     """
     w, h = config.width, config.height
-    geo = geocode_location_full(place_query) if allow_network else None
+    combined_place_text = f"{place_query} {location_label}"
+    if _is_non_country_region(combined_place_text, config.base_dir):
+        return None, {}
+
+    expected_iso = _lookup_country_iso_from_text(combined_place_text, config.base_dir)
+    clean_q = _clean_place_query_for_geocoding(place_query) or place_query
+    if allow_network:
+        try:
+            geo = geocode_location_full(clean_q, expected_country_code=expected_iso) if expected_iso else geocode_location_full(clean_q)
+        except TypeError:
+            geo = geocode_location_full(clean_q)
+    else:
+        geo = None
+
+    if geo is not None and expected_iso:
+        got_cc = str(geo.get("country_code") or "").strip().upper()
+        if got_cc and got_cc != expected_iso:
+            geo = None
+
     target_cx = w // 2
     target_cy = int(h * (0.48 if config.is_long else 0.42))
 
@@ -1084,7 +1172,7 @@ def build_country_context_map(
         cname_fallback = str(geo["country_name"])
         c_name, rings = _select_country_rings(cc, lat, lon, config.base_dir, prefer_largest_when_no_pin=False)
     else:
-        cc = _lookup_country_iso_from_text(f"{place_query} {location_label}", config.base_dir)
+        cc = expected_iso
         if not cc:
             return None, {}
         cname_fallback = ""
@@ -1107,7 +1195,7 @@ def build_country_context_map(
         zoom, center_lat, center_lon = detail_z, lat, lon
 
     map_img: Image.Image | None = None
-    if geo is not None and allow_network:
+    if allow_network and (geo is not None or has_country_poly):
         map_img = _fetch_viewport_map(
             center_lat,
             center_lon,
@@ -1152,8 +1240,9 @@ def build_country_context_map(
         if geo is not None
         else "UBICACIÓN DEL CASO"
     )
-    clean_label = (location_label or place_query).upper()[:32]
-    clean_epoca = (epoca_o_dato or "").strip().upper()[:32]
+    raw_label_up = (location_label or place_query).upper()
+    clean_label = _smart_truncate(_clean_place_query_for_geocoding(raw_label_up).upper() or raw_label_up, 30)
+    clean_epoca = _smart_truncate((epoca_o_dato or "").strip().upper(), 30)
 
     country_map_meta: dict[str, Any] = {
         "countryName": country_display.upper()[:30],

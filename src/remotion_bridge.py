@@ -246,8 +246,8 @@ def prepare_remotion_bundle(
         remotion_scenes.append(scene_payload)
         cursor_frame += dur_frames
 
-    outro_sec = 5.0 if config.is_long else 2.0
-    outro_frames = max(config.fps, round(outro_sec * config.fps))
+    outro_sec = 5.0 if config.is_long else (0.0 if config.is_micro else 0.8)
+    outro_frames = 0 if outro_sec <= 0 else max(config.fps // 2, round(outro_sec * config.fps))
     total_frames = cursor_frame + outro_frames
     total_sec = total_frames / float(config.fps)
 

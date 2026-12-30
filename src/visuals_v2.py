@@ -1749,6 +1749,19 @@ def _maybe_attach_secondary_long_shot(
     return primary_paths
 
 
+_HUMAN_OR_BODY_RE = re.compile(
+    r"\b(man|woman|men|women|boy|girl|child|toddler|couple|pair|husband|wife|person|people|human|"
+    r"hand|hands|arm|arms|fingers|wrist|face|eyes|portrait|silhouette|survivor|cook|diver|pilot|"
+    r"soldier|investigator|investigators|explorer|sailor|captain|priest|witness)\b",
+    re.IGNORECASE,
+)
+
+
+def _prompt_mentions_human_or_body(text: str) -> bool:
+    """Detect whether an English image/video prompt depicts a human protagonist or body part (e.g. hands/arms)."""
+    return bool(_HUMAN_OR_BODY_RE.search(text or ""))
+
+
 def _extract_video_frame_jpeg(video_path: Path) -> bytes | None:
     """Extract a mid-early frame from a Veo clip as compressed JPEG bytes for Level-3 Visual Bible reference."""
     import subprocess
@@ -1819,12 +1832,16 @@ def resolve_scene_visuals(
     if scene_idx == 0 and (cover_prompt or "").strip():
         prompt_en = cover_prompt.strip()
     vb_clean = (visual_bible or "").strip()[:300]
-    prot_clean = (protagonist_visual or "").strip()[:260]
+    prot_clean = (protagonist_visual or "").strip()[:340]
     has_protagonist_here = bool(scene.get("mismo_protagonista"))
-    # Global visual bible (palette/era/lens) goes to all scenes; protagonist look ONLY when protagonist is in THIS scene!
+    needs_protagonist_identity = bool(prot_clean) and (
+        has_protagonist_here or _prompt_mentions_human_or_body(prompt_en)
+    )
+    # Global visual bible (palette/era/lens) goes to all scenes; protagonist identity (gender/skin tone/couple)
+    # is injected whenever protagonist is marked OR the prompt depicts a human/body part (e.g. hands/arms).
     bible_parts = [vb_clean] if vb_clean else []
-    if has_protagonist_here and prot_clean:
-        bible_parts.append(f"Protagonist: {prot_clean}")
+    if needs_protagonist_identity:
+        bible_parts.append(f"Strict subject identity (exact gender, skin tone & appearance): {prot_clean}")
     combined_bible = ". ".join(bible_parts)
     ai_prompt_en = (
         f"{prompt_en}. Visual style: {combined_bible}"
@@ -1867,6 +1884,8 @@ def resolve_scene_visuals(
             )
             if vb_clean and vb_clean.lower() not in veo_prompt.lower():
                 veo_prompt = f"{veo_prompt}. Visual Bible: {vb_clean[:240]}"
+            if prot_clean and (needs_protagonist_identity or _prompt_mentions_human_or_body(veo_prompt)) and prot_clean.lower() not in veo_prompt.lower():
+                veo_prompt = f"{veo_prompt}. Strict subject identity (exact gender, skin tone & appearance): {prot_clean}"
         veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
         try:
             clip_path, veo_label = _fetch_veo_api_clip(
@@ -1962,6 +1981,8 @@ def resolve_scene_visuals(
         veo_prompt = str(scene.get("prompt_veo") or "").strip() or prompt_en
         if vb_clean and vb_clean.lower() not in veo_prompt.lower():
             veo_prompt = f"{veo_prompt}. Visual Bible: {vb_clean[:240]}"
+        if prot_clean and (needs_protagonist_identity or _prompt_mentions_human_or_body(veo_prompt)) and prot_clean.lower() not in veo_prompt.lower():
+            veo_prompt = f"{veo_prompt}. Strict subject identity (exact gender, skin tone & appearance): {prot_clean}"
         veo_mp4 = temp_dir / f"veo_api_{scene_idx:02d}.mp4"
         try:
             clip_path, veo_label = _fetch_veo_api_clip(
@@ -2005,7 +2026,7 @@ def resolve_scene_visuals(
                 state.record(nb_label)
                 print(f"   🍌 Escena {scene_num:02d} ({biome}): visual vía {nb_label}")
                 return _maybe_attach_secondary_long_shot(
-                    [out_path], scene, scene_idx, scene_num, temp_dir, config, state, biome, topic, vb_clean
+                    [out_path], scene, scene_idx, scene_num, temp_dir, config, state, biome, topic, combined_bible
                 )
         except Exception as exc:
             print(f"   ⚠️ Nano Banana API no disponible ({exc}); usando respaldo...")
