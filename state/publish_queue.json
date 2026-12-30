@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30T18:21:20Z",
+  "updated_at": "2026-12-30T20:23:51Z",
   "items": [
     {
       "id": "51370759509:video",
@@ -34,18 +34,6 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-23T16:30:05Z"
-    },
-    {
-      "id": "51856759927:video",
-      "run_id": "51856759927",
-      "title": "Las Luces de Phoenix y la confesión del gobernador",
-      "video_format": "long",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2026-12-30T20:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-25T23:12:33Z"
     },
     {
       "id": "51856759927:stories",
@@ -272,6 +260,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-30T05:08:05Z"
+    },
+    {
+      "id": "51856759927:video",
+      "run_id": "51856759927",
+      "title": "Las Luces de Phoenix y la confesión del gobernador",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2026-12-30T20:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-25T23:12:33Z",
+      "executed_at": "2026-12-30T20:23:51Z",
+      "summary": "youtube: OK: https://www.youtube.com/watch?v=iIK-0bbsyt4 (miniatura aplicada); facebook: OK: https://www.facebook.com/1515624008300372/videos/1039858182017416; tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7725194444085069876); instagram: OK: https://www.instagram.com/reel/Dh"
     },
     {
       "id": "51142906140:posts",
