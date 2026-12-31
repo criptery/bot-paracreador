@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-31T00:21:17+00:00",
-  "total": 104,
+  "updated_at": "2026-12-31T12:36:03+00:00",
+  "total": 105,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2285,6 +2285,25 @@
       },
       "status": "published",
       "last_published_at": "2026-12-30T20:02:09+00:00"
+    },
+    {
+      "run_id": "52965111619",
+      "titulo": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
+      "topic": "La Supervivencia de Juliane Koepcke (Selva Amazónica, Perú, 1971 — Adolescente cae de 3000 metros tras la ruptura de su avión y camina 11 dí",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "⏱️ Bitácora Minuto a Minuto · Crónica",
+      "duration_seconds": 36.1,
+      "google_ai_backend": "vertex",
+      "created_at": "2026-12-31T12:36:03+00:00",
+      "expires_at": "2027-03-31T12:36:03+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
