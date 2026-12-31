@@ -1,17 +1,6 @@
 {
-  "updated_at": "2026-12-31T13:27:09Z",
+  "updated_at": "2026-12-31T18:21:25Z",
   "items": [
-    {
-      "id": "51856759927:posts",
-      "run_id": "51856759927",
-      "title": "Las Luces de Phoenix y la confesión del gobernador",
-      "step": "posts",
-      "platforms": "posts",
-      "due_at": "2026-12-31T18:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-25T23:12:33Z"
-    },
     {
       "id": "51962097348:video",
       "run_id": "51962097348",
@@ -249,6 +238,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-31T13:27:09Z"
+    },
+    {
+      "id": "51856759927:posts",
+      "run_id": "51856759927",
+      "title": "Las Luces de Phoenix y la confesión del gobernador",
+      "step": "posts",
+      "platforms": "posts",
+      "due_at": "2026-12-31T18:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-25T23:12:33Z",
+      "executed_at": "2026-12-31T18:21:25Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/Dhn26IZGkOE/; post_tiktok: OK: TikTok Carrusel (6 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7725534650195363861)"
     },
     {
       "id": "51856759927:stories",
