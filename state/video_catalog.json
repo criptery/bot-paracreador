@@ -1,6 +1,6 @@
 {
-  "updated_at": "2027-01-01T01:22:17+00:00",
-  "total": 105,
+  "updated_at": "2027-01-01T01:56:51+00:00",
+  "total": 106,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2312,6 +2312,25 @@
       },
       "status": "partial",
       "last_published_at": "2027-01-01T01:22:17+00:00"
+    },
+    {
+      "run_id": "53072033178",
+      "titulo": "El Códice Gigas: El manuscrito de 75 kilos y su retrato del Diablo",
+      "topic": "El Códice Gigas o Biblia del Diablo (Bohemia, siglo XIII — Manuscrito medieval de 75 kilos ligado a una leyenda nocturna)\nGancho (0–2 s): Un",
+      "video_format": "micro",
+      "visual_style": "cinematic",
+      "narrative_tone": "mistico",
+      "archetype_label": "🖼️ Retrato Íntimo · Icono Cultural",
+      "duration_seconds": 26.8,
+      "google_ai_backend": "vertex",
+      "created_at": "2027-01-01T01:56:51+00:00",
+      "expires_at": "2027-04-01T01:56:51+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
