@@ -1,6 +1,6 @@
 {
-  "updated_at": "2027-01-01T03:21:14+00:00",
-  "total": 107,
+  "updated_at": "2027-01-01T05:09:06+00:00",
+  "total": 108,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2351,6 +2351,25 @@
       },
       "status": "discarded",
       "discarded": true
+    },
+    {
+      "run_id": "53092072093",
+      "titulo": "La Desaparición de Maura Murray en la Carretera",
+      "topic": "La Desaparición de Maura Murray (Haverhill, Nuevo Hampshire, 2004 — Estudiante que chocó su auto y desapareció antes de llegar la policía)\nG",
+      "video_format": "short",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 107.26,
+      "google_ai_backend": "vertex",
+      "created_at": "2027-01-01T05:09:06+00:00",
+      "expires_at": "2027-04-01T05:09:06+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
     }
   ]
 }
