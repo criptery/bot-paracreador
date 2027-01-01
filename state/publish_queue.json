@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T03:21:15Z",
+  "updated_at": "2027-01-01T06:10:41Z",
   "items": [
     {
       "id": "51962097348:video",
@@ -249,6 +249,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-01T01:57:50Z"
+    },
+    {
+      "id": "53081048360:video",
+      "run_id": "53081048360",
+      "title": "El Fantasma de la Escalera Tulipán",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "youtube,tiktok,instagram",
+      "due_at": "2027-01-09T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-01T06:10:39Z"
+    },
+    {
+      "id": "53081048360:stories",
+      "run_id": "53081048360",
+      "title": "El Fantasma de la Escalera Tulipán",
+      "step": "stories",
+      "platforms": "story_instagram,story_tiktok",
+      "due_at": "2027-01-09T03:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-01T06:10:39Z"
+    },
+    {
+      "id": "53081048360:posts",
+      "run_id": "53081048360",
+      "title": "El Fantasma de la Escalera Tulipán",
+      "step": "posts",
+      "platforms": "post_instagram,post_tiktok",
+      "due_at": "2027-01-09T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-01T06:10:39Z"
     },
     {
       "id": "52965111619:stories",
