@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T01:57:50Z",
+  "updated_at": "2027-01-01T03:21:15Z",
   "items": [
     {
       "id": "51962097348:video",
@@ -206,17 +206,6 @@
       "created_at": "2026-12-30T05:08:05Z"
     },
     {
-      "id": "52965111619:stories",
-      "run_id": "52965111619",
-      "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
-      "step": "stories",
-      "platforms": "story_instagram,story_tiktok",
-      "due_at": "2027-01-01T03:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-31T13:27:09Z"
-    },
-    {
       "id": "52965111619:posts",
       "run_id": "52965111619",
       "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
@@ -260,6 +249,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-01T01:57:50Z"
+    },
+    {
+      "id": "52965111619:stories",
+      "run_id": "52965111619",
+      "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
+      "step": "stories",
+      "platforms": "story_instagram,story_tiktok",
+      "due_at": "2027-01-01T03:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-31T13:27:09Z",
+      "executed_at": "2027-01-01T03:21:15Z",
+      "summary": "story_instagram: OK: https://www.instagram.com/stories/document_ai/4064730463515633531; story_tiktok: OK: TikTok Story (foto + texto) en Bandeja (SEND_TO_USER_INBOX, toca 'Tu Historia' · id=p_inbox_url~v2.7725673556180453428)"
     },
     {
       "id": "52965111619:video",
