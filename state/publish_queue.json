@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T18:21:25Z",
+  "updated_at": "2027-01-01T01:22:18Z",
   "items": [
     {
       "id": "51962097348:video",
@@ -206,18 +206,6 @@
       "created_at": "2026-12-30T05:08:05Z"
     },
     {
-      "id": "52965111619:video",
-      "run_id": "52965111619",
-      "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
-      "video_format": "micro",
-      "step": "video",
-      "platforms": "youtube,tiktok,instagram",
-      "due_at": "2027-01-01T01:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-31T13:27:09Z"
-    },
-    {
       "id": "52965111619:stories",
       "run_id": "52965111619",
       "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
@@ -238,6 +226,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2026-12-31T13:27:09Z"
+    },
+    {
+      "id": "52965111619:video",
+      "run_id": "52965111619",
+      "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
+      "video_format": "micro",
+      "step": "video",
+      "platforms": "youtube,tiktok,instagram",
+      "due_at": "2027-01-01T01:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-31T13:27:09Z",
+      "executed_at": "2027-01-01T01:22:18Z",
+      "summary": "youtube: OK: https://youtube.com/shorts/WuU-7cxxWAo (miniatura aplicada); tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7725642541244270600); instagram: OK: https://www.instagram.com/reel/DhonCe7O5bq/"
     },
     {
       "id": "51856759927:posts",

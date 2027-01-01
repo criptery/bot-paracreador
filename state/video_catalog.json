@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T18:21:23+00:00",
+  "updated_at": "2027-01-01T01:22:17+00:00",
   "total": 105,
   "videos": [
     {
@@ -2299,11 +2299,19 @@
       "created_at": "2026-12-31T12:36:03+00:00",
       "expires_at": "2027-03-31T12:36:03+00:00",
       "published": {
-        "youtube": "",
+        "youtube": "https://youtube.com/shorts/WuU-7cxxWAo (miniatura aplicada)",
         "facebook": "",
-        "tiktok": ""
+        "tiktok": "TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7725642541244270600)",
+        "instagram": "https://www.instagram.com/reel/DhonCe7O5bq/",
+        "post_instagram": "",
+        "post_facebook": "",
+        "post_tiktok": "",
+        "story_instagram": "",
+        "story_facebook": "",
+        "story_tiktok": ""
       },
-      "status": "pending"
+      "status": "partial",
+      "last_published_at": "2027-01-01T01:22:17+00:00"
     }
   ]
 }
