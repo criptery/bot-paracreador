@@ -1,6 +1,6 @@
 {
-  "updated_at": "2027-01-01T06:10:41+00:00",
-  "total": 109,
+  "updated_at": "2027-01-01T06:30:55+00:00",
+  "total": 110,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2383,6 +2383,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2027-01-01T06:10:41+00:00",
       "expires_at": "2027-04-01T06:10:41+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "53099279557",
+      "titulo": "Los misterios del Zodiaco: El asesino que desafió a la ley",
+      "topic": "Los asesinatos del Zodiaco (Norte de California, EE. UU., 1968-1969 — Asesino en serie aterrorizó con cartas y criptogramas imposibles)",
+      "video_format": "long",
+      "visual_style": "cinematic",
+      "narrative_tone": "tecnico",
+      "archetype_label": "🕵️ Thriller In Media Res · Expediente",
+      "duration_seconds": 397.63,
+      "google_ai_backend": "vertex",
+      "created_at": "2027-01-01T06:30:55+00:00",
+      "expires_at": "2027-04-01T06:30:55+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
