@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T06:10:41Z",
+  "updated_at": "2027-01-01T06:11:46Z",
   "items": [
     {
       "id": "51962097348:video",
@@ -283,6 +283,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-01T06:10:39Z"
+    },
+    {
+      "id": "53092072093:video",
+      "run_id": "53092072093",
+      "title": "La Desaparición de Maura Murray en la Carretera",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "youtube,tiktok,instagram",
+      "due_at": "2027-01-11T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-01T06:11:46Z"
+    },
+    {
+      "id": "53092072093:stories",
+      "run_id": "53092072093",
+      "title": "La Desaparición de Maura Murray en la Carretera",
+      "step": "stories",
+      "platforms": "story_instagram,story_tiktok",
+      "due_at": "2027-01-11T03:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-01T06:11:46Z"
+    },
+    {
+      "id": "53092072093:posts",
+      "run_id": "53092072093",
+      "title": "La Desaparición de Maura Murray en la Carretera",
+      "step": "posts",
+      "platforms": "post_instagram,post_tiktok",
+      "due_at": "2027-01-11T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-01T06:11:46Z"
     },
     {
       "id": "52965111619:stories",
