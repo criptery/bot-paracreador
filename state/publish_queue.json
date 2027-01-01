@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T06:11:46Z",
+  "updated_at": "2027-01-01T18:22:14Z",
   "items": [
     {
       "id": "51962097348:video",
@@ -206,17 +206,6 @@
       "created_at": "2026-12-30T05:08:05Z"
     },
     {
-      "id": "52965111619:posts",
-      "run_id": "52965111619",
-      "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
-      "step": "posts",
-      "platforms": "post_instagram,post_tiktok",
-      "due_at": "2027-01-01T18:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-31T13:27:09Z"
-    },
-    {
       "id": "53072033178:video",
       "run_id": "53072033178",
       "title": "El Códice Gigas: El manuscrito de 75 kilos y su retrato del Diablo",
@@ -317,6 +306,19 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-01T06:11:46Z"
+    },
+    {
+      "id": "52965111619:posts",
+      "run_id": "52965111619",
+      "title": "Cayó desde 3.000 metros y sobrevivió sola en la selva",
+      "step": "posts",
+      "platforms": "post_instagram,post_tiktok",
+      "due_at": "2027-01-01T18:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-31T13:27:09Z",
+      "executed_at": "2027-01-01T18:22:14Z",
+      "summary": "post_instagram: OK: https://www.instagram.com/p/DhqbvfQDy-b/; post_tiktok: OK: TikTok Carrusel (2 fotos + texto precargado · SEND_TO_USER_INBOX, id=p_inbox_url~v2.7725906045586982964)"
     },
     {
       "id": "52965111619:stories",
