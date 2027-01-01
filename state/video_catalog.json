@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T02:02:11+00:00",
+  "updated_at": "2027-01-01T03:15:55+00:00",
   "total": 107,
   "videos": [
     {
@@ -2349,7 +2349,8 @@
         "facebook": "",
         "tiktok": ""
       },
-      "status": "pending"
+      "status": "discarded",
+      "discarded": true
     }
   ]
 }
