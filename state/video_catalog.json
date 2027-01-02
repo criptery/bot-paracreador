@@ -1,6 +1,6 @@
 {
-  "updated_at": "2027-01-02T01:23:34+00:00",
-  "total": 110,
+  "updated_at": "2027-01-02T01:42:54+00:00",
+  "total": 111,
   "videos": [
     {
       "run_id": "47180613081",
@@ -2410,6 +2410,25 @@
       "google_ai_backend": "vertex",
       "created_at": "2027-01-01T06:30:55+00:00",
       "expires_at": "2027-04-01T06:30:55+00:00",
+      "published": {
+        "youtube": "",
+        "facebook": "",
+        "tiktok": ""
+      },
+      "status": "pending"
+    },
+    {
+      "run_id": "53229590835",
+      "titulo": "La Fuga de Alcatraz: El Misterio de Morris y los Anglin",
+      "topic": "La Fuga de Alcatraz: Morris y los Anglin (San Francisco, Estados Unidos, 1962 — Tres presos escaparon con cabezas de papel maché y una balsa",
+      "video_format": "long",
+      "visual_style": "atlas",
+      "narrative_tone": "mistico",
+      "archetype_label": "🖼️ Retrato Íntimo · Icono Cultural",
+      "duration_seconds": 354.96,
+      "google_ai_backend": "vertex",
+      "created_at": "2027-01-02T01:42:54+00:00",
+      "expires_at": "2027-04-02T01:42:54+00:00",
       "published": {
         "youtube": "",
         "facebook": "",
