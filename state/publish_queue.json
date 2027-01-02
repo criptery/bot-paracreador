@@ -1,18 +1,6 @@
 {
-  "updated_at": "2027-01-02T18:21:09Z",
+  "updated_at": "2027-01-02T20:25:58Z",
   "items": [
-    {
-      "id": "52018424843:video",
-      "run_id": "52018424843",
-      "title": "El salto al vacío de D.B. Cooper",
-      "video_format": "long",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2027-01-02T20:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-26T22:57:50Z"
-    },
     {
       "id": "52018424843:stories",
       "run_id": "52018424843",
@@ -374,6 +362,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-02T11:07:40Z"
+    },
+    {
+      "id": "52018424843:video",
+      "run_id": "52018424843",
+      "title": "El salto al vacío de D.B. Cooper",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2027-01-02T20:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-26T22:57:50Z",
+      "executed_at": "2027-01-02T20:25:58Z",
+      "summary": "youtube: OK: https://www.youtube.com/watch?v=sGVy9ZrU8-w (miniatura aplicada); tiktok: OK: TikTok OK (PROCESSING_UPLOAD, publish_id=v_inbox_file~v2.7726307617349568532); instagram: OK: https://www.instagram.com/reel/DhtOoRSRYgD/"
     },
     {
       "id": "51962097348:posts",
