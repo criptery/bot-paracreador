@@ -1,18 +1,6 @@
 {
-  "updated_at": "2027-01-01T18:22:14Z",
+  "updated_at": "2027-01-02T01:23:35Z",
   "items": [
-    {
-      "id": "51962097348:video",
-      "run_id": "51962097348",
-      "title": "La Maravilla de Watseka: Cuando una adolescente afirmó ser Mary Roff",
-      "video_format": "short",
-      "step": "video",
-      "platforms": "all",
-      "due_at": "2027-01-02T01:30:00Z",
-      "status": "pending",
-      "attempts": 0,
-      "created_at": "2026-12-26T14:55:59Z"
-    },
     {
       "id": "51962097348:stories",
       "run_id": "51962097348",
@@ -306,6 +294,20 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-01T06:11:46Z"
+    },
+    {
+      "id": "51962097348:video",
+      "run_id": "51962097348",
+      "title": "La Maravilla de Watseka: Cuando una adolescente afirmó ser Mary Roff",
+      "video_format": "short",
+      "step": "video",
+      "platforms": "all",
+      "due_at": "2027-01-02T01:30:00Z",
+      "status": "done",
+      "attempts": 1,
+      "created_at": "2026-12-26T14:55:59Z",
+      "executed_at": "2027-01-02T01:23:35Z",
+      "summary": "youtube: OK: https://youtube.com/shorts/JRn9fteza4k (miniatura aplicada); tiktok: OK: TikTok OK (SEND_TO_USER_INBOX, publish_id=v_inbox_file~v2.7726013985796802567); instagram: OK: https://www.instagram.com/reel/DhrL-HksCmw/"
     },
     {
       "id": "52965111619:posts",
