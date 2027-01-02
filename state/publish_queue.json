@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-02T03:20:59Z",
+  "updated_at": "2027-01-02T11:07:40Z",
   "items": [
     {
       "id": "51962097348:posts",
@@ -351,6 +351,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-02T01:59:01Z"
+    },
+    {
+      "id": "53283676584:video",
+      "run_id": "53283676584",
+      "title": "John F. Kennedy y el coco que salvó su vida en el Pacífico",
+      "video_format": "micro",
+      "step": "video",
+      "platforms": "youtube,tiktok,instagram",
+      "due_at": "2027-01-12T01:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-02T11:07:40Z"
+    },
+    {
+      "id": "53283676584:stories",
+      "run_id": "53283676584",
+      "title": "John F. Kennedy y el coco que salvó su vida en el Pacífico",
+      "step": "stories",
+      "platforms": "story_instagram,story_tiktok",
+      "due_at": "2027-01-12T03:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-02T11:07:40Z"
+    },
+    {
+      "id": "53283676584:posts",
+      "run_id": "53283676584",
+      "title": "John F. Kennedy y el coco que salvó su vida en el Pacífico",
+      "step": "posts",
+      "platforms": "post_instagram,post_tiktok",
+      "due_at": "2027-01-12T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-02T11:07:40Z"
     },
     {
       "id": "51962097348:stories",
