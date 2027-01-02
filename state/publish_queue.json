@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-02T01:57:02Z",
+  "updated_at": "2027-01-02T01:59:01Z",
   "items": [
     {
       "id": "51962097348:stories",
@@ -328,6 +328,40 @@
       "status": "pending",
       "attempts": 0,
       "created_at": "2027-01-02T01:57:02Z"
+    },
+    {
+      "id": "53099279557:video",
+      "run_id": "53099279557",
+      "title": "Los misterios del Zodiaco: El asesino que desafió a la ley",
+      "video_format": "long",
+      "step": "video",
+      "platforms": "youtube,tiktok,instagram",
+      "due_at": "2027-01-13T20:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-02T01:59:01Z"
+    },
+    {
+      "id": "53099279557:stories",
+      "run_id": "53099279557",
+      "title": "Los misterios del Zodiaco: El asesino que desafió a la ley",
+      "step": "stories",
+      "platforms": "story_instagram,story_tiktok",
+      "due_at": "2027-01-14T00:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-02T01:59:01Z"
+    },
+    {
+      "id": "53099279557:posts",
+      "run_id": "53099279557",
+      "title": "Los misterios del Zodiaco: El asesino que desafió a la ley",
+      "step": "posts",
+      "platforms": "post_instagram,post_tiktok",
+      "due_at": "2027-01-14T18:30:00Z",
+      "status": "pending",
+      "attempts": 0,
+      "created_at": "2027-01-02T01:59:01Z"
     },
     {
       "id": "51962097348:video",
